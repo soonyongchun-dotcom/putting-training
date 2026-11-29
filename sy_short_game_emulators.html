@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SY_Short Game Emulators | 100m 숏게임 평가 시스템</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- html2pdf.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            emeraldTour: {
+              950: '#041f18',
+              900: '#072e24',
+              800: '#0d4738',
+              700: '#13634e',
+              600: '#198267',
+              500: '#20a381',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+
+    /* 모달 애니메이션 */
+    @keyframes modalFadeIn {
+      from { opacity: 0; transform: scale(0.96) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-modal {
+      animation: modalFadeIn 0.2s ease-out forwards;
+    }
+
+    /* PDF 출력 및 인쇄 최적화 */
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-break-inside {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #report-container {
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+    }
+
+    .pdf-export-mode .no-print {
+      display: none !important;
+    }
+    .pdf-export-mode {
+      background-color: #ffffff !important;
+    }
+
+    /* PDF 전용 A4 스코어 중심 요약표 레이아웃 */
+    #pdf-summary-sheet {
+      width: 730px;
+      max-width: 730px;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-700 selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- 1. 점수 기준 안내 팝업 모달 ('?' 아이콘 클릭 시에만 표시)              -->
+  <!-- ===================================================================== -->
+  <div id="rules-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-xs no-print" onclick="closeRulesModalOnBackdrop(event)">
+    <div class="bg-white w-full max-w-2xl max-h-[88vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-modal">
+      <!-- 모달 헤더 -->
+      <div class="px-5 py-4 bg-emeraldTour-950 text-white flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="w-7 h-7 rounded-full bg-amber-400 text-emeraldTour-950 font-black text-sm flex items-center justify-center">?</span>
+          <div>
+            <h3 class="text-base font-extrabold tracking-tight">숏게임 미션 채점 기준표</h3>
+            <p class="text-[11px] text-emerald-300">100m 이내 파3 9홀 평가 가감점 규정</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeRulesModal()" class="w-9 h-9 rounded-xl bg-emerald-900/80 hover:bg-emerald-800 text-slate-200 flex items-center justify-center text-lg font-bold cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- 모달 스크롤 본문 -->
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs sm:text-sm leading-relaxed">
+        <!-- 기본 배점 안내 -->
+        <div class="p-3.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between">
+          <span class="font-bold text-slate-700">시작 기본 점수 (Base Score)</span>
+          <span class="font-extrabold text-emerald-800">기본 60점 (상단 설정에서 자유 변경 가능)</span>
+        </div>
+
+        <!-- 2. 칩샷 / 벙커샷 기준 -->
+        <div class="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+          <div class="font-extrabold text-amber-950 text-sm flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-amber-600 text-white text-[11px]">② 칩샷 / 벙커샷</span>
+            <span>그린 미스 시 리커버리 종류별 기준</span>
+          </div>
+
+          <!-- 일반 칩샷 (Lv.1~9) -->
+          <div class="space-y-1.5 text-slate-700">
+            <div class="text-xs font-extrabold text-amber-900">▶ 일반 칩샷 (난이도 Lv.1 ~ Lv.9)</div>
+            <div class="p-2.5 bg-white rounded-lg border border-amber-200/80">
+              <div class="font-bold text-slate-800 mb-1">레벨 1 ~ 3 (평지 / 프린지 / 약경사)</div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">1야드 이내: +2점</span>
+                <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200">3야드 초과: -3점</span>
+              </div>
+            </div>
+            <div class="p-2.5 bg-white rounded-lg border border-amber-200/80">
+              <div class="font-bold text-slate-800 mb-1">레벨 4 ~ 6 (일반 러프 / 경사 라이)</div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">1야드 이내: +3점</span>
+                <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200">3야드 이상: -2점</span>
+              </div>
+            </div>
+            <div class="p-2.5 bg-white rounded-lg border border-amber-200/80">
+              <div class="font-bold text-slate-800 mb-1">레벨 7 ~ 9 (깊은 러프 / 역결 / 극한 트러블)</div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">1야드 이내: +3점</span>
+                <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200">3야드 이상: -1점</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 벙커샷 (난이도 하/중/상) -->
+          <div class="space-y-1.5 text-slate-700 pt-1">
+            <div class="text-xs font-extrabold text-orange-900">▶ 벙커샷 (난이도 하 / 중 / 상 분리)</div>
+            <div class="p-2.5 bg-white rounded-lg border border-orange-200/90 space-y-1.5">
+              <div class="flex justify-between items-center border-b border-slate-100 pb-1">
+                <span class="font-bold text-slate-800">• 난이도 하 (평탄한 라이)</span>
+                <span class="text-xs"><strong class="text-emerald-700">3y 이내 +1점</strong> / <strong class="text-rose-600">초과 -3점</strong></span>
+              </div>
+              <div class="flex justify-between items-center border-b border-slate-100 pb-1">
+                <span class="font-bold text-slate-800">• 난이도 중 (경사/모래깊이)</span>
+                <span class="text-xs"><strong class="text-emerald-700">3y 이내 +2점</strong> / <strong class="text-rose-600">초과 -2점</strong></span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-slate-800">• 난이도 상 (턱높음/에그프라이)</span>
+                <span class="text-xs"><strong class="text-emerald-700">3y 이내 +3점</strong> / <strong class="text-rose-600">초과 -1점</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 퍼팅 기준 -->
+        <div class="p-4 rounded-xl bg-sky-50/80 border border-sky-200 space-y-2">
+          <div class="font-extrabold text-sky-950 text-sm flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-sky-700 text-white text-[11px]">③ 퍼팅</span>
+            <span>퍼팅 시작 거리 및 홀아웃 기준</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-700 pl-1">
+            <li class="flex justify-between items-center border-b border-sky-200/50 pb-1">
+              <span>• <strong>1퍼트 성공 기본 가점</strong> (칩인 0퍼트는 0점)</span>
+              <span class="font-extrabold text-emerald-700">+1점 가점</span>
+            </li>
+            <li class="flex justify-between items-center border-b border-sky-200/50 pb-1">
+              <span>• <strong>2야드 이내</strong> 홀인 실패 시</span>
+              <span class="font-extrabold text-rose-600">-3점 감점</span>
+            </li>
+            <li class="flex justify-between items-center border-b border-sky-200/50 pb-1">
+              <span>• <strong>5야드 이내 (2~5y)</strong> 홀인 / 실패</span>
+              <span><strong class="text-emerald-700">추가 +1점</strong> / <strong class="text-rose-600">-2점</strong></span>
+            </li>
+            <li class="flex justify-between items-center border-b border-sky-200/50 pb-1">
+              <span>• <strong>7야드 이내 (5~7y)</strong> 홀인 / 실패</span>
+              <span><strong class="text-emerald-700">추가 +3점</strong> / <strong class="text-rose-600">-1점</strong></span>
+            </li>
+            <li class="flex justify-between items-center">
+              <span>• <strong>3퍼팅 이상</strong> 발생 시 추가 패널티</span>
+              <span class="font-extrabold text-rose-600">-5점 감점</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 모달 하단 닫기 버튼 -->
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 shrink-0">
+        <button type="button" onclick="closeRulesModal()" class="w-full py-2.5 rounded-xl bg-emeraldTour-900 hover:bg-emeraldTour-800 text-white font-bold text-sm transition cursor-pointer">
+          확인 완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림창 -->
+  <div id="toast-box" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none no-print w-[90%] max-w-sm">
+    <div class="bg-emeraldTour-950 text-white px-4 py-3 rounded-xl shadow-2xl border border-amber-400/60 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-bold text-center">
+      <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-ping"></span>
+      <span id="toast-message">알림</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. 메인 리포트 컨테이너 (모바일 상단 여백 확보 및 PDF 캡처 대상)        -->
+  <!-- ===================================================================== -->
+  <main id="report-container" class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-12 sm:pt-6 pb-6 space-y-4 sm:space-y-6">
+
+    <!-- 카드 1: 통합 미션 히어로 헤더 (4개 유틸리티 아이콘 내장) 및 선수/기본점수 설정 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print-break-inside">
+      <div class="bg-gradient-to-br from-emeraldTour-950 via-emeraldTour-900 to-emeraldTour-800 px-4 py-4 sm:px-6 sm:py-5 text-white space-y-4">
+        <!-- 상단 행: 타이틀 및 미션 합격 기준 박스 -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-emeraldTour-950 font-black text-xs sm:text-sm shrink-0 shadow mt-0.5">
+              SY
+            </div>
+            <div class="min-w-0">
+              <div class="text-[10px] sm:text-xs font-bold text-amber-400 tracking-wider uppercase mb-0.5">
+                SY-GOLF PERFORMANCE SYSTEM • PAR-3 9-HOLE
+              </div>
+              <h1 class="text-lg sm:text-2xl font-black tracking-tight text-white leading-snug">
+                SY_Short Game Emulators
+              </h1>
+              <p class="text-[11px] sm:text-xs text-emerald-200/90 mt-0.5">
+                100m 이내 웨지 · 칩샷(벙커) · 퍼팅 통합 평가 리포트
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between sm:justify-end gap-3 bg-emeraldTour-950/75 px-3.5 py-2.5 rounded-xl border border-emerald-700/60 shrink-0">
+            <div>
+              <div class="text-[10px] text-emerald-300 font-semibold">미션 합격 기준</div>
+              <div class="text-sm sm:text-base font-extrabold text-amber-400">
+                <span id="banner-pass-score">70.0</span>점 이상
+                <span class="text-[11px] font-medium text-emerald-200 ml-1">(기본 <span id="banner-base-score">60</span>점)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 하단 행: 헤더 내부에 통합된 4개 핵심 유틸리티 버튼 (모바일 2x2 / 데스크톱 4열 그리드) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-emerald-700/60 no-print">
+          <!-- 1. ? 점수 기준 -->
+          <button type="button" onclick="openRulesModal()" aria-label="점수 기준 보기"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-800/90 hover:bg-emerald-700 active:scale-95 text-amber-300 border border-emerald-600/80 text-xs font-extrabold whitespace-nowrap transition cursor-pointer shadow-xs">
+            <span class="w-4 h-4 rounded-full bg-amber-400 text-emeraldTour-950 font-black text-[11px] flex items-center justify-center shrink-0">?</span>
+            <span>점수 기준</span>
+          </button>
+
+          <!-- 2. 샘플입력 -->
+          <button type="button" onclick="loadSampleData()"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-emerald-900/90 hover:bg-emerald-800 active:scale-95 text-emerald-100 border border-emerald-700/80 whitespace-nowrap transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            <span>샘플입력</span>
+          </button>
+
+          <!-- 3. 초기화 -->
+          <button type="button" onclick="resetAllData()"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-900/85 hover:bg-slate-800 active:scale-95 text-slate-200 border border-slate-700/80 whitespace-nowrap transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <span>초기화</span>
+          </button>
+
+          <!-- 4. 저장/공유 -->
+          <button id="btn-export-pdf" type="button" onclick="exportToPDF()"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-95 text-emeraldTour-950 shadow whitespace-nowrap transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+            <span>저장/공유</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 선수 메타데이터 & 수정 가능한 기본점수/합격점수 입력 그리드 -->
+      <div class="p-4 sm:p-5 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div>
+          <label for="meta-player" class="block text-[11px] font-bold text-slate-600 mb-1">선수명 (Player)</label>
+          <input id="meta-player" type="text" value="이정우" placeholder="선수 이름"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+        </div>
+        <div>
+          <label for="meta-date" class="block text-[11px] font-bold text-slate-600 mb-1">평가 일자</label>
+          <input id="meta-date" type="date"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+        </div>
+        <div class="col-span-2 sm:col-span-1 lg:col-span-2">
+          <label for="meta-course" class="block text-[11px] font-bold text-slate-600 mb-1">코스 / 그린 스피드</label>
+          <input id="meta-course" type="text" value="숏게임 파3 코스 (그린 2.9m)" placeholder="코스명 및 그린 빠르기"
+            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+        </div>
+        <div>
+          <label for="input-base-score" class="block text-[11px] font-bold text-emerald-800 mb-1">기본 점수 (수정가능)</label>
+          <div class="relative">
+            <input id="input-base-score" type="number" step="1" value="60" oninput="handleBaseScoreChange()"
+              class="w-full px-3 py-2 bg-amber-50/70 border border-amber-300 rounded-xl text-xs sm:text-sm font-black text-emeraldTour-950 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+            <span class="absolute right-2.5 top-2 text-xs font-bold text-slate-500">점</span>
+          </div>
+        </div>
+        <div>
+          <label for="input-pass-score" class="block text-[11px] font-bold text-amber-800 mb-1">합격 기준 (수정가능)</label>
+          <div class="relative">
+            <input id="input-pass-score" type="number" step="1" value="70" oninput="handleBaseScoreChange()"
+              class="w-full px-3 py-2 bg-amber-50/70 border border-amber-300 rounded-xl text-xs sm:text-sm font-black text-amber-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+            <span class="absolute right-2.5 top-2 text-xs font-bold text-slate-500">점</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 카드 2: 실시간 영역별 서브집계 & 최종 총점 대시보드 -->
+    <section class="space-y-2.5 print-break-inside">
+      <!-- 최종 수행 총점 메인 배너 카드 (모바일 최우선 시인성) -->
+      <div class="bg-gradient-to-r from-emeraldTour-950 to-emeraldTour-800 rounded-2xl p-4 sm:p-5 text-white shadow-md border border-emerald-700 flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">최종 수행 총점</span>
+            <span id="grade-badge" class="px-2.5 py-0.5 text-[11px] font-black rounded-full bg-amber-400 text-emeraldTour-950">평가 중</span>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="total-score" class="text-3xl sm:text-4xl font-black text-white tracking-tight">60.0</span>
+            <span class="text-sm font-bold text-emerald-300">점</span>
+          </div>
+          <p id="total-formula" class="text-[11px] sm:text-xs text-emerald-200/90 mt-1 font-medium">
+            기본 60 + 웨지(0) + 칩샷(0) + 퍼팅(0)
+          </p>
+        </div>
+
+        <button type="button" onclick="openRulesModal()" class="no-print shrink-0 w-10 h-10 rounded-2xl bg-emerald-900/90 hover:bg-emerald-700 border border-emerald-600/80 text-amber-400 font-black text-base flex items-center justify-center shadow cursor-pointer" title="점수 기준 안내">
+          ?
+        </button>
+      </div>
+
+      <!-- 4개 서브집계 그리드 (모바일 2x2 / 데스크톱 4열) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <!-- 기본 점수 카드 -->
+        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold text-slate-500">기본 시작점</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-100 text-slate-600">Base</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="card-base-score" class="text-xl sm:text-2xl font-black text-slate-800">60.0</span>
+            <span class="text-xs font-semibold text-slate-400">점</span>
+          </div>
+          <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">상단에서 기본점수 변경 가능</p>
+        </div>
+
+        <!-- ① 웨지샷 서브집계 -->
+        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-emerald-200 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-extrabold text-emerald-800">① 웨지샷 영역</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700">티샷</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="sub-wedge" class="text-xl sm:text-2xl font-black text-emerald-700">0.0</span>
+            <span class="text-xs font-semibold text-slate-400">점</span>
+          </div>
+          <p id="stat-gir" class="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">그린적중: 0/9홀 (0%)</p>
+        </div>
+
+        <!-- ② 칩샷 서브집계 -->
+        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-amber-200 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-extrabold text-amber-800">② 칩샷 영역</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-50 text-amber-700">벙커/어프로치</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="sub-chip" class="text-xl sm:text-2xl font-black text-amber-600">0.0</span>
+            <span class="text-xs font-semibold text-slate-400">점</span>
+          </div>
+          <p id="stat-chip" class="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">그린미스: 0회</p>
+        </div>
+
+        <!-- ③ 퍼팅 서브집계 -->
+        <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-sky-200 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-extrabold text-sky-800">③ 퍼팅 영역</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-sky-50 text-sky-700">홀아웃</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="sub-putt" class="text-xl sm:text-2xl font-black text-sky-700">0.0</span>
+            <span class="text-xs font-semibold text-slate-400">점</span>
+          </div>
+          <p id="stat-putt" class="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">총 퍼팅: 0회 (평균 0.0)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 카드 3: 파3 9홀 선수 입력 섹션 -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between gap-2 px-0.5">
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">🏌️ 파3 9홀 숏게임 기록 입력 (Hole 1~9)</h3>
+          <p class="text-[11px] sm:text-xs text-slate-500">항목 입력 시 홀 점수와 서브집계가 실시간 자동 계산됩니다.</p>
+        </div>
+      </div>
+
+      <!-- 9홀 입력 카드 그리드 (모바일 1열, 태블릿 2열, 데스크톱 3열) -->
+      <div id="holes-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+        <!-- JS 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 카드 4: 영역별 서브집계 요약표 & 차트 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 print-break-inside">
+      <!-- 영역별 상세 요약 테이블 -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <div>
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900 mb-0.5">📊 영역별 서브집계 및 종합 평가표</h4>
+          <p class="text-[11px] sm:text-xs text-slate-500 mb-3">웨지샷 · 칩샷 · 퍼팅 3대 핵심 영역 득실점 분석</p>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs sm:text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 text-[11px] uppercase border-y border-slate-200">
+                  <th class="py-2.5 px-2.5 font-bold">평가 영역</th>
+                  <th class="py-2.5 px-2 text-center font-bold">주요 지표</th>
+                  <th class="py-2.5 px-2.5 text-right font-bold">점수</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <tr>
+                  <td class="py-2.5 px-2.5 font-bold text-slate-700">기본 시작 점수</td>
+                  <td class="py-2.5 px-2 text-center text-slate-500 text-xs">설정 기준점</td>
+                  <td id="table-base-score" class="py-2.5 px-2.5 text-right font-extrabold text-slate-800">60.0 점</td>
+                </tr>
+                <tr class="bg-emerald-50/30">
+                  <td class="py-2.5 px-2.5 font-bold text-emerald-900">① 웨지샷 영역</td>
+                  <td id="table-wedge-stat" class="py-2.5 px-2 text-center text-slate-600 text-xs">GIR 0/9홀</td>
+                  <td id="table-wedge-score" class="py-2.5 px-2.5 text-right font-extrabold text-emerald-700">0.0 점</td>
+                </tr>
+                <tr class="bg-amber-50/30">
+                  <td class="py-2.5 px-2.5 font-bold text-amber-900">② 칩샷 / 벙커샷</td>
+                  <td id="table-chip-stat" class="py-2.5 px-2 text-center text-slate-600 text-xs">칩 0 · 벙커 0</td>
+                  <td id="table-chip-score" class="py-2.5 px-2.5 text-right font-extrabold text-amber-600">0.0 점</td>
+                </tr>
+                <tr class="bg-sky-50/30">
+                  <td class="py-2.5 px-2.5 font-bold text-sky-900">③ 퍼팅 영역</td>
+                  <td id="table-putt-stat" class="py-2.5 px-2 text-center text-slate-600 text-xs">1퍼트 0회</td>
+                  <td id="table-putt-score" class="py-2.5 px-2.5 text-right font-extrabold text-sky-700">0.0 점</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="bg-emeraldTour-950 text-white">
+                  <td class="py-3 px-2.5 font-extrabold rounded-bl-xl">최종 수행 총점</td>
+                  <td id="table-total-status" class="py-3 px-2 text-center text-[11px] font-bold text-amber-400">평가 중</td>
+                  <td id="table-total-score" class="py-3 px-2.5 text-right text-base sm:text-lg font-black text-amber-400 rounded-br-xl">60.0 점</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- 코치 종합 피드백 -->
+        <div class="mt-4 pt-3.5 border-t border-slate-200">
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">코치 종합 피드백 (Coach Notes)</label>
+          <textarea id="meta-notes" rows="2" placeholder="코칭 메모 및 보완 포인트를 입력하세요."
+            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+        </div>
+      </div>
+
+      <!-- 홀별 득실점 시각화 차트 -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <div>
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900 mb-0.5">📈 홀별 득실점 추이 (Hole 1~9)</h4>
+          <p class="text-[11px] sm:text-xs text-slate-500 mb-3">각 홀의 가점(+) 및 감점(-) 흐름 분석</p>
+        </div>
+        <div class="relative h-56 sm:h-64 w-full">
+          <canvas id="scoreChart"></canvas>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+          <span>• 녹색(+): 가점 획득 홀</span>
+          <span>• 적색(-): 감점 발생 홀</span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-400 py-3">
+      SY_Short Game Emulators • 100m Par-3 9-Hole Evaluation System
+    </footer>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 3. PDF 내보내기 전용 A4 스코어 중심 통합 리포트 템플릿 (화면 비표시)   -->
+  <!-- ===================================================================== -->
+  <div id="pdf-export-wrapper" class="fixed -left-[9999px] top-0 pointer-events-none">
+    <div id="pdf-summary-sheet" class="p-5 space-y-4">
+      <!-- 상단 타이틀 배너 -->
+      <div class="bg-emeraldTour-950 text-white px-6 py-5 rounded-2xl flex items-center justify-between border-b-4 border-amber-400">
+        <div>
+          <div class="text-[11px] font-bold text-amber-400 tracking-widest uppercase">SY-GOLF PERFORMANCE EVALUATION REPORT</div>
+          <h2 class="text-2xl font-black tracking-tight mt-0.5">SY_Short Game Emulators</h2>
+          <p class="text-xs text-emerald-200 mt-1">100m 이내 파3 9홀 숏게임 통합 평가 스코어 리포트</p>
+        </div>
+        <div class="text-right bg-emeraldTour-900 px-4 py-3 rounded-xl border border-emerald-700">
+          <div class="text-[11px] text-emerald-300 font-semibold">최종 수행 총점</div>
+          <div class="text-3xl font-black text-amber-400 leading-tight"><span id="pdf-total-score">60.0</span><span class="text-sm text-white ml-1">점</span></div>
+          <div id="pdf-grade-text" class="text-xs font-extrabold text-emerald-200 mt-0.5">평가 중</div>
+        </div>
+      </div>
+
+      <!-- 선수 정보 & 설정 기준 요약 -->
+      <div class="grid grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
+        <div>
+          <span class="block text-[10px] font-bold text-slate-500">선수명 (Player)</span>
+          <strong id="pdf-player" class="text-sm font-black text-slate-900">-</strong>
+        </div>
+        <div>
+          <span class="block text-[10px] font-bold text-slate-500">평가 일자 (Date)</span>
+          <strong id="pdf-date" class="text-sm font-bold text-slate-900">-</strong>
+        </div>
+        <div>
+          <span class="block text-[10px] font-bold text-slate-500">코스 / 그린 스피드</span>
+          <strong id="pdf-course" class="text-sm font-bold text-slate-900">-</strong>
+        </div>
+        <div>
+          <span class="block text-[10px] font-bold text-slate-500">적용 배점 기준</span>
+          <strong id="pdf-criteria" class="text-sm font-bold text-emerald-800">기본 60점 / 합격 70점</strong>
+        </div>
+      </div>
+
+      <!-- 영역별 서브집계 4열 카드 -->
+      <div class="grid grid-cols-4 gap-3">
+        <div class="p-3 rounded-xl border border-slate-200 bg-white">
+          <div class="text-[11px] font-bold text-slate-500">기본 시작 점수</div>
+          <div id="pdf-sub-base" class="text-xl font-black text-slate-800 mt-0.5">60.0 점</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">설정 기본점수</div>
+        </div>
+        <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40">
+          <div class="text-[11px] font-extrabold text-emerald-900">① 웨지샷 영역</div>
+          <div id="pdf-sub-wedge" class="text-xl font-black text-emerald-700 mt-0.5">0.0 점</div>
+          <div id="pdf-stat-wedge" class="text-[10px] text-slate-600 mt-0.5">GIR 0/9홀</div>
+        </div>
+        <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+          <div class="text-[11px] font-extrabold text-amber-900">② 칩샷 / 벙커샷</div>
+          <div id="pdf-sub-chip" class="text-xl font-black text-amber-600 mt-0.5">0.0 점</div>
+          <div id="pdf-stat-chip" class="text-[10px] text-slate-600 mt-0.5">칩 0 · 벙커 0</div>
+        </div>
+        <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/40">
+          <div class="text-[11px] font-extrabold text-sky-900">③ 퍼팅 영역</div>
+          <div id="pdf-sub-putt" class="text-xl font-black text-sky-700 mt-0.5">0.0 점</div>
+          <div id="pdf-stat-putt" class="text-[10px] text-slate-600 mt-0.5">총 퍼팅 0회</div>
+        </div>
+      </div>
+
+      <!-- Hole 1~9 스코어 중심 통합 집계표 -->
+      <div>
+        <div class="text-xs font-extrabold text-slate-800 mb-2 flex items-center justify-between">
+          <span>■ 파3 9홀 스코어 중심 통합 집계표 (Hole 1 ~ Hole 9)</span>
+          <span id="pdf-formula-line" class="text-[11px] font-bold text-emerald-800">기본 60 + 웨지(0) + 칩/벙커(0) + 퍼팅(0)</span>
+        </div>
+        <table class="w-full text-[11px] border-collapse border border-slate-300 table-fixed">
+          <thead>
+            <tr class="bg-emeraldTour-900 text-white text-[10.5px]">
+              <th class="w-[7%] py-2 px-1 border border-slate-400 text-center">홀</th>
+              <th class="w-[14%] py-2 px-1 border border-slate-400 text-center">거리 / 클럽</th>
+              <th class="w-[17%] py-2 px-1 border border-slate-400 text-center">티샷 결과</th>
+              <th class="w-[19%] py-2 px-1 border border-slate-400 text-center">리커버리</th>
+              <th class="w-[16%] py-2 px-1 border border-slate-400 text-center">퍼팅</th>
+              <th class="w-[6.5%] py-2 px-1 border border-slate-400 text-right">웨지</th>
+              <th class="w-[6.5%] py-2 px-1 border border-slate-400 text-right">칩/벙</th>
+              <th class="w-[6%] py-2 px-1 border border-slate-400 text-right">퍼팅</th>
+              <th class="w-[8%] py-2 px-1 border border-slate-400 text-right bg-emeraldTour-950 text-amber-300">합계</th>
+            </tr>
+          </thead>
+          <tbody id="pdf-score-tbody" class="divide-y divide-slate-200">
+            <!-- JS 동적 삽입 -->
+          </tbody>
+          <tfoot id="pdf-score-tfoot" class="bg-slate-100 font-extrabold text-slate-900">
+            <!-- JS 동적 삽입 -->
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- 코치 종합 피드백 -->
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        <div class="text-[11px] font-extrabold text-slate-700 mb-1">■ 코치 종합 피드백 (Coach Evaluation Notes)</div>
+        <p id="pdf-notes" class="text-xs text-slate-700 whitespace-pre-line min-h-[34px]">특이사항 없음</p>
+      </div>
+
+      <div class="text-right text-[10px] text-slate-400 pt-1">
+        Generated by SY_Short Game Emulators • Official Performance Scorecard
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CLUB_OPTIONS = ['PW', '48°', '50°', '52°', '54°', '56°', '58°', '60°', '9I', '8I'];
+
+    let baseScore = 60;
+    let passScore = 70;
+    let scoreChartInstance = null;
+    let toastTimer = null;
+
+    function createDefaultHoles() {
+      return Array.from({ length: 9 }, (_, i) => ({
+        hole: i + 1,
+        distance: 50 + i * 5,
+        club: '52°',
+        greenHit: true,
+        teeProximity: 3.0,
+        recoveryType: 'chip',
+        chipDifficulty: 2,
+        bunkerDifficulty: 'mid',
+        chipProximity: 2.0,
+        putts: 2
+      }));
+    }
+
+    let holesData = createDefaultHoles();
+
+    function formatSigned(val) {
+      const n = Number(val) || 0;
+      if (n > 0) return `+${n.toFixed(1)}`;
+      if (n < 0) return `${n.toFixed(1)}`;
+      return '0.0';
+    }
+
+    function formatIntSigned(val) {
+      const n = Number(val) || 0;
+      if (n > 0) return `+${n}`;
+      if (n < 0) return `${n}`;
+      return '0';
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      const text = document.getElementById('toast-message');
+      if (!box || !text) return;
+      text.textContent = msg;
+      box.classList.remove('translate-y-24', 'opacity-0');
+      box.classList.add('translate-y-0', 'opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('translate-y-24', 'opacity-0');
+        box.classList.remove('translate-y-0', 'opacity-100');
+      }, 2600);
+    }
+
+    function openRulesModal() {
+      const modal = document.getElementById('rules-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeRulesModal() {
+      const modal = document.getElementById('rules-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function closeRulesModalOnBackdrop(e) {
+      if (e.target && e.target.id === 'rules-modal') {
+        closeRulesModal();
+      }
+    }
+
+    function handleBaseScoreChange() {
+      const baseInput = parseFloat(document.getElementById('input-base-score').value);
+      const passInput = parseFloat(document.getElementById('input-pass-score').value);
+      baseScore = Number.isFinite(baseInput) ? baseInput : 60;
+      passScore = Number.isFinite(passInput) ? passInput : 70;
+      document.getElementById('banner-base-score').textContent = baseScore;
+      document.getElementById('banner-pass-score').textContent = passScore.toFixed(1);
+      updateDashboard();
+    }
+
+    // 매 홀 채점 계산 로직
+    function calculateHoleScore(h) {
+      let wedgePts = 0;
+      let chipPts = 0;
+      let puttPts = 0;
+
+      // 1. 웨지샷 (티샷)
+      if (h.greenHit) {
+        if (Number(h.teeProximity) <= 2) wedgePts += 3;
+      } else {
+        wedgePts -= 3;
+      }
+
+      // 2. 그린 미스 시 칩샷 / 벙커샷
+      if (!h.greenHit) {
+        const prox = Number(h.chipProximity);
+        if (h.recoveryType === 'bunker') {
+          const bLevel = h.bunkerDifficulty || 'mid';
+          if (bLevel === 'low') {
+            chipPts += prox <= 3 ? 1 : -3;
+          } else if (bLevel === 'mid') {
+            chipPts += prox <= 3 ? 2 : -2;
+          } else {
+            chipPts += prox <= 3 ? 3 : -1;
+          }
+        } else {
+          const lv = Number(h.chipDifficulty) || 1;
+          if (lv <= 3) {
+            if (prox <= 1) chipPts += 2;
+            else if (prox > 3) chipPts -= 3;
+          } else if (lv <= 6) {
+            if (prox <= 1) chipPts += 3;
+            else if (prox >= 3) chipPts -= 2;
+          } else {
+            if (prox <= 1) chipPts += 3;
+            else if (prox >= 3) chipPts -= 1;
+          }
+        }
+      }
+
+      // 3. 퍼팅 (퍼팅 시작 거리 자동 연동)
+      const puttDist = h.greenHit ? Number(h.teeProximity) : Number(h.chipProximity);
+      const putts = Number(h.putts);
+
+      if (putts === 1) {
+        puttPts += 1; // 1퍼트 기본 가점
+        if (puttDist > 2 && puttDist <= 5) puttPts += 1; // 5야드 이내 홀인 추가 가점
+        else if (puttDist > 5 && puttDist <= 7) puttPts += 3; // 7야드 이내 홀인 추가 가점
+      } else if (putts >= 2) {
+        if (puttDist <= 2) puttPts -= 3;
+        else if (puttDist <= 5) puttPts -= 2;
+        else if (puttDist <= 7) puttPts -= 1;
+
+        if (putts >= 3) {
+          puttPts -= 5; // 3퍼팅 이상 추가 패널티
+        }
+      }
+
+      const holeNet = wedgePts + chipPts + puttPts;
+      return { wedgePts, chipPts, puttPts, puttDist, holeNet };
+    }
+
+    function updateHoleField(index, field, value) {
+      if (!holesData[index]) return;
+      holesData[index][field] = value;
+      renderHoles();
+    }
+
+    function renderHoles() {
+      const container = document.getElementById('holes-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      holesData.forEach((h, idx) => {
+        const calc = calculateHoleScore(h);
+        const netColor = calc.holeNet > 0
+          ? 'bg-emerald-600 text-white'
+          : calc.holeNet < 0
+            ? 'bg-rose-600 text-white'
+            : 'bg-slate-700 text-white';
+
+        const clubOptsHtml = CLUB_OPTIONS.map(c =>
+          `<option value="${c}" ${h.club === c ? 'selected' : ''}>${c}</option>`
+        ).join('');
+
+        const chipLvOptsHtml = Array.from({ length: 9 }, (_, i) => i + 1).map(lv =>
+          `<option value="${lv}" ${Number(h.chipDifficulty) === lv ? 'selected' : ''}>Lv.${lv}</option>`
+        ).join('');
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between';
+
+        card.innerHTML = `
+          <div>
+            <!-- 홀 카드 헤더 -->
+            <div class="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-emeraldTour-950 font-black text-xs">HOLE ${h.hole}</span>
+                <span class="text-xs font-bold text-slate-300">${h.distance}m • ${h.club}</span>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-black ${netColor}">
+                ${formatIntSigned(calc.holeNet)} 점
+              </span>
+            </div>
+
+            <div class="p-3.5 space-y-3 text-xs">
+              <!-- 1. 샷거리 & 클럽 선택 -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-500 mb-1">샷 거리 (m)</label>
+                  <input type="number" min="5" max="100" step="1" value="${h.distance}"
+                    onchange="updateHoleField(${idx}, 'distance', Math.max(1, Math.min(100, Number(this.value) || 0)))"
+                    class="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl font-extrabold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-500 mb-1">선택 클럽</label>
+                  <select onchange="updateHoleField(${idx}, 'club', this.value)"
+                    class="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl font-extrabold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    ${clubOptsHtml}
+                  </select>
+                </div>
+              </div>
+
+              <!-- 2. 티샷 결과 (그린 적중 vs 그린 미스) -->
+              <div class="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-extrabold text-emerald-950">① 티샷 결과</span>
+                  <span class="font-black ${calc.wedgePts > 0 ? 'text-emerald-700' : calc.wedgePts < 0 ? 'text-rose-600' : 'text-slate-500'}">
+                    웨지 ${formatIntSigned(calc.wedgePts)}점
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" onclick="updateHoleField(${idx}, 'greenHit', true)"
+                    class="py-2 px-2 rounded-xl font-extrabold text-xs border transition cursor-pointer ${h.greenHit ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">
+                    그린 적중 (GIR)
+                  </button>
+                  <button type="button" onclick="updateHoleField(${idx}, 'greenHit', false)"
+                    class="py-2 px-2 rounded-xl font-extrabold text-xs border transition cursor-pointer ${!h.greenHit ? 'bg-amber-600 text-white border-amber-600 shadow-xs' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">
+                    그린 미스 (-3점)
+                  </button>
+                </div>
+
+                ${h.greenHit ? `
+                  <div class="pt-1">
+                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">티샷 핀근접도 (야드 / 2y 이내 +3점)</label>
+                    <input type="number" min="0" max="50" step="0.5" value="${h.teeProximity}"
+                      onchange="updateHoleField(${idx}, 'teeProximity', Math.max(0, Number(this.value) || 0))"
+                      class="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-xl font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- 3. 그린 미스 시 칩샷 / 벙커샷 난이도 & 핀근접도 -->
+              ${!h.greenHit ? `
+                <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-amber-950">② 그린 미스 리커버리</span>
+                    <span class="font-black ${calc.chipPts > 0 ? 'text-emerald-700' : calc.chipPts < 0 ? 'text-rose-600' : 'text-slate-500'}">
+                      리커버리 ${formatIntSigned(calc.chipPts)}점
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" onclick="updateHoleField(${idx}, 'recoveryType', 'chip')"
+                      class="py-1.5 px-2 rounded-xl font-extrabold text-xs border transition cursor-pointer ${h.recoveryType !== 'bunker' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600 border-slate-300'}">
+                      일반 칩샷 (Lv.1~9)
+                    </button>
+                    <button type="button" onclick="updateHoleField(${idx}, 'recoveryType', 'bunker')"
+                      class="py-1.5 px-2 rounded-xl font-extrabold text-xs border transition cursor-pointer ${h.recoveryType === 'bunker' ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-slate-600 border-slate-300'}">
+                      벙커샷 (하/중/상)
+                    </button>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2 pt-0.5">
+                    ${h.recoveryType === 'bunker' ? `
+                      <div>
+                        <label class="block text-[11px] font-bold text-orange-950 mb-1">벙커 난이도</label>
+                        <select onchange="updateHoleField(${idx}, 'bunkerDifficulty', this.value)"
+                          class="w-full px-2.5 py-1.5 bg-white border border-orange-300 rounded-xl font-extrabold text-slate-900 focus:outline-none">
+                          <option value="low" ${h.bunkerDifficulty === 'low' ? 'selected' : ''}>난이도 하</option>
+                          <option value="mid" ${(h.bunkerDifficulty || 'mid') === 'mid' ? 'selected' : ''}>난이도 중</option>
+                          <option value="high" ${h.bunkerDifficulty === 'high' ? 'selected' : ''}>난이도 상</option>
+                        </select>
+                      </div>
+                    ` : `
+                      <div>
+                        <label class="block text-[11px] font-bold text-amber-950 mb-1">칩샷 난이도</label>
+                        <select onchange="updateHoleField(${idx}, 'chipDifficulty', Number(this.value))"
+                          class="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl font-extrabold text-slate-900 focus:outline-none">
+                          ${chipLvOptsHtml}
+                        </select>
+                      </div>
+                    `}
+                    <div>
+                      <label class="block text-[11px] font-bold text-amber-950 mb-1">샷 후 핀근접도 (yd)</label>
+                      <input type="number" min="0" max="50" step="0.5" value="${h.chipProximity}"
+                        onchange="updateHoleField(${idx}, 'chipProximity', Math.max(0, Number(this.value) || 0))"
+                        class="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl font-extrabold text-slate-900 focus:outline-none" />
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+
+              <!-- 4. 퍼팅 횟수 -->
+              <div class="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/90 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-extrabold text-sky-950">③ 퍼팅 <span class="text-[11px] font-semibold text-sky-700">(남은거리 ${calc.puttDist}yd)</span></span>
+                  <span class="font-black ${calc.puttPts > 0 ? 'text-emerald-700' : calc.puttPts < 0 ? 'text-rose-600' : 'text-slate-500'}">
+                    퍼팅 ${formatIntSigned(calc.puttPts)}점
+                  </span>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5">
+                  ${[0, 1, 2, 3].map(p => `
+                    <button type="button" onclick="updateHoleField(${idx}, 'putts', ${p})"
+                      class="py-1.5 rounded-xl font-extrabold text-xs border transition cursor-pointer ${Number(h.putts) === p ? 'bg-sky-700 text-white border-sky-700 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                      ${p === 0 ? '0(칩인)' : p === 3 ? '3퍼트+' : `${p}퍼트`}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      updateDashboard();
+    }
+
+    function updateDashboard() {
+      let totalWedge = 0;
+      let totalChip = 0;
+      let totalPutt = 0;
+      let girCount = 0;
+      let chipCount = 0;
+      let bunkerCount = 0;
+      let puttSum = 0;
+      let onePuttCount = 0;
+      const holeNets = [];
+
+      holesData.forEach(h => {
+        const c = calculateHoleScore(h);
+        totalWedge += c.wedgePts;
+        totalChip += c.chipPts;
+        totalPutt += c.puttPts;
+        holeNets.push(c.holeNet);
+
+        if (h.greenHit) {
+          girCount++;
+        } else {
+          if (h.recoveryType === 'bunker') bunkerCount++;
+          else chipCount++;
+        }
+
+        const p = Number(h.putts);
+        puttSum += p;
+        if (p === 1) onePuttCount++;
+      });
+
+      const finalScore = baseScore + totalWedge + totalChip + totalPutt;
+      const isPass = finalScore >= passScore;
+
+      document.getElementById('card-base-score').textContent = baseScore.toFixed(1);
+      document.getElementById('sub-wedge').textContent = formatSigned(totalWedge);
+      document.getElementById('stat-gir').textContent = `그린적중: ${girCount}/9홀 (${Math.round((girCount / 9) * 100)}%)`;
+
+      document.getElementById('sub-chip').textContent = formatSigned(totalChip);
+      document.getElementById('stat-chip').textContent = `그린미스: ${chipCount + bunkerCount}회 (칩 ${chipCount} · 벙커 ${bunkerCount})`;
+
+      document.getElementById('sub-putt').textContent = formatSigned(totalPutt);
+      document.getElementById('stat-putt').textContent = `총 퍼팅: ${puttSum}회 (평균 ${(puttSum / 9).toFixed(2)})`;
+
+      document.getElementById('total-score').textContent = finalScore.toFixed(1);
+      document.getElementById('total-formula').textContent =
+        `기본 ${baseScore} + 웨지(${formatIntSigned(totalWedge)}) + 칩샷(${formatIntSigned(totalChip)}) + 퍼팅(${formatIntSigned(totalPutt)})`;
+
+      const gradeBadge = document.getElementById('grade-badge');
+      const tableStatus = document.getElementById('table-total-status');
+      if (isPass) {
+        gradeBadge.textContent = 'PASS (합격)';
+        gradeBadge.className = 'px-2.5 py-0.5 text-[11px] font-black rounded-full bg-emerald-400 text-emeraldTour-950';
+        tableStatus.textContent = `PASS (${passScore}점 이상 달성)`;
+      } else {
+        gradeBadge.textContent = 'FAIL (기준 미달)';
+        gradeBadge.className = 'px-2.5 py-0.5 text-[11px] font-black rounded-full bg-amber-400 text-emeraldTour-950';
+        tableStatus.textContent = `기준 ${passScore}점 미만`;
+      }
+
+      document.getElementById('table-base-score').textContent = `${baseScore.toFixed(1)} 점`;
+      document.getElementById('table-wedge-stat').textContent = `GIR ${girCount}/9홀`;
+      document.getElementById('table-wedge-score').textContent = `${formatSigned(totalWedge)} 점`;
+      document.getElementById('table-chip-stat').textContent = `칩 ${chipCount} · 벙커 ${bunkerCount}`;
+      document.getElementById('table-chip-score').textContent = `${formatSigned(totalChip)} 점`;
+      document.getElementById('table-putt-stat').textContent = `1퍼트 ${onePuttCount}회 (총 ${puttSum}퍼트)`;
+      document.getElementById('table-putt-score').textContent = `${formatSigned(totalPutt)} 점`;
+      document.getElementById('table-total-score').textContent = `${finalScore.toFixed(1)} 점`;
+
+      renderScoreChart(holeNets);
+    }
+
+    function renderScoreChart(holeNets) {
+      const canvas = document.getElementById('scoreChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      const bgColors = holeNets.map(v =>
+        v > 0 ? 'rgba(16, 185, 129, 0.85)' : v < 0 ? 'rgba(244, 63, 94, 0.85)' : 'rgba(148, 163, 184, 0.7)'
+      );
+
+      if (scoreChartInstance) {
+        scoreChartInstance.data.datasets[0].data = holeNets;
+        scoreChartInstance.data.datasets[0].backgroundColor = bgColors;
+        scoreChartInstance.update();
+        return;
+      }
+
+      scoreChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['1H', '2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H'],
+          datasets: [{
+            label: '홀 득실점',
+            data: holeNets,
+            backgroundColor: bgColors,
+            borderRadius: 8,
+            maxBarThickness: 32
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            y: {
+              grid: { color: '#e2e8f0' },
+              ticks: { stepSize: 2, font: { size: 11, weight: 'bold' } }
+            },
+            x: {
+              grid: { display: false },
+              ticks: { font: { size: 11, weight: 'bold' } }
+            }
+          }
+        }
+      });
+    }
+
+    function loadSampleData() {
+      holesData = [
+        { hole: 1, distance: 45, club: '56°', greenHit: true, teeProximity: 1.5, recoveryType: 'chip', chipDifficulty: 1, bunkerDifficulty: 'low', chipProximity: 1.0, putts: 1 },
+        { hole: 2, distance: 60, club: '52°', greenHit: true, teeProximity: 4.5, recoveryType: 'chip', chipDifficulty: 2, bunkerDifficulty: 'low', chipProximity: 2.0, putts: 1 },
+        { hole: 3, distance: 72, club: '50°', greenHit: false, teeProximity: 8.0, recoveryType: 'chip', chipDifficulty: 2, bunkerDifficulty: 'low', chipProximity: 0.8, putts: 1 },
+        { hole: 4, distance: 55, club: '54°', greenHit: false, teeProximity: 10.0, recoveryType: 'bunker', chipDifficulty: 4, bunkerDifficulty: 'mid', chipProximity: 2.5, putts: 1 },
+        { hole: 5, distance: 85, club: '48°', greenHit: true, teeProximity: 6.5, recoveryType: 'chip', chipDifficulty: 3, bunkerDifficulty: 'low', chipProximity: 2.0, putts: 1 },
+        { hole: 6, distance: 68, club: '52°', greenHit: false, teeProximity: 9.0, recoveryType: 'chip', chipDifficulty: 5, bunkerDifficulty: 'mid', chipProximity: 1.0, putts: 1 },
+        { hole: 7, distance: 92, club: 'PW', greenHit: true, teeProximity: 1.8, recoveryType: 'chip', chipDifficulty: 2, bunkerDifficulty: 'low', chipProximity: 1.5, putts: 2 },
+        { hole: 8, distance: 78, club: '50°', greenHit: false, teeProximity: 11.0, recoveryType: 'bunker', chipDifficulty: 7, bunkerDifficulty: 'high', chipProximity: 2.0, putts: 1 },
+        { hole: 9, distance: 95, club: 'PW', greenHit: true, teeProximity: 3.5, recoveryType: 'chip', chipDifficulty: 3, bunkerDifficulty: 'low', chipProximity: 2.0, putts: 1 }
+      ];
+      document.getElementById('meta-notes').value = '웨지 거리감과 벙커 리커버리(중/상) 모두 안정적이며, 5~7야드 클러치 퍼팅 성공률이 매우 우수함.';
+      renderHoles();
+      showToast('실전 샘플 데이터가 입력되었습니다.');
+    }
+
+    function resetAllData() {
+      holesData = createDefaultHoles();
+      baseScore = 60;
+      passScore = 70;
+      document.getElementById('input-base-score').value = 60;
+      document.getElementById('input-pass-score').value = 70;
+      document.getElementById('banner-base-score').textContent = '60';
+      document.getElementById('banner-pass-score').textContent = '70.0';
+      document.getElementById('meta-notes').value = '';
+      renderHoles();
+      showToast('모든 기록이 기본값으로 초기화되었습니다.');
+    }
+
+    function populatePdfSummarySheet() {
+      const player = document.getElementById('meta-player').value.trim() || '미입력 선수';
+      const dateStr = document.getElementById('meta-date').value || new Date().toISOString().split('T')[0];
+      const course = document.getElementById('meta-course').value.trim() || '숏게임 파3 코스';
+      const notes = document.getElementById('meta-notes').value.trim() || '특이사항 없음';
+
+      let totalWedge = 0;
+      let totalChip = 0;
+      let totalPutt = 0;
+      let girCount = 0;
+      let chipCount = 0;
+      let bunkerCount = 0;
+      let puttSum = 0;
+
+      const tbody = document.getElementById('pdf-score-tbody');
+      tbody.innerHTML = '';
+
+      holesData.forEach(h => {
+        const c = calculateHoleScore(h);
+        totalWedge += c.wedgePts;
+        totalChip += c.chipPts;
+        totalPutt += c.puttPts;
+
+        if (h.greenHit) girCount++;
+        else if (h.recoveryType === 'bunker') bunkerCount++;
+        else chipCount++;
+
+        puttSum += Number(h.putts);
+
+        const teeDesc = h.greenHit
+          ? `그린 적중 (${Number(h.teeProximity).toFixed(1)}yd)`
+          : '그린 미스';
+
+        let recovDesc = '-';
+        if (!h.greenHit) {
+          if (h.recoveryType === 'bunker') {
+            const bMap = { low: '하', mid: '중', high: '상' };
+            recovDesc = `벙커(${bMap[h.bunkerDifficulty] || '중'}) → ${Number(h.chipProximity).toFixed(1)}yd`;
+          } else {
+            recovDesc = `칩샷(Lv.${h.chipDifficulty}) → ${Number(h.chipProximity).toFixed(1)}yd`;
+          }
+        }
+
+        const puttLabel = Number(h.putts) === 0 ? '0(칩인)' : `${h.putts}퍼트`;
+        const puttDesc = `${c.puttDist.toFixed(1)}yd / ${puttLabel}`;
+
+        const tr = document.createElement('tr');
+        tr.className = h.hole % 2 === 0 ? 'bg-slate-50/70' : 'bg-white';
+        tr.innerHTML = `
+          <td class="py-1.5 px-1 border border-slate-300 text-center font-extrabold text-slate-800">${h.hole}H</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-center font-bold">${h.distance}m / ${h.club}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-center truncate">${teeDesc}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-center truncate">${recovDesc}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-center truncate">${puttDesc}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-right font-bold ${c.wedgePts > 0 ? 'text-emerald-700' : c.wedgePts < 0 ? 'text-rose-600' : 'text-slate-600'}">${formatIntSigned(c.wedgePts)}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-right font-bold ${c.chipPts > 0 ? 'text-emerald-700' : c.chipPts < 0 ? 'text-rose-600' : 'text-slate-600'}">${formatIntSigned(c.chipPts)}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-right font-bold ${c.puttPts > 0 ? 'text-emerald-700' : c.puttPts < 0 ? 'text-rose-600' : 'text-slate-600'}">${formatIntSigned(c.puttPts)}</td>
+          <td class="py-1.5 px-1 border border-slate-300 text-right font-black bg-emerald-50/50 ${c.holeNet > 0 ? 'text-emerald-800' : c.holeNet < 0 ? 'text-rose-700' : 'text-slate-800'}">${formatIntSigned(c.holeNet)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const netTotal = totalWedge + totalChip + totalPutt;
+      const finalScore = baseScore + netTotal;
+      const isPass = finalScore >= passScore;
+
+      const tfoot = document.getElementById('pdf-score-tfoot');
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="5" class="py-2 px-1.5 border border-slate-300 text-center font-extrabold">9홀 영역별 합계 (기본 ${baseScore}점 별도)</td>
+          <td class="py-2 px-1 border border-slate-300 text-right font-black text-emerald-800">${formatSigned(totalWedge)}</td>
+          <td class="py-2 px-1 border border-slate-300 text-right font-black text-amber-700">${formatSigned(totalChip)}</td>
+          <td class="py-2 px-1 border border-slate-300 text-right font-black text-sky-800">${formatSigned(totalPutt)}</td>
+          <td class="py-2 px-1 border border-slate-300 text-right font-black bg-emeraldTour-900 text-amber-300">${formatSigned(netTotal)}</td>
+        </tr>
+      `;
+
+      document.getElementById('pdf-player').textContent = player;
+      document.getElementById('pdf-date').textContent = dateStr;
+      document.getElementById('pdf-course').textContent = course;
+      document.getElementById('pdf-criteria').textContent = `기본 ${baseScore}점 / 합격 ${passScore}점`;
+
+      document.getElementById('pdf-total-score').textContent = finalScore.toFixed(1);
+      document.getElementById('pdf-grade-text').textContent = isPass ? 'PASS (합격 달성)' : 'FAIL (기준 미달)';
+
+      document.getElementById('pdf-sub-base').textContent = `${baseScore.toFixed(1)} 점`;
+      document.getElementById('pdf-sub-wedge').textContent = `${formatSigned(totalWedge)} 점`;
+      document.getElementById('pdf-stat-wedge').textContent = `GIR ${girCount}/9홀 (${Math.round((girCount / 9) * 100)}%)`;
+
+      document.getElementById('pdf-sub-chip').textContent = `${formatSigned(totalChip)} 점`;
+      document.getElementById('pdf-stat-chip').textContent = `칩 ${chipCount}회 · 벙커 ${bunkerCount}회`;
+
+      document.getElementById('pdf-sub-putt').textContent = `${formatSigned(totalPutt)} 점`;
+      document.getElementById('pdf-stat-putt').textContent = `총 퍼팅 ${puttSum}회`;
+
+      document.getElementById('pdf-formula-line').textContent =
+        `기본 ${baseScore} + 웨지(${formatIntSigned(totalWedge)}) + 칩/벙커(${formatIntSigned(totalChip)}) + 퍼팅(${formatIntSigned(totalPutt)}) = ${finalScore.toFixed(1)}점`;
+      document.getElementById('pdf-notes').textContent = notes;
+
+      return { player, dateStr };
+    }
+
+    async function savePdfBlobToChosenFolder(blob, filename) {
+      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
+
+      // 1. 모바일 기기에서는 시스템 공유 시트(카톡/파일에 저장/드라이브)를 최우선 호출
+      if (isMobile && typeof navigator.share === 'function') {
+        try {
+          if (!navigator.canShare || navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({
+              files: [pdfFile],
+              title: 'SY_Short Game Emulators 리포트',
+              text: `${filename} 숏게임 평가 결과`
+            });
+            showToast('공유 및 폴더 저장이 완료되었습니다.');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            showToast('공유가 취소되었습니다.');
+            return;
+          }
+        }
+      }
+
+      // 2. 데스크톱/지원 브라우저 폴더 직접 지정 API
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: [{
+              description: 'PDF Document',
+              accept: { 'application/pdf': ['.pdf'] }
+            }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          showToast('지정한 폴더에 PDF 저장이 완료되었습니다.');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            showToast('저장이 취소되었습니다.');
+            return;
+          }
+        }
+      }
+
+      // 3. 비모바일 환경에서 Web Share API 지원 시 폴백
+      if (!isMobile && typeof navigator.share === 'function' && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: 'SY_Short Game Emulators 리포트'
+          });
+          showToast('공유 창이 완료되었습니다.');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // 4. 기본 브라우저 다운로드 폴백
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('다운로드 폴더에 PDF가 저장되었습니다.');
+    }
+
+    async function exportToPDF() {
+      const btn = document.getElementById('btn-export-pdf');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span>생성 중...</span>';
+
+      try {
+        const { player, dateStr } = populatePdfSummarySheet();
+        const sheet = document.getElementById('pdf-summary-sheet');
+        const safePlayer = player.replace(/[^\w가-힣ㄱ-ㅎㅏ-ㅣ-]/g, '_');
+        const filename = `SY_ShortGame_${safePlayer}_${dateStr}.pdf`;
+
+        const opt = {
+          margin: [5, 5, 5, 5],
+          filename: filename,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false, windowWidth: 750 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+
+        if (typeof html2pdf !== 'undefined') {
+          const pdfBlob = await html2pdf().set(opt).from(sheet).outputPdf('blob');
+          await savePdfBlobToChosenFolder(pdfBlob, filename);
+        } else {
+          window.print();
+        }
+      } catch (error) {
+        console.error('PDF export error:', error);
+        showToast('PDF 생성 중 오류가 발생했습니다.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    window.onload = function () {
+      const dateInput = document.getElementById('meta-date');
+      if (dateInput && !dateInput.value) {
+        dateInput.value = new Date().toISOString().split('T')[0];
+      }
+      renderHoles();
+    };
+  </script>
+</body>
+</html>
