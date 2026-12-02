@@ -12,6 +12,10 @@ assert.ok(start >= 0 && end > start);
 assert.ok(defaultsStart >= 0 && defaultsEnd > defaultsStart);
 const context = vm.createContext({});
 vm.runInContext('const TEE_PROXIMITY_OVER_SEVEN = 8, RECOVERY_PROXIMITY_OVER_THREE = 4;\n' + html.slice(defaultsStart, defaultsEnd) + html.slice(start, end), context);
+const roundStart = html.indexOf('    function calculateRoundScore(holes) {');
+const roundEnd = html.indexOf('    function showToast(', roundStart);
+assert.ok(roundStart >= 0 && roundEnd > roundStart);
+vm.runInContext(html.slice(roundStart, roundEnd), context);
 const score = context.calculateHoleScore;
 
 const hole = {
@@ -104,4 +108,37 @@ test('recovery over 3 yards uses the separately selected putting range', () => {
   }
   assert.equal(score({ ...recovery, putts: 0 }).chipPts, 7);
   assert.equal(score({ ...recovery, chipProximity: 3 }).chipPts, 0);
+});
+
+test('nine-hole under-par score adds one point per stroke up to nine', () => {
+  const holes = Array.from({ length: 9 }, () => ({ greenHit: true, putts: 2, chipShots: 1 }));
+  for (let under = 0; under <= 9; under++) {
+    const round = context.calculateRoundScore(holes.map((h, i) => ({ ...h, putts: i < under ? 1 : 2 })));
+    assert.equal(round.strokes, 27 - under);
+    assert.equal(round.relativeToPar, -under || 0);
+    assert.equal(round.bonus, under);
+  }
+  const holeInOnes = context.calculateRoundScore(holes.map(h => ({ ...h, putts: 0 })));
+  assert.equal(holeInOnes.strokes, 9);
+  assert.equal(holeInOnes.bonus, 9);
+});
+
+test('round score counts recovery shots and exact putts, with no over-par penalty', () => {
+  const holes = Array.from({ length: 9 }, () => ({ greenHit: true, putts: 1, chipShots: 1 }));
+  holes[0] = { greenHit: false, chipShots: 2, putts: 4 };
+  const round = context.calculateRoundScore(holes);
+  assert.equal(round.chipShots, 2);
+  assert.equal(round.putts, 12);
+  assert.equal(round.strokes, 23);
+  assert.equal(round.bonus, 4);
+  holes[0].putts = 9;
+  assert.equal(context.calculateRoundScore(holes).bonus, 0);
+});
+
+test('incomplete holes never receive a round score bonus', () => {
+  const holes = Array.from({ length: 9 }, () => ({ greenHit: true, putts: 1, chipShots: 1 }));
+  assert.equal(context.calculateRoundScore(holes.slice(0, 8)), null);
+  assert.equal(context.calculateRoundScore(holes.map((h, i) => i === 0 ? { ...h, greenHit: null } : h)), null);
+  assert.equal(context.calculateRoundScore(holes.map((h, i) => i === 0 ? { ...h, putts: null } : h)), null);
+  assert.equal(context.calculateRoundScore(holes.map((h, i) => i === 0 ? { ...h, greenHit: false, chipShots: 0 } : h)), null);
 });
