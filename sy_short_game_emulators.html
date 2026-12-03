@@ -143,7 +143,7 @@
 
         <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
           <div class="font-extrabold text-emerald-950">① 웨지 티샷</div>
-          <p>그린 적중 후 2야드 이내 +3점, 7야드 이상 -1점. 티샷 홀인은 추가 +10점.</p>
+          <p>그린 적중 후 2야드 이내 +3점, 2야드 초과~3야드 이내 +1점, 7야드 이상 -1점. 티샷 홀인은 추가 +10점.</p>
           <p>홀인 시 퍼팅 횟수에서 0(홀인)을 선택합니다. 핀근접도는 0야드로 계산되며, 핀근접도 입력만으로는 홀인이 적용되지 않습니다.</p>
         </div>
 
@@ -642,6 +642,8 @@
     const CLUB_OPTIONS = ['PW', '48°', '50°', '52°', '54°', '56°', '58°', '60°', '9I', '8I'];
     const TEE_PROXIMITY_OVER_SEVEN = 8; // Represents the open-ended range, not an exact distance.
     const RECOVERY_PROXIMITY_OVER_THREE = 4;
+    const DRAFT_STORAGE_KEY = 'sy-short-game-round-draft-v1';
+    const DRAFT_META_FIELDS = ['meta-player', 'meta-date', 'meta-course', 'input-base-score', 'input-pass-score', 'meta-notes'];
 
     let baseScore = 60;
     let passScore = 70;
@@ -666,6 +668,41 @@
     }
 
     let holesData = createDefaultHoles();
+    let holeInputDrafts = {};
+
+    function saveRoundDraft() {
+      try {
+        const fields = Object.fromEntries(DRAFT_META_FIELDS.map(id => [id, document.getElementById(id).value]));
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ holes: holesData, fields, holeInputDrafts }));
+        return true;
+      } catch (error) {
+        console.error('경기 입력 자동 저장 실패:', error);
+        showToast('자동 저장에 실패했습니다. 브라우저 저장 공간을 확인하세요.');
+        return false;
+      }
+    }
+
+    function restoreRoundDraft() {
+      try {
+        const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!saved) return;
+        const draft = JSON.parse(saved);
+        if (!draft || !Array.isArray(draft.holes) || draft.holes.length !== 9 ||
+            draft.holes.some(h => !h || typeof h !== 'object') ||
+            !draft.fields || typeof draft.fields !== 'object') {
+          throw new Error('Invalid round draft');
+        }
+        holesData = draft.holes;
+        holeInputDrafts = draft.holeInputDrafts && typeof draft.holeInputDrafts === 'object'
+          ? draft.holeInputDrafts : {};
+        DRAFT_META_FIELDS.forEach(id => {
+          if (typeof draft.fields[id] === 'string') document.getElementById(id).value = draft.fields[id];
+        });
+      } catch (error) {
+        console.error('경기 입력 복원 실패:', error);
+        showToast('저장된 경기 입력을 복원하지 못했습니다.');
+      }
+    }
 
     function formatSigned(val) {
       const n = Number(val) || 0;
@@ -760,6 +797,7 @@
       // 1. 웨지샷 (티샷)
       if (h.greenHit === true) {
         if (puttDist !== null && puttDist <= 2) wedgePts += 3;
+        else if (puttDist !== null && puttDist <= 3) wedgePts += 1;
         else if (puttDist !== null && puttDist >= 7) wedgePts -= 1;
         if (holed) wedgePts += 10;
       } else if (h.greenHit === false) {
@@ -826,11 +864,13 @@
 
     function updateHoleField(index, field, value) {
       if (!holesData[index]) return;
+      delete holeInputDrafts[`${index}:${field}`];
       if (field === 'chipProximity' && value !== RECOVERY_PROXIMITY_OVER_THREE) {
         holesData[index].recoveryPuttDistance = null;
       }
       holesData[index][field] = value;
       renderHoles();
+      saveRoundDraft();
     }
 
     function renderHoles() {
@@ -875,7 +915,7 @@
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-[11px] font-bold text-slate-500 mb-1">샷 거리 (m)</label>
-                  <input type="number" min="0" max="120" step="1" value="${h.distance}"
+                  <input type="number" min="0" max="120" step="1" value="${h.distance}" data-hole-index="${idx}" data-hole-field="distance"
                     onchange="updateHoleField(${idx}, 'distance', Math.max(0, Math.min(120, Number(this.value) || 0)))"
                     class="w-full px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl font-extrabold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
                 </div>
@@ -911,7 +951,7 @@
 
                 ${h.greenHit ? `
                   <div class="pt-1">
-                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">티샷 핀근접도 (2y 이내 +3점 / 7y 이상 -1점)</label>
+                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">티샷 핀근접도 (2y 이내 +3점 / 2y 초과~3y +1점 / 7y 이상 -1점)</label>
                     <select onchange="updateHoleField(${idx}, 'teeProximity', this.value === '' ? null : Number(this.value))"
                       ${h.putts === 0 ? 'disabled' : ''}
                       class="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-xl font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
@@ -946,7 +986,7 @@
                   </div>
 
                   <label class="block text-[11px] font-bold text-amber-950">칩샷 / 벙커샷 횟수
-                    <input type="number" min="1" step="1" required value="${h.chipShots}"
+                    <input type="number" min="1" step="1" required value="${h.chipShots}" data-hole-index="${idx}" data-hole-field="chipShots"
                       onchange="if (this.reportValidity()) updateHoleField(${idx}, 'chipShots', Number(this.value))"
                       class="w-full mt-1 px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl font-extrabold text-slate-900 focus:outline-none" />
                   </label>
@@ -1019,7 +1059,7 @@
                 </div>
                 ${h.putts >= 3 ? `
                   <label class="block text-[11px] font-bold text-sky-900">정확한 퍼팅 횟수
-                    <input type="number" min="3" step="1" required value="${h.putts}"
+                    <input type="number" min="3" step="1" required value="${h.putts}" data-hole-index="${idx}" data-hole-field="putts"
                       onchange="if (this.reportValidity()) updateHoleField(${idx}, 'putts', Number(this.value))"
                       class="w-full mt-1 px-2.5 py-1.5 bg-white border border-sky-300 rounded-xl font-extrabold text-slate-900 focus:outline-none" />
                   </label>
@@ -1032,6 +1072,10 @@
         container.appendChild(card);
       });
 
+      container.querySelectorAll('[data-hole-field]').forEach(input => {
+        const key = `${input.dataset.holeIndex}:${input.dataset.holeField}`;
+        if (typeof holeInputDrafts[key] === 'string') input.value = holeInputDrafts[key];
+      });
       updateDashboard();
     }
 
@@ -1175,12 +1219,14 @@
         { hole: 9, distance: 95, club: 'PW', greenHit: true, teeProximity: 4, recoveryType: 'chip', chipDifficulty: 3, bunkerDifficulty: 'low', chipProximity: 2.0, putts: 1 }
       ].map(h => ({ ...h, chipShots: 1 }));
       document.getElementById('meta-notes').value = '웨지 거리감과 벙커 리커버리(중/상) 모두 안정적이며, 5~7야드 클러치 퍼팅 성공률이 매우 우수함.';
+      holeInputDrafts = {};
       renderHoles();
-      showToast('실전 샘플 데이터가 입력되었습니다.');
+      if (saveRoundDraft()) showToast('실전 샘플 데이터가 입력되었습니다.');
     }
 
     function resetAllData() {
       holesData = createDefaultHoles();
+      holeInputDrafts = {};
       baseScore = 60;
       passScore = 70;
       document.getElementById('input-base-score').value = 60;
@@ -1189,7 +1235,7 @@
       document.getElementById('banner-pass-score').textContent = '70.0';
       document.getElementById('meta-notes').value = '';
       renderHoles();
-      showToast('모든 홀의 기록이 초기화되었습니다.');
+      if (saveRoundDraft()) showToast('모든 홀의 기록이 초기화되었습니다.');
     }
 
     function populatePdfSummarySheet() {
@@ -1415,7 +1461,26 @@
       if (dateInput && !dateInput.value) {
         dateInput.value = new Date().toISOString().split('T')[0];
       }
+      restoreRoundDraft();
+      handleBaseScoreChange();
       renderHoles();
+      DRAFT_META_FIELDS.forEach(id => {
+        const input = document.getElementById(id);
+        input.addEventListener('input', saveRoundDraft);
+        input.addEventListener('change', saveRoundDraft);
+      });
+      document.getElementById('holes-container').addEventListener('input', event => {
+        const input = event.target;
+        if (!input.dataset || !input.dataset.holeField) return;
+        const index = Number(input.dataset.holeIndex);
+        const field = input.dataset.holeField;
+        holeInputDrafts[`${index}:${field}`] = input.value;
+        if (input.value !== '' && input.checkValidity() && holesData[index]) {
+          holesData[index][field] = Number(input.value);
+          updateDashboard();
+        }
+        saveRoundDraft();
+      });
     };
   </script>
 </body>

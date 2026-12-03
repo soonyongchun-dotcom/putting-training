@@ -379,6 +379,28 @@ textarea{
   color:var(--accent);
 }
 .club-quick-btn:active{ transform:scale(0.96); }
+.pin-position-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;
+  max-width:360px;
+  margin:8px auto;
+  align-items:center;
+  text-align:center;
+}
+.pin-position-grid label{ font-size:12px; color:var(--muted); }
+.pin-position-grid input{ width:100%; min-width:0; text-align:center; }
+.pin-position-grid button{
+  min-height:48px; border:2px solid var(--accent); border-radius:8px;
+  background:transparent; color:var(--accent); font-weight:700; cursor:pointer;
+}
+.pin-position-grid button[aria-pressed="true"]{ background:var(--accent); color:#04221a; }
+.pin-position-grid .pin-flag-btn{
+  border:0; background:transparent; padding:4px;
+}
+.pin-position-grid .pin-flag-btn[aria-pressed="true"]{
+  background:rgba(239,68,68,0.15); outline:2px solid #ef4444;
+}
 </style>
 <script src="./supabase.min.js"></script>
 </head>
@@ -535,13 +557,15 @@ textarea{
         <div class="result-btn-grid" id="teeResultBtns"></div>
         <input type="hidden" id="teeResult" value="Fairway">
       </div>
-      <div class="form-group">
-        <label class="form-label">티샷 후 남은 거리 <span style="font-size:11px;color:var(--muted);font-weight:400;">(드라이브 거리 계산용)</span></label>
+      <div class="form-group" id="teeDistanceGroup">
+        <label class="form-label" id="teeDistanceLabel">티샷 후 남은 거리 (드라이브 거리 계산용)</label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="number" id="teeDistance" placeholder="예: 150" style="flex:1;" inputmode="decimal">
           <span id="teeDistanceUnit" style="font-weight:600;color:var(--muted);">yd</span>
         </div>
       </div>
+      <div id="teePinPosition" class="form-group" style="display:none"></div>
+      <div id="teeFairwayPosition" class="form-group" style="display:none"></div>
       <div class="form-group">
         <label class="form-label">페널티</label>
         <input type="number" id="teePenalty" value="0" min="0" inputmode="decimal">
@@ -555,10 +579,6 @@ textarea{
 
     <!-- 패널 2: 세컨/서드샷 -->
     <div id="panel-approach" class="shot-panel hidden">
-      <div class="form-group" id="approachRecommendSection" style="display:none;">
-        <label class="form-label">추천 클럽</label>
-        <div id="approachRecommendBtns" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-      </div>
       <div class="form-group">
         <label class="form-label">클럽</label>
         <select id="approachClub">
@@ -584,15 +604,20 @@ textarea{
       <div class="form-group">
         <label class="form-label">결과</label>
         <div class="result-btn-grid" id="approachResultBtns"></div>
-        <input type="hidden" id="approachResult" value="Fairway">
-      </div>
-      <div class="form-group">
-        <label class="form-label" style="color:var(--accent);font-weight:700;">샷 후 핀까지 거리 <span style="font-size:11px;font-weight:400;">(근접도)</span></label>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <input type="number" id="approachDistance" placeholder="예: 5" style="flex:1;" inputmode="decimal">
-          <span id="approachDistanceUnit" style="font-weight:600;color:var(--muted);">yd</span>
+        <div id="approachTroubleGroup" class="hidden">
+          <div class="form-label">트러블 종류</div>
+          <div class="result-btn-grid">
+            <button type="button" class="result-btn" data-value="Bunker" onclick="selectResultBtn('approach','Bunker')">벙커</button>
+            <button type="button" class="result-btn" data-value="Rough" onclick="selectResultBtn('approach','Rough')">러프</button>
+            <button type="button" class="result-btn" data-value="Hazard" onclick="selectResultBtn('approach','Hazard')">해저드</button>
+            <button type="button" class="result-btn" data-value="Out" onclick="selectResultBtn('approach','Out')">OB</button>
+            <button type="button" class="result-btn" data-value="TroubleOther" onclick="selectResultBtn('approach','TroubleOther')">기타</button>
+          </div>
         </div>
+        <div id="approachLegacyResult" style="font-size:11px;color:var(--muted)"></div>
+        <input type="hidden" id="approachResult" value="Green">
       </div>
+      <div id="approachPinPosition" class="form-group"></div>
       <div class="form-group">
         <label class="form-label">페널티</label>
         <input type="number" id="approachPenalty" value="0" min="0" inputmode="decimal">
@@ -1303,12 +1328,167 @@ function updateDistanceUnitLabels(){
   holeDistanceUnitLabel.textContent = unit;
   puttDistanceUnitLabel.textContent = unit;
   // 탭 패널 내 단위 표시 업데이트
-  ['teeDistanceUnit','approachDistanceUnit','aroundDistanceUnit'].forEach(id => {
+  ['teeDistanceUnit','aroundDistanceUnit'].forEach(id => {
     const el = document.getElementById(id); if(el) el.textContent = unit;
   });
+  document.querySelectorAll('.pin-position-unit').forEach(el => { el.textContent = unit; });
   holeInputUnitEl.value = unit;
   updateConvertedDistance();
 }
+
+function initPinPosition(mode){
+  const container = document.getElementById(`${mode}PinPosition`);
+  const centerControl = mode === 'approach'
+    ? `<button type="button" class="pin-flag-btn" aria-label="핀 중앙 (거리 0)" title="핀 중앙" aria-pressed="false"><svg width="36" height="42" viewBox="0 0 36 42" aria-hidden="true"><path d="M11 5v31" fill="none" stroke="#e5e7eb" stroke-width="2.5" stroke-linecap="round"/><path d="M12 5h20L12 19z" fill="#ef4444"/><ellipse cx="11" cy="37" rx="8" ry="2" fill="#6b7280"/></svg></button>`
+    : `<button type="button" aria-pressed="false">핀 중앙<br>0</button>`;
+  container.innerHTML = `
+    <div class="form-label">핀 기준 볼 위치 <span class="pin-position-unit"></span></div>
+    <div style="font-size:11px;color:var(--muted)">해당 방향에 거리를 입력하세요. 입력하지 않은 축은 0입니다. ${mode === 'approach' ? '홀인은 위 결과에서 선택하세요.' : '핀에 들어간 경우 중앙을 선택하세요.'}</div>
+    <div class="pin-position-grid">
+      <span></span><label>핀 뒤 (김)<input data-direction="back" type="number" min="0" step="any" inputmode="decimal" aria-label="핀 뒤 거리"></label><span></span>
+      <label>좌<input data-direction="left" type="number" min="0" step="any" inputmode="decimal" aria-label="핀 왼쪽 거리"></label>
+      ${centerControl}
+      <label>우<input data-direction="right" type="number" min="0" step="any" inputmode="decimal" aria-label="핀 오른쪽 거리"></label>
+      <span></span><label>핀 앞 (짧음)<input data-direction="front" type="number" min="0" step="any" inputmode="decimal" aria-label="핀 앞 거리"></label><span></span>
+    </div>
+    <div style="font-size:11px;color:var(--muted)">좌우·전후를 함께 입력하면 직선거리가 자동 계산됩니다.</div>
+    <div class="pin-position-legacy" style="font-size:11px;color:var(--muted)"></div>
+    <div class="pin-position-error" role="status" style="color:#fca5a5;font-size:12px"></div>`;
+  const center = container.querySelector('button');
+  center.addEventListener('click', () => {
+    container.querySelectorAll('input').forEach(input => { input.value = ''; });
+    container.querySelector('.pin-position-error').textContent = '';
+    center.setAttribute('aria-pressed', 'true');
+  });
+  container.addEventListener('input', () => {
+    center.setAttribute('aria-pressed', 'false');
+    const message = container.querySelector('.pin-position-error');
+    try {
+      readPinPosition(mode);
+      message.textContent = '';
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  });
+}
+
+function readPinPosition(mode){
+  const container = document.getElementById(`${mode}PinPosition`);
+  const center = container.querySelector('button').getAttribute('aria-pressed') === 'true';
+  const inputs = {};
+  container.querySelectorAll('input').forEach(input => {
+    if (input.validity.badInput) throw new Error('거리는 0 이상의 숫자로 입력하세요.');
+    inputs[input.dataset.direction] = input.value;
+  });
+  if (center) return { lateral: 0, longitudinal: 0 };
+  if (Object.values(inputs).every(value => value === '')) return null;
+  for (const value of Object.values(inputs)) {
+    if (value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) throw new Error('거리는 0 이상의 숫자로 입력하세요.');
+  }
+  if (inputs.left !== '' && inputs.right !== '') throw new Error('좌우 중 한 방향만 입력하세요.');
+  if (inputs.front !== '' && inputs.back !== '') throw new Error('핀 앞과 뒤 중 한 방향만 입력하세요.');
+  return {
+    lateral: inputs.left !== '' ? -Number(inputs.left) : Number(inputs.right || 0),
+    longitudinal: inputs.front !== '' ? -Number(inputs.front) : Number(inputs.back || 0)
+  };
+}
+
+function setPinPosition(mode, offset){
+  const container = document.getElementById(`${mode}PinPosition`);
+  container.querySelectorAll('input').forEach(input => { input.value = ''; });
+  container.querySelector('.pin-position-error').textContent = '';
+  const center = container.querySelector('button');
+  center.setAttribute('aria-pressed', 'false');
+  if (!offset || !Number.isFinite(offset.lateral) || !Number.isFinite(offset.longitudinal)) return;
+  if (offset.lateral === 0 && offset.longitudinal === 0) {
+    center.setAttribute('aria-pressed', 'true');
+    return;
+  }
+  if (offset.lateral !== 0) container.querySelector(`[data-direction="${offset.lateral < 0 ? 'left' : 'right'}"]`).value = Math.abs(offset.lateral);
+  if (offset.longitudinal !== 0) container.querySelector(`[data-direction="${offset.longitudinal < 0 ? 'front' : 'back'}"]`).value = Math.abs(offset.longitudinal);
+}
+
+function setLegacyPinDistance(mode, shot){
+  const notice = document.getElementById(`${mode}PinPosition`).querySelector('.pin-position-legacy');
+  notice.textContent = shot && !shot.pinOffset && shot.distanceToHole != null
+    ? `기존 근접도 ${shot.distanceToHole}${roundData.distanceUnit || 'yd'} (방향 미입력). 위치를 입력하면 새 값으로 대체됩니다.`
+    : '';
+}
+
+function getPinDistance(offset, previousShot, result){
+  if (result === 'InHole') return 0;
+  if (offset) return Math.round(Math.hypot(offset.lateral, offset.longitudinal) * 100) / 100;
+  return previousShot && !previousShot.pinOffset ? (previousShot.distanceToHole ?? null) : null;
+}
+
+function initFairwayPosition(){
+  const container = document.getElementById('teeFairwayPosition');
+  container.innerHTML = `
+    <div class="form-label">티샷 후 홀까지 남은 거리 <span class="pin-position-unit"></span></div>
+    <div style="font-size:11px;color:var(--muted)">볼이 멈춘 위치의 한 칸에 홀까지 남은 거리를 입력하세요.</div>
+    <div class="pin-position-grid">
+      <label>좌<input data-direction="left" type="number" min="0" step="any" inputmode="decimal" aria-label="페어웨이 왼쪽에서 홀까지 남은 거리"></label>
+      <label>페어 중앙<input data-direction="center" type="number" min="0" step="any" inputmode="decimal" aria-label="페어웨이 중앙에서 홀까지 남은 거리"></label>
+      <label>우<input data-direction="right" type="number" min="0" step="any" inputmode="decimal" aria-label="페어웨이 오른쪽에서 홀까지 남은 거리"></label>
+    </div>
+    <div class="pin-position-legacy" style="font-size:11px;color:var(--muted)"></div>
+    <div class="pin-position-error" role="status" style="color:#fca5a5;font-size:12px"></div>`;
+  container.addEventListener('input', () => {
+    const message = container.querySelector('.pin-position-error');
+    try { readFairwayPosition(); message.textContent = ''; }
+    catch(error) { message.textContent = error.message; }
+  });
+}
+
+function getFairwayDirection(shot){
+  if (!shot) return null;
+  if (['left', 'center', 'right'].includes(shot.fairwayDirection)) return shot.fairwayDirection;
+  if (!Number.isFinite(shot.fairwayOffset)) return null;
+  return shot.fairwayOffset < 0 ? 'left' : shot.fairwayOffset > 0 ? 'right' : 'center';
+}
+
+function readFairwayPosition(){
+  const container = document.getElementById('teeFairwayPosition');
+  const inputs = Array.from(container.querySelectorAll('input'));
+  if (inputs.some(input => input.validity.badInput || (input.value !== '' && (!Number.isFinite(Number(input.value)) || Number(input.value) < 0)))) {
+    throw new Error('거리는 0 이상의 숫자로 입력하세요.');
+  }
+  const selected = inputs.filter(input => input.value !== '');
+  if (selected.length > 1) throw new Error('좌·중앙·우 중 한 위치에만 입력하세요.');
+  if (!selected.length) return null;
+  return { direction: selected[0].dataset.direction, distance: Number(selected[0].value) };
+}
+
+function setFairwayPosition(shot){
+  const container = document.getElementById('teeFairwayPosition');
+  container.querySelectorAll('input').forEach(input => { input.value = ''; });
+  container.querySelector('.pin-position-error').textContent = '';
+  const notice = container.querySelector('.pin-position-legacy');
+  notice.textContent = '';
+  if (!shot) return;
+  const direction = getFairwayDirection(shot);
+  if (direction && shot.distanceToHole != null && Number.isFinite(Number(shot.distanceToHole))) {
+    container.querySelector(`[data-direction="${direction}"]`).value = shot.distanceToHole;
+  } else if (shot.distanceToHole != null) {
+    notice.textContent = `기존 남은 거리 ${shot.distanceToHole}${roundData.distanceUnit || 'yd'} (방향 미입력). 위치를 입력하면 새 값으로 대체됩니다.`;
+  } else if (direction) {
+    notice.textContent = '기존 방향이 저장되어 있습니다. 남은 거리를 입력하면 해당 위치로 변경됩니다.';
+  }
+}
+
+function updateTeePositionVisibility(){
+  const isPar3 = Number(roundData.holes[currentHole].par) === 3;
+  const driver = document.getElementById('teeClubWood').value === 'Driver';
+  document.getElementById('teeDistanceGroup').style.display = isPar3 || driver ? 'none' : '';
+  document.getElementById('teePinPosition').style.display = isPar3 ? '' : 'none';
+  document.getElementById('teeFairwayPosition').style.display = !isPar3 && driver ? '' : 'none';
+}
+
+initPinPosition('tee');
+initPinPosition('approach');
+initFairwayPosition();
+document.getElementById('teeClubWood').addEventListener('change', updateTeePositionVisibility);
+document.getElementById('teeClubIron').addEventListener('change', updateTeePositionVisibility);
 
 // 거리 변환 함수
 function convertDistance(value, fromUnit, toUnit){
@@ -1479,7 +1659,7 @@ function renderShots(){
     info.className = 'shot-info';
     
     const club = shot.club || '클럽';
-    const result = shot.result || '';
+    const result = shot.result === 'TroubleOther' ? '트러블 기타' : (shot.result || '');
     const unit = roundData.distanceUnit || 'yd';
     const dist = shot.distanceToHole != null ? `${shot.distanceToHole}${unit}` : '';
     const puttsInfo = shot.putts > 0 ? ` (${shot.putts}퍼트)` : '';
@@ -1499,7 +1679,10 @@ function renderShots(){
       secondLine = puttDetails.length > 0 ? `<div style="font-size:0.9em; color:var(--muted);">${puttDetails.join(', ')}</div>` : '';
     } else {
       // 일반 샷: result와 거리 표시
-      secondLine = `<div>${result} ${dist}</div>`;
+      const direction = getFairwayDirection(shot);
+      const legacyOffset = Number.isFinite(shot.fairwayOffset) ? ` ${Math.abs(shot.fairwayOffset)}${unit}` : '';
+      const fairway = direction ? ` · 페어 기준 ${direction === 'left' ? '좌' : direction === 'right' ? '우' : '중앙'}${legacyOffset}` : '';
+      secondLine = `<div>${result} ${dist}${fairway}</div>`;
     }
     
     info.innerHTML = `
@@ -1551,11 +1734,16 @@ function loadShotForEdit(idx){
     }
     selectResultBtn('tee', shot.result || 'Fairway');
     const dist = document.getElementById('teeDistance'); if(dist) dist.value = shot.distanceToHole ?? '';
+    setPinPosition('tee', shot.pinOffset);
+    setLegacyPinDistance('tee', shot);
+    setFairwayPosition(shot);
+    updateTeePositionVisibility();
     const pen = document.getElementById('teePenalty'); if(pen) pen.value = shot.penalty || 0;
     const note = document.getElementById('teeNote'); if(note) note.value = shot.note || '';
   } else if(mode === 'approach'){
     const clubSel = document.getElementById('approachClub'); if(clubSel) clubSel.value = shot.club || '';
-    if(shot.distanceToHole != null){ const d = document.getElementById('approachDistance'); if(d) d.value = shot.distanceToHole; }
+    setPinPosition('approach', shot.pinOffset);
+    setLegacyPinDistance('approach', shot);
     selectResultBtn('approach', shot.result || 'Green');
     const pen = document.getElementById('approachPenalty'); if(pen) pen.value = shot.penalty || 0;
     const note = document.getElementById('approachNote'); if(note) note.value = shot.note || '';
@@ -1690,6 +1878,11 @@ function selectRecommendedClub(clubCode){
 function clearShotForm(){
   const hole = roundData.holes[currentHole];
   editingIndex = -1;
+  setPinPosition('tee', null);
+  setPinPosition('approach', null);
+  setLegacyPinDistance('tee', null);
+  setLegacyPinDistance('approach', null);
+  setFairwayPosition(null);
   
   // 편집 배너 숨기기
   const banner = document.getElementById('editingBanner');
@@ -1702,15 +1895,17 @@ function clearShotForm(){
     if(hole.par === 3){ teeWood.value = ''; teeIron.value = '7Iron'; }
     else { teeWood.value = 'Driver'; teeIron.value = ''; }
   }
+  updateTeePositionVisibility();
   selectResultBtn('tee', 'Fairway');
+  const tDist = document.getElementById('teeDistance'); if(tDist) tDist.value = '';
   const tP = document.getElementById('teePenalty'); if(tP) tP.value = '0';
   const tN = document.getElementById('teeNote'); if(tN) tN.value = '';
   
   // 세컨/서드 패널
   const aClub = document.getElementById('approachClub'); if(aClub) aClub.value = '';
-  const aDist = document.getElementById('approachDistance'); if(aDist) aDist.value = '';
-  const aRec = document.getElementById('approachRecommendSection'); if(aRec) aRec.style.display = 'none';
-  initResultBtns('approach'); // 현재 홀 par에 맞게 결과 버튼 재생성
+  document.getElementById('approachResult').value = 'Green';
+  document.getElementById('approachResultBtns').dataset.troublePending = 'false';
+  initResultBtns('approach');
   const aP = document.getElementById('approachPenalty'); if(aP) aP.value = '0';
   const aN = document.getElementById('approachNote'); if(aN) aN.value = '';
   
@@ -1861,7 +2056,7 @@ btnExportCSV.addEventListener('click', async ()=>{
   lines.push('');
   
   // 샷 데이터 헤더 (원본 파일과 동일한 형식)
-  const hdr = ['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp'];
+  const hdr = ['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp','ShotMode','PinLateral','PinLongitudinal','FairwayLateral','FairwayDirection'];
   lines.push(hdr.join(','));
   
   // 각 홀의 샷 데이터 - 유효한 샷만 포함
@@ -1898,7 +2093,12 @@ btnExportCSV.addEventListener('click', async ()=>{
         lieVal,
         slopeVal,
         puttStartVal,
-        timestampVal
+        timestampVal,
+        shot.shotMode || '',
+        shot.pinOffset ? shot.pinOffset.lateral : '',
+        shot.pinOffset ? shot.pinOffset.longitudinal : '',
+        shot.fairwayOffset != null ? shot.fairwayOffset : '',
+        shot.fairwayDirection || ''
       ];
       lines.push(row.join(','));
     });
@@ -2111,24 +2311,8 @@ const RESULT_CONFIGS = {
   approach: [
     {value:'Green', label:'그린 🎯'},
     {value:'AroundGreen', label:'그린주변'},
-    {value:'AroundGreen_Rough', label:'그린주변 러프'},
-    {value:'Bunker_Greenside', label:'그린주변 벙커'},
-    {value:'InHole', label:'홀인 🎉'},
-    {value:'Water', label:'워터'},
-    {value:'Out', label:'OB'}
-  ],
-  approach_par5: [
-    {value:'Green', label:'그린 🎯'},
-    {value:'AroundGreen', label:'그린주변'},
-    {value:'AroundGreen_Rough', label:'그린주변 러프'},
-    {value:'Bunker_Greenside', label:'그린주변 벙커'},
-    {value:'Fairway', label:'페어웨이'},
-    {value:'Bunker_Fairway', label:'페어웨이 벙커'},
-    {value:'LeftRough', label:'좌 러프'},
-    {value:'RightRough', label:'우 러프'},
-    {value:'InHole', label:'홀인 🎉'},
-    {value:'Water', label:'워터'},
-    {value:'Out', label:'OB'}
+    {value:'Trouble', label:'트러블상황'},
+    {value:'InHole', label:'홀인 🎉'}
   ],
   around: [
     {value:'Green', label:'그린'},
@@ -2142,27 +2326,55 @@ const RESULT_CONFIGS = {
 
 function initResultBtns(mode){
   // 티샷은 Par3 여부에 따라 다른 결과 목록 사용
-  const configKey = (mode === 'tee' && roundData.holes[currentHole]?.par === 3) ? 'tee_par3' :
-                    (mode === 'approach' && roundData.holes[currentHole]?.par === 5) ? 'approach_par5' : mode;
+  const configKey = (mode === 'tee' && roundData.holes[currentHole]?.par === 3) ? 'tee_par3' : mode;
   const config = RESULT_CONFIGS[configKey];
   if(!config) return;
   const grid = document.getElementById(mode + 'ResultBtns');
   if(!grid) return;
   grid.innerHTML = config.map(item =>
-    `<button type="button" class="result-btn" data-value="${item.value}" onclick="selectResultBtn('${mode}','${item.value}')">${item.label}</button>`
+    `<button type="button" class="result-btn" data-value="${item.value}" onclick="${mode === 'approach' ? 'chooseApproachResult' : 'selectResultBtn'}(${mode === 'approach' ? `'${item.value}'` : `'${mode}','${item.value}'`})">${item.label}</button>`
   ).join('');
   // 기본값 표시
   const hiddenEl = document.getElementById(mode + 'Result');
-  selectResultBtn(mode, hiddenEl ? hiddenEl.value : config[0].value);
+  const value = hiddenEl && hiddenEl.value ? hiddenEl.value :
+    mode === 'approach' && grid.dataset.troublePending === 'true' ? 'Trouble' : config[0].value;
+  selectResultBtn(mode, value);
+}
+
+function getApproachTroubleChoice(value){
+  if (['Bunker', 'Bunker_Greenside', 'Bunker_Fairway'].includes(value)) return 'Bunker';
+  if (['Rough', 'AroundGreen_Rough', 'LeftRough', 'RightRough'].includes(value)) return 'Rough';
+  if (['Hazard', 'Water'].includes(value)) return 'Hazard';
+  if (value === 'Out') return 'Out';
+  if (value === 'Other' || value === 'TroubleOther') return 'TroubleOther';
+  return null;
+}
+
+function chooseApproachResult(value){
+  selectResultBtn('approach', value);
+  if (value === 'InHole') setPinPosition('approach', { lateral: 0, longitudinal: 0 });
 }
 
 function selectResultBtn(mode, value){
   const grid = document.getElementById(mode + 'ResultBtns');
   const hiddenEl = document.getElementById(mode + 'Result');
   if(!grid || !hiddenEl) return;
-  hiddenEl.value = value;
+  const troubleChoice = mode === 'approach' ? getApproachTroubleChoice(value) : null;
+  const troublePending = mode === 'approach' && value === 'Trouble';
+  hiddenEl.value = troublePending ? '' : value;
+  if (mode === 'approach') {
+    grid.dataset.troublePending = String(troublePending);
+    const troubleGroup = document.getElementById('approachTroubleGroup');
+    troubleGroup.classList.toggle('hidden', !troublePending && !troubleChoice);
+    troubleGroup.querySelectorAll('.result-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.value === troubleChoice);
+    });
+    const legacy = document.getElementById('approachLegacyResult');
+    legacy.textContent = !troublePending && !troubleChoice && !['Green', 'AroundGreen', 'InHole'].includes(value)
+      ? `기존 결과: ${value} (유지됨). 변경하려면 위 결과를 선택하세요.` : '';
+  }
   grid.querySelectorAll('.result-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.value === value);
+    btn.classList.toggle('active', btn.dataset.value === value || (btn.dataset.value === 'Trouble' && !!troubleChoice));
   });
 }
 
@@ -2194,20 +2406,7 @@ function cancelEdit(){
   clearShotForm();
 }
 
-// 세컨/서드 패널: 거리 입력 시 클럽 자동 추천
 document.addEventListener('DOMContentLoaded', function(){
-  const approachDistEl = document.getElementById('approachDistance');
-  if(approachDistEl){
-    approachDistEl.addEventListener('input', function(){
-      const distance = Number(this.value);
-      const section = document.getElementById('approachRecommendSection');
-      if(!isNaN(distance) && this.value !== '' && section){
-        updateApproachClubRecommend(distance);
-      } else if(section){
-        section.style.display = 'none';
-      }
-    });
-  }
   // 어프로치 패널 클럽 빠른 버튼 초기화
   const aroundBtns = document.getElementById('aroundClubBtns');
   if(aroundBtns){
@@ -2220,42 +2419,6 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 });
-
-function updateApproachClubRecommend(distance){
-  const absDistance = Math.abs(distance);
-  let clubs = [];
-  if(absDistance <= 10) clubs = [{label:'퍼렉', code:'Putter'}];
-  else if(absDistance <= 50) clubs = [{label:'SW',code:'SW'},{label:'AW',code:'AW'},{label:'웨지3',code:'Wedge3'}];
-  else if(absDistance <= 70) clubs = [{label:'AW',code:'AW'},{label:'웨지1',code:'Wedge1'},{label:'웨지2',code:'Wedge2'},{label:'웨지3',code:'Wedge3'}];
-  else if(absDistance <= 90) clubs = [{label:'웨지1',code:'Wedge1'},{label:'웨지2',code:'Wedge2'},{label:'PW',code:'PW'},{label:'9I',code:'9Iron'}];
-  else if(absDistance <= 110) clubs = [{label:'PW',code:'PW'},{label:'9I',code:'9Iron'},{label:'8I',code:'8Iron'}];
-  else if(absDistance <= 130) clubs = [{label:'9I',code:'9Iron'},{label:'8I',code:'8Iron'},{label:'7I',code:'7Iron'}];
-  else if(absDistance <= 150) clubs = [{label:'8I',code:'8Iron'},{label:'7I',code:'7Iron'},{label:'6I',code:'6Iron'}];
-  else if(absDistance <= 170) clubs = [{label:'7I',code:'7Iron'},{label:'6I',code:'6Iron'},{label:'5I',code:'5Iron'}];
-  else if(absDistance <= 190) clubs = [{label:'6I',code:'6Iron'},{label:'5I',code:'5Iron'},{label:'UT2',code:'Utility2'}];
-  else if(absDistance <= 210) clubs = [{label:'5I',code:'5Iron'},{label:'UT1',code:'Utility1'},{label:'UT2',code:'Utility2'}];
-  else if(absDistance <= 230) clubs = [{label:'UT1',code:'Utility1'},{label:'5W',code:'5Wood'},{label:'3W',code:'3Wood'}];
-  else clubs = [{label:'5W',code:'5Wood'},{label:'3W',code:'3Wood'},{label:'UT1',code:'Utility1'}];
-
-  const section = document.getElementById('approachRecommendSection');
-  const btns = document.getElementById('approachRecommendBtns');
-  if(!section || !btns) return;
-  if(clubs[0].code === 'Putter'){
-    section.style.display = 'none';
-    return;
-  }
-  btns.innerHTML = clubs.map(c =>
-    `<button type="button" onclick="setApproachClub('${c.code}')" style="padding:8px 14px;background:var(--accent);color:#04221a;border:none;border-radius:6px;cursor:pointer;font-size:14px;font-weight:700;transition:all 0.2s;">${c.label}</button>`
-  ).join('');
-  section.style.display = 'block';
-}
-
-function setApproachClub(code){
-  const sel = document.getElementById('approachClub');
-  if(sel) sel.value = code;
-  const section = document.getElementById('approachRecommendSection');
-  if(section) section.style.display = 'none';
-}
 
 // 각 패널 저장 함수
 function saveShotToHole(shot){
@@ -2284,9 +2447,27 @@ document.addEventListener('DOMContentLoaded', function(){
     const result = document.getElementById('teeResult').value || 'Fairway';
     const penalty = Number(document.getElementById('teePenalty').value) || 0;
     const note = document.getElementById('teeNote').value.trim();
+    const previousShot = editingIndex >= 0 ? roundData.holes[currentHole].shots[editingIndex] : null;
+    const isPar3 = Number(roundData.holes[currentHole].par) === 3;
+    let pinOffset = null;
+    let fairwayPosition = null;
+    try {
+      if (isPar3) pinOffset = readPinPosition('tee');
+      else if (club === 'Driver') fairwayPosition = readFairwayPosition();
+    }
+    catch(error) { alert(error.message); return; }
+    if (result === 'InHole' && pinOffset && (pinOffset.lateral !== 0 || pinOffset.longitudinal !== 0)) { alert('홀인 결과는 핀 중앙을 선택하세요.'); return; }
     const distVal = document.getElementById('teeDistance')?.value;
-    const distanceToHole = (distVal !== '' && distVal != null) ? Number(distVal) : null;
-    saveShotToHole({ club, result, distanceToHole, putts:0, penalty, note, lie:'', slope:'', puttStartDistance:null, shotMode:'tee', timestamp: new Date().toISOString() });
+    const isDriver = !isPar3 && club === 'Driver';
+    const preserveLegacy = isDriver && !fairwayPosition && previousShot &&
+      (!getFairwayDirection(previousShot) || previousShot.distanceToHole == null);
+    const fairwayDirection = isDriver ? (fairwayPosition ? fairwayPosition.direction : preserveLegacy ? getFairwayDirection(previousShot) : null) : null;
+    const fairwayOffset = preserveLegacy || (fairwayPosition && previousShot && getFairwayDirection(previousShot) === fairwayPosition.direction)
+      ? previousShot.fairwayOffset ?? null : null;
+    const distanceToHole = isPar3 ? getPinDistance(pinOffset, previousShot, result)
+      : result === 'InHole' ? 0 : isDriver ? (fairwayPosition ? fairwayPosition.distance : preserveLegacy ? previousShot.distanceToHole ?? null : null)
+      : (distVal !== '' && distVal != null) ? Number(distVal) : null;
+    saveShotToHole({ club, result, distanceToHole, pinOffset, fairwayOffset, fairwayDirection, putts:0, penalty, note, lie:'', slope:'', puttStartDistance:null, shotMode:'tee', timestamp: new Date().toISOString() });
     const teeDist = document.getElementById('teeDistance'); if(teeDist) teeDist.value = '';
   });
 
@@ -2295,13 +2476,18 @@ document.addEventListener('DOMContentLoaded', function(){
   if(btnSaveApproach) btnSaveApproach.addEventListener('click', ()=>{
     const club = document.getElementById('approachClub').value;
     if(!club){ alert('클럽을 선택해주세요'); return; }
-    const distVal = document.getElementById('approachDistance').value;
-    const distanceToHole = distVal !== '' ? Number(distVal) : null;
-    const result = document.getElementById('approachResult').value || 'Fairway';
+    const result = document.getElementById('approachResult').value;
+    if (!result) { alert('트러블 종류를 선택해주세요.'); return; }
+    let pinOffset;
+    try { pinOffset = readPinPosition('approach'); }
+    catch(error) { alert(error.message); return; }
+    if (result === 'InHole' && pinOffset && (pinOffset.lateral !== 0 || pinOffset.longitudinal !== 0)) { alert('홀인 결과는 핀 중앙을 선택하세요.'); return; }
+    const previousShot = editingIndex >= 0 ? roundData.holes[currentHole].shots[editingIndex] : null;
+    const distanceToHole = getPinDistance(pinOffset, previousShot, result);
     const penalty = Number(document.getElementById('approachPenalty').value) || 0;
     const note = document.getElementById('approachNote').value.trim();
     const wasEditing = editingIndex >= 0;
-    saveShotToHole({ club, result, distanceToHole, putts:0, penalty, note, lie:'', slope:'', puttStartDistance:null, shotMode:'approach', timestamp: new Date().toISOString() });
+    saveShotToHole({ club, result, distanceToHole, pinOffset, putts:0, penalty, note, lie:'', slope:'', puttStartDistance:null, shotMode:'approach', timestamp: new Date().toISOString() });
     if(!wasEditing) switchShotMode(result === 'Green' ? 'putt' : 'around');
   });
 

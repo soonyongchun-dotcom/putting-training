@@ -77,6 +77,10 @@ test('an unfinished recovery does not invent a difficulty or proximity score', (
 
 test('tee proximity penalizes 7 yards and beyond without changing putting thresholds', () => {
   assert.equal(score({ ...hole, teeProximity: 2 }).wedgePts, 3);
+  assert.equal(score({ ...hole, teeProximity: 2.01 }).wedgePts, 1);
+  assert.equal(score({ ...hole, teeProximity: 3 }).wedgePts, 1);
+  assert.equal(score({ ...hole, teeProximity: 3.01 }).wedgePts, 0);
+  assert.equal(score({ ...hole, teeProximity: null }).wedgePts, 0);
   assert.equal(score({ ...hole, teeProximity: 6 }).wedgePts, 0);
   const seven = score({ ...hole, teeProximity: 7 });
   assert.equal(seven.wedgePts, -1);

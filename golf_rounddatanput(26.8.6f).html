@@ -53,15 +53,29 @@
   }
 
   /* Performance Summary: constrain and arrange stat cards neatly */
-  #analysisCard .summary{max-width:820px; margin-left:auto; margin-right:auto; display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; justify-content:flex-start;}
-  #analysisCard .summary .stat{flex:0 0 auto; width:calc(33% - 12px); min-width:160px; max-width:240px;}
-  #analysisCard .summary .stat strong{font-size:18px}
+  #analysisCard .summary{max-width:820px; margin-left:auto; margin-right:auto; display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; justify-content:flex-start;}
+  #analysisCard .summary .stat{flex:0 0 calc((100% - 24px) / 3); width:calc((100% - 24px) / 3); min-width:0; max-width:none; color:#b6c8cf; font-size:13px; font-weight:600; line-height:1.4; overflow-wrap:anywhere;}
+  #analysisCard .summary .stat strong{color:#72d7aa; font-size:16px; line-height:1.4; overflow-wrap:anywhere;}
+  #analysisCard .proximity-metrics{flex:1 1 100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr); gap:12px;}
+  #analysisCard .proximity-metrics .stat{width:auto;}
+  #analysisCard .metric-value{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;}
+  #analysisCard .metric-value span{color:var(--muted); font-size:12px; font-weight:500;}
+  #analysisCard .summary .stat.iron-direction strong{font-size:14px;}
   #analysisCard .export-row, #analysisCard #clubStats{max-width:820px; margin-left:auto; margin-right:auto; display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  #analysisCard .export-import-group{display:inline-flex; align-items:center; gap:4px; flex-wrap:nowrap;}
   /* align export buttons to the left inside analysis card */
   #analysisCard .export-row{justify-content:flex-start; margin-left:0 !important}
   @media (max-width:640px){
-    #analysisCard .summary .stat{width:100%;}
-    #analysisCard .export-row{justify-content:stretch}
+    #analysisCard .summary{gap:8px;}
+    #analysisCard .summary .stat{flex-basis:calc((100% - 8px) / 2); width:calc((100% - 8px) / 2); padding:10px;}
+    #analysisCard .proximity-metrics{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+    #analysisCard .proximity-metrics .stat{width:auto;}
+    #analysisCard .proximity-metrics .iron-direction{grid-column:1 / -1;}
+    #analysisCard .summary .stat.iron-direction strong{font-size:13px;}
+    #analysisCard #btnToggleSgBaseline{width:auto; min-height:0; flex:0 0 auto;}
+    #analysisCard .export-row{justify-content:stretch; align-items:stretch;}
+    #analysisCard .export-import-group{display:flex; flex-direction:column; align-items:stretch; width:100%;}
+    #analysisCard .export-row .btn{width:100% !important; min-width:0; max-width:100%; min-height:48px; flex:0 1 auto; font-size:16px; white-space:normal; overflow-wrap:anywhere;}
   }
 
   /* Force shot-top area to stack vertically so shot selects expand downward */
@@ -232,7 +246,7 @@
     </div>
     <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
       <div class="tiny muted">Tip: Click a hole number to open the shot entry.</div>
-      <div class="tiny muted">버전 26.9.1f</div>
+      <div class="tiny muted">ver 96.1203-f-ad</div>
     </div>
   </header>
 
@@ -289,6 +303,7 @@
     </div>
     <div class="right-actions mt8">
       <button class="btn" id="btnStartRound" aria-label="Start round">라운드 시작 (Start Round)</button>
+      <button class="btn ghost sample-open" type="button">18홀 샘플 분석</button>
       <button class="btn ghost" id="btnLoadSyncedRound" aria-label="Load synced round" style="min-width:160px;">서버에서 라운드 불러오기</button>
       <button class="btn ghost" id="btnBatchAccumulateSyncedRounds" aria-label="Batch accumulate synced rounds" style="min-width:180px;">선택 라운드 일괄 누적</button>
       <button class="btn warn" id="btnDeleteSyncedRound" aria-label="Delete synced round" style="min-width:120px;">선택 삭제</button>
@@ -424,6 +439,7 @@
             </select>
           </label>
           <label style="flex:1 1 120px; min-width:100px;">
+            <span id="puttStartUnitLabel">Putt distance (ft)</span><br>
             <input id="puttStartDist" type="number" min="0" placeholder="예: 6" inputmode="numeric" pattern="[0-9]*">
           </label>
           <div style="display:flex; gap:6px; align-items:center;">
@@ -467,16 +483,24 @@
 
   <section class="card hidden" id="analysisCard">
     <div class="card-header">
-      <div><strong>Analysis & Export</strong></div>
+      <div><strong>Analysis & Export</strong> <button class="btn ghost sample-open" type="button">18홀 샘플 분석</button></div>
       <div class="tiny muted"><strong>Total: <span id="totalScoreLabel">0</span> (Par diff: <span id="parDiff">0</span>)</strong> <span id="summaryModeLabel" style="margin-left:8px;"></span></div>
+    </div>
+    <div id="sampleNotice" class="hidden tiny muted" role="status" style="margin-top:8px">
+      샘플 전용 탭: 실제 라운드와 분리되며 자동 저장 및 서버 동기화가 되지 않습니다. CSV/XLSX는 다운로드할 수 있습니다.
+      초기 샘플 기준: Avg Proximity 3.93 yd (14샷), Avg Club Proximity 2.75 yd (12샷).
+      1번 홀은 핀 거리 5 yd와 첫 퍼팅 12 yd의 차이, 4번 홀은 파5 세컨 온그린 제외,
+      5·11·17번 홀은 칩샷 제외, 6·16번 홀은 방향 없는 기존 기록을 검증합니다.
     </div>
 
     <div class="summary mt8" id="roundSummary">
       <div class="stat">Total Strokes: <strong id="statTotalStrokes">0</strong></div>
       <div class="stat" style="display:none">Fairways: <strong id="statFairways">0</strong></div>
       <div class="stat">Driver Fairway%: <strong id="statDriverFairPct">-</strong></div>
+      <div class="stat">Driver Direction: <strong id="statDriverDirection">-</strong></div>
       <div class="stat">GIR: <strong id="statGIRCompact">0</strong></div>
       <div class="stat">Total Putts: <strong id="statPutts">0</strong></div>
+      <div class="stat">Avg First Putt Distance: <strong id="statFirstPuttDistance">-</strong></div>
       <div class="stat">Par-on Putts / Avg Putts: <strong id="statParOnPutts">0 / 0.00</strong></div>
       <div class="stat">1-Putt: <strong id="statOnePuttCompact">-</strong></div>
       <div class="stat">3-Putt: <strong id="statThreePuttCompact">-</strong></div>
@@ -484,11 +508,14 @@
       <div class="stat">Longest Drive: <strong id="statLongestDrive">-</strong></div>
       <div class="stat">Avg Drive: <strong id="statAvgDrive">-</strong></div>
       <div class="stat"><span id="statDrive250Label">250yd over</span>: <strong id="statDrive250Plus">0</strong></div>
-      <div class="stat">Birdies/Bogeys/Doubles+: <strong id="statBBD">0 / 0 / 0</strong></div>
-      <div class="stat" style="white-space:nowrap;" title="온그린 기준: max(approach, first putt start) / On-green: max(approach, first putt start)">Avg Proximity (on green): <strong id="statProximity">-</strong></div>
-      <div class="stat" style="white-space:nowrap;" title="클럽 기준: approach only / Club-only: approach only (no putt)">Avg Club Proximity: <strong id="statClubProximity">-</strong></div>
-      <div class="stat" style="white-space:nowrap;" title="Avg distance to pin after chip shots (result: Around the Green)">Avg Chip Proximity: <strong id="statChipProximity">-</strong></div>
-      <div class="stat" style="white-space:nowrap;" title="Avg distance to pin after greenside bunker shots (result: Greenside Bunker)">Avg Greenside Bunker Proximity: <strong id="statGreensideBunkerProximity">-</strong></div>
+      <div class="stat">Birdies/<wbr>Bogeys/<wbr>Doubles+: <strong id="statBBD">0 / 0 / 0</strong></div>
+      <div class="proximity-metrics">
+        <div class="stat" title="파3 티샷·파4 세컨샷·파5 서드샷 중 온그린 샷의 핀까지 직선거리">Avg Proximity (on green): <div class="metric-value"><strong id="statProximity">-</strong> <span id="statProximityCount"></span></div></div>
+        <div class="stat" title="같은 대상 샷 중 핀 앞뒤 위치를 입력한 샷의 거리 오차 절댓값 평균">Avg Club Proximity: <div class="metric-value"><strong id="statClubProximity">-</strong> <span id="statClubProximityCount"></span></div></div>
+        <div class="stat iron-direction" title="3~9번 아이언 및 PW의 핀 위치 기준. 대각선은 앞뒤와 좌우에 각각 집계">Iron Direction: <strong id="statIronDirection">-</strong></div>
+      </div>
+      <div class="stat" title="Avg distance to pin after chip shots (result: Around the Green)">Avg Chip Proximity: <strong id="statChipProximity">-</strong></div>
+      <div class="stat" title="Avg distance to pin after greenside bunker shots (result: Greenside Bunker)">Avg Greenside Bunker Proximity: <strong id="statGreensideBunkerProximity">-</strong></div>
       <div class="stat">Scrambling Rate: <strong id="statScramblingRate">-</strong></div>
       <div style="flex:1 1 100%; margin-top:4px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.15); display:flex; align-items:center; justify-content:space-between; gap:8px;" class="tiny muted">
         <span id="sgBaselineHeader">SG & Recovery Metrics (PGA / Yard Baseline)</span>
@@ -520,7 +547,7 @@
       <div class="export-row">
         <button class="btn" id="btnExportCSV">CSV로 저장 (Export CSV)</button>
         <input id="fileImportCsv" type="file" accept=".csv,text/csv,.xlsx,.xls" style="display:none" />
-        <span style="display:inline-flex; align-items:center; gap:4px; flex-wrap:nowrap;">
+        <span class="export-import-group">
         <button class="btn ghost" id="btnImportCsv">CSV/XLSX 불러오기 (Import CSV/XLSX)</button>
         <button class="btn ghost" id="btnImportCsvAccumulate">데이터 누적분석 불러오기</button>
         <button class="btn ghost" id="btnLoadSyncedRoundAccumulate" aria-label="Accumulate synced round">서버 라운드 누적불러오기</button>
@@ -552,6 +579,7 @@
 /* ======= App State ======= */
 const HOLES = []; // will contain 18 hole objects
 const shotsByHole = {}; // holeNumber -> array of shots
+const IS_SAMPLE_MODE = new URLSearchParams(window.location.search).get('sample') === '1';
 let activeHole = null;
 let DISTANCE_UNIT = 'yd'; // 'yd' or 'm'
 let SG_BASELINE = 'pga'; // 'pga' or 'lpga' or 'klpga'
@@ -564,6 +592,7 @@ let syncedRoundsCache = [];
 let supabaseSessionRestorePromise = null;
 
 function initSupabase(){
+  if (IS_SAMPLE_MODE) return;
   if(sb || typeof supabase === 'undefined') return;
   sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   try{
@@ -839,12 +868,17 @@ function restoreRoundFromRemote(row){
         result: input.result || '',
         holeYardAtShot: holeData.yard != null && holeData.yard !== '' && !isNaN(Number(holeData.yard)) ? convertDistanceValue(Number(holeData.yard), remoteSavedUnit, targetUnit) : null,
         distanceToHole: input.distanceToHole != null && input.distanceToHole !== '' && !isNaN(Number(input.distanceToHole)) ? convertDistanceValue(Number(input.distanceToHole), remoteSavedUnit, targetUnit) : null,
+        shotMode: input.shotMode || '',
+        pinOffset: convertPinOffset(input.pinOffset, remoteSavedUnit, targetUnit),
+        fairwayOffset: convertFairwayOffset(input.fairwayOffset, remoteSavedUnit, targetUnit),
+        fairwayDirection: ['left', 'center', 'right'].includes(input.fairwayDirection) ? input.fairwayDirection : null,
         putts: Number(input.putts || 0),
         penalty: Number(input.penalty || 0),
         note: input.note || '',
         lie: input.lie || '',
         slope: input.slope || '',
-        puttStartDistance: input.puttStartDistance != null && input.puttStartDistance !== '' && !isNaN(Number(input.puttStartDistance)) ? convertPuttStartDistanceValue(Number(input.puttStartDistance), remoteSavedUnit, targetUnit) : null,
+        puttStartDistance: normalizeImportedPuttStart(input, remoteSavedUnit, targetUnit),
+        puttStartYards: getImportedPuttStartYards(input, remoteSavedUnit),
         timestamp: input.timestamp || '',
         parAtShot: holeData.par != null && !isNaN(Number(holeData.par)) ? Number(holeData.par) : 4,
         sourceUnit: remoteSavedUnit,
@@ -888,6 +922,41 @@ function restoreRoundFromRemote(row){
   const holesContainer = document.getElementById('holesContainer');
   if(holesContainer) holesContainer.classList.remove('hidden');
   if(analysisCard) analysisCard.classList.remove('hidden');
+}
+
+function buildSampleRound(){
+  const tee = (direction, remaining) => ({ club:'Driver', shotMode:'tee', result:'Fairway', fairwayDirection:direction, distanceToHole:remaining });
+  const green = (club, mode, lateral, longitudinal) => ({
+    club, shotMode:mode, result:'Green', pinOffset:{ lateral, longitudinal },
+    distanceToHole:Math.hypot(lateral, longitudinal)
+  });
+  const putt = (distance, lie = 'OnGreen') => ({ club:'Putter', shotMode:'putt', result:'Green', putts:1, lie, puttStartDistance:distance });
+  const inHole = (club, mode) => ({ club, shotMode:mode, result:'InHole', distanceToHole:0 });
+  const holes = [
+    { par:4, yard:400, shots:[tee('left',150), green('7Iron','approach',-3,-4), putt(12), putt(4), putt(1)] },
+    { par:4, yard:390, shots:[tee('right',140), green('8Iron','approach',5,0), putt(5), putt(1)] },
+    { par:3, yard:160, shots:[inHole('7Iron','tee')] },
+    { par:5, yard:510, shots:[tee('center',240), green('3Wood','approach',8,6), putt(10), putt(3), putt(1)] },
+    { par:4, yard:410, shots:[tee('left',150), { club:'8Iron', shotMode:'approach', result:'AroundGreen', distanceToHole:20 }, green('SW','around',0,1), putt(1), putt(1)] },
+    { par:4, yard:390, shots:[tee('right',140), { club:'8Iron', shotMode:'approach', result:'Green', distanceToHole:6 }, putt(6), putt(2)] },
+    { par:3, yard:170, shots:[green('6Iron','tee',0,4), putt(4), putt(1)] },
+    { par:4, yard:400, shots:[tee('center',150), green('7Iron','approach',0,-2), putt(2)] },
+    { par:5, yard:520, shots:[tee('left',260), { club:'5Wood', shotMode:'approach', result:'Fairway', distanceToHole:80 }, green('SW','approach',3,4), putt(5), putt(1)] },
+    { par:4, yard:370, shots:[tee('right',130), green('PW','approach',0,0), putt(1)] },
+    { par:4, yard:280, shots:[tee('center',20), green('SW','around',0,10), putt(10), putt(2)] },
+    { par:3, yard:150, shots:[green('8Iron','tee',-4,0), putt(4), putt(1)] },
+    { par:5, yard:530, shots:[tee('left',260), { club:'5Wood', shotMode:'approach', result:'Fairway', distanceToHole:90 }, inHole('SW','approach')] },
+    { par:4, yard:410, shots:[tee('right',150), green('7Iron','approach',0,-6), putt(6), putt(1)] },
+    { par:4, yard:420, shots:[tee('left',160), green('6Iron','approach',6,8), putt(10), putt(3), putt(1)] },
+    { par:3, yard:150, shots:[{ club:'8Iron', result:'Green', distanceToHole:3 }, putt(3)] },
+    { par:4, yard:400, shots:[tee('center',150), { club:'7Iron', shotMode:'approach', result:'Hazard', distanceToHole:20, penalty:1 }, green('SW','around',0,2), putt(2), putt(1)] },
+    { par:5, yard:540, shots:[tee('right',270), { club:'5Wood', shotMode:'approach', result:'Fairway', distanceToHole:100 }, green('PW','approach',0,5), putt(5), putt(1)] }
+  ];
+  return {
+    id:'sample-18',
+    round_meta:{ player:'SAMPLE', date:'2026-01-01', course:'18-hole test', distanceUnit:'yd', roundPar:72 },
+    round_payload:{ holes }
+  };
 }
 
 function appendRoundFromRemote(row, options){
@@ -946,12 +1015,17 @@ function appendRoundFromRemote(row, options){
         result: input.result || '',
         holeYardAtShot: holeData.yard != null && holeData.yard !== '' && !isNaN(Number(holeData.yard)) ? convertDistanceValue(Number(holeData.yard), sourceUnit, targetUnit) : getNumericYard(HOLES[i] && HOLES[i].yard),
         distanceToHole: input.distanceToHole != null && input.distanceToHole !== '' && !isNaN(Number(input.distanceToHole)) ? convertDistanceValue(Number(input.distanceToHole), sourceUnit, targetUnit) : null,
+        shotMode: input.shotMode || '',
+        pinOffset: convertPinOffset(input.pinOffset, sourceUnit, targetUnit),
+        fairwayOffset: convertFairwayOffset(input.fairwayOffset, sourceUnit, targetUnit),
+        fairwayDirection: ['left', 'center', 'right'].includes(input.fairwayDirection) ? input.fairwayDirection : null,
         putts: Number(input.putts || 0),
         penalty: Number(input.penalty || 0),
         note: input.note || '',
         lie: input.lie || '',
         slope: input.slope || '',
-        puttStartDistance: input.puttStartDistance != null && input.puttStartDistance !== '' && !isNaN(Number(input.puttStartDistance)) ? convertPuttStartDistanceValue(Number(input.puttStartDistance), sourceUnit, targetUnit) : null,
+        puttStartDistance: normalizeImportedPuttStart(input, sourceUnit, targetUnit),
+        puttStartYards: getImportedPuttStartYards(input, sourceUnit),
         timestamp: input.timestamp || new Date().toISOString(),
         parAtShot: holeData.par != null && !isNaN(Number(holeData.par)) ? Number(holeData.par) : Number(HOLES[i].par || 4),
         sourceUnit,
@@ -991,6 +1065,25 @@ function convertDistanceValue(value, fromUnit, toUnit) {
   return num;
 }
 
+function convertPinOffset(offset, fromUnit, toUnit) {
+  if (!offset || !Number.isFinite(offset.lateral) || !Number.isFinite(offset.longitudinal)) return null;
+  return {
+    lateral: convertDistanceValue(offset.lateral, fromUnit, toUnit),
+    longitudinal: convertDistanceValue(offset.longitudinal, fromUnit, toUnit)
+  };
+}
+
+function convertFairwayOffset(offset, fromUnit, toUnit) {
+  return Number.isFinite(offset) ? convertDistanceValue(offset, fromUnit, toUnit) : null;
+}
+
+function getFairwayDirection(shot) {
+  if (!shot) return null;
+  if (['left', 'center', 'right'].includes(shot.fairwayDirection)) return shot.fairwayDirection;
+  if (!Number.isFinite(shot.fairwayOffset)) return null;
+  return shot.fairwayOffset < 0 ? 'left' : shot.fairwayOffset > 0 ? 'right' : 'center';
+}
+
 function convertDistance(yards, toUnit) {
   return convertDistanceValue(yards, 'yd', toUnit);
 }
@@ -1009,6 +1102,21 @@ function convertPuttStartDistanceValue(value, fromUnit, toUnit) {
     return Math.round(meters * 10) / 10;
   }
   return num;
+}
+
+function getImportedPuttStartYards(shot, unit) {
+  if (shot.puttStartYards != null && shot.puttStartYards !== '' && Number.isFinite(Number(shot.puttStartYards))) return Number(shot.puttStartYards);
+  const raw = shot.puttStartDistance;
+  if (raw == null || raw === '' || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return null;
+  if (unit === 'm') return convertDistanceValue(Number(raw), 'm', 'yd');
+  return shot.shotMode === 'putt' ? Number(raw) : Number(raw) / 3;
+}
+
+function normalizeImportedPuttStart(shot, fromUnit, toUnit) {
+  const yards = getImportedPuttStartYards(shot, fromUnit);
+  if (yards != null) return toUnit === 'm' ? convertDistanceValue(yards, 'yd', 'm') : yards * 3;
+  const raw = shot.puttStartDistance;
+  return raw != null && raw !== '' && Number.isFinite(Number(raw)) ? convertPuttStartDistanceValue(Number(raw), fromUnit, toUnit) : null;
 }
 
 function convertToYd(val, fromUnit) {
@@ -1040,6 +1148,8 @@ function getUnitLabel() {
 }
 
 function updateUnitLabels() {
+  const puttStartUnitLabel = document.getElementById('puttStartUnitLabel');
+  if (puttStartUnitLabel) puttStartUnitLabel.textContent = `Putt distance (${DISTANCE_UNIT === 'm' ? 'm' : 'ft'})`;
   const lbl = document.getElementById('roundYardLabel');
   if (lbl) {
     lbl.textContent = DISTANCE_UNIT === 'm' ? 'Total Distance (m)' : 'Total Distance (yd)';
@@ -1073,6 +1183,7 @@ function applyDistanceUnit(nextUnit, convertExisting = true) {
   if (previousUnit === unit) {
     updateUnitLabels();
     try { renderHoles(); } catch (e) {}
+    if (activeHole) renderCurrentHoleShots();
     try { recomputeRound(); } catch (e) {}
     return;
   }
@@ -1092,6 +1203,8 @@ function applyDistanceUnit(nextUnit, convertExisting = true) {
         if (shot && shot.distanceToHole != null && shot.distanceToHole !== '' && !isNaN(Number(shot.distanceToHole))) {
           shot.distanceToHole = convertDistanceValue(Number(shot.distanceToHole), previousUnit, unit);
         }
+        if (shot && shot.pinOffset) shot.pinOffset = convertPinOffset(shot.pinOffset, previousUnit, unit);
+        if (shot && shot.fairwayOffset != null) shot.fairwayOffset = convertFairwayOffset(shot.fairwayOffset, previousUnit, unit);
         if (shot && shot.puttStartDistance != null && shot.puttStartDistance !== '' && !isNaN(Number(shot.puttStartDistance))) {
           shot.puttStartDistance = convertPuttStartDistanceValue(Number(shot.puttStartDistance), previousUnit, unit);
         }
@@ -1100,6 +1213,7 @@ function applyDistanceUnit(nextUnit, convertExisting = true) {
   }
   updateUnitLabels();
   try { renderHoles(); } catch (e) {}
+  if (activeHole) renderCurrentHoleShots();
   try { recomputeRound(); } catch (e) {}
   try { saveDraft(); } catch (e) {}
 }
@@ -1388,6 +1502,26 @@ function getClubProximityForShot(sh, orderedShots){
     }
   }
   return null;
+}
+
+function getRegulationProximity(sh, defaultPar){
+  const club = normalizeShotType(sh && sh.shotType);
+  if (!sh || !club || club === 'Putter' || (sh.putts && Number(sh.putts) > 0) || !isGreenResult(sh.result)) return null;
+  const par = Number(sh.parAtShot != null ? sh.parAtShot : defaultPar);
+  const shotNumber = Number(sh.roundShotNumber != null ? sh.roundShotNumber : sh.shotNumber);
+  if (![3, 4, 5].includes(par) || shotNumber !== par - 2) return null;
+  const expectedMode = par === 3 ? 'tee' : 'approach';
+  if (sh.shotMode !== expectedMode && !(par === 3 && !sh.shotMode)) return null;
+  if (normResultKey(sh.result) === 'inhole') return { proximity: 0, distanceError: 0 };
+  const offset = sh.pinOffset;
+  if (offset && Number.isFinite(offset.lateral) && Number.isFinite(offset.longitudinal)) {
+    return {
+      proximity: toCalcYards(Math.hypot(offset.lateral, offset.longitudinal)),
+      distanceError: toCalcYards(Math.abs(offset.longitudinal))
+    };
+  }
+  if (sh.distanceToHole == null || sh.distanceToHole === '' || !Number.isFinite(Number(sh.distanceToHole)) || Number(sh.distanceToHole) < 0) return null;
+  return { proximity: toCalcYards(Number(sh.distanceToHole)), distanceError: null };
 }
 
 /* UI Elements */
@@ -1734,7 +1868,7 @@ if (btnBatchAccumulateSyncedRounds) btnBatchAccumulateSyncedRounds.addEventListe
     alert('서버 라운드 일괄 누적 실패: 단위 정보가 없는 라운드가 포함되어 있습니다.');
   }
 });
-if (syncedRoundSelect) restoreSupabaseSessionFromUrl().then(() => populateSyncedRoundSelect());
+if (!IS_SAMPLE_MODE && syncedRoundSelect) restoreSupabaseSessionFromUrl().then(() => populateSyncedRoundSelect());
 const btnDeleteSyncedRound = document.getElementById('btnDeleteSyncedRound');
 if(btnDeleteSyncedRound) btnDeleteSyncedRound.addEventListener('click', deleteSelectedSyncedRound);
 
@@ -2100,7 +2234,7 @@ function renderCurrentHoleShots(){
   arr.forEach((s, idx)=>{
     const shotNumber = s.shotNumber != null ? s.shotNumber : idx + 1;
     const shotType = normalizeShotType(s.shotType || s.club || 'Shot');
-    const shotResult = (s.result || '').toString().trim() || 'Unknown';
+    const shotResult = s.result === 'TroubleOther' ? 'Other Trouble' : ((s.result || '').toString().trim() || 'Unknown');
     const shotLie = (s.lie || '').toString().trim();
     const shotDistance = (s.distanceToHole != null && s.distanceToHole !== '' && !isNaN(Number(s.distanceToHole))) ? formatDistance(Number(s.distanceToHole)) : '';
     const shotPutt = (s.putts != null && s.putts !== '' && !isNaN(Number(s.putts)) && Number(s.putts) > 0) ? `· P:${s.putts}` : '';
@@ -2116,12 +2250,16 @@ function renderCurrentHoleShots(){
     
     let metaText = '';
     if (normalizeShotType(s.shotType || s.club) === 'Putter') {
-      const puttDist = (s.puttStartDistance != null && s.puttStartDistance !== '') ? formatDistance(s.puttStartDistance) : '';
+      const puttYards = getRecordedPuttStartYards(s);
+      const puttDist = puttYards != null ? formatDistance(fromCalcYardsToDisplay(puttYards)) : '';
       const remaining = (s.distanceToHole != null && s.distanceToHole !== '' && !isNaN(Number(s.distanceToHole))) ? formatDistance(Number(s.distanceToHole)) : '';
       metaText = `${puttDist ? (puttDist + ' 퍼팅') : ''}${remaining ? (' → ' + remaining) : ''}${shotPutt}`;
     } else {
       const lieText = shotLie ? ` · ${shotLie}` : '';
-      metaText = `${shotDistance}${lieText}${shotPutt}`.trim();
+      const direction = getFairwayDirection(s);
+      const legacyOffset = Number.isFinite(s.fairwayOffset) ? ` ${formatDistance(Math.abs(s.fairwayOffset))}` : '';
+      const fairwayText = direction ? ` · 페어 기준 ${direction === 'left' ? '좌' : direction === 'right' ? '우' : '중앙'}${legacyOffset}` : '';
+      metaText = `${shotDistance}${lieText}${shotPutt}${fairwayText}`.trim();
     }
     
     const meta = document.createElement('div'); meta.className = 'shot-meta'; meta.textContent = metaText;
@@ -2181,7 +2319,9 @@ function updateShot(){
   if (!activeHole || editingShotIndex === null) return;
   const arr = shotsByHole[activeHole] || [];
   if (!arr[editingShotIndex]) return;
+  const previousShot = arr[editingShotIndex];
   const shot = {
+    ...previousShot,
     hole: activeHole,
     timestamp: new Date().toISOString(),
     shotNumber: editingShotIndex + 1,
@@ -2192,6 +2332,11 @@ function updateShot(){
     penalty: Number(penaltyFlagEl.value) || 0,
     note: shotNoteEl.value || ''
   };
+  if (shot.distanceToHole !== previousShot.distanceToHole) shot.pinOffset = null;
+  if (normalizeShotType(shot.shotType) !== 'Driver') {
+    shot.fairwayOffset = null;
+    shot.fairwayDirection = null;
+  }
   // If editing a Putter shot, include putt metadata (lie/slope/start distance)
   if (normalizeShotType(shot.shotType) === 'Putter'){
     const puttStart = (puttStartDistEl && puttStartDistEl.value !== '' && !isNaN(Number(puttStartDistEl.value)))
@@ -2200,6 +2345,9 @@ function updateShot(){
     shot.lie = puttLieEl ? (puttLieEl.value || 'OnGreen') : 'OnGreen';
     shot.slope = puttSlopeEl ? (puttSlopeEl.value || 'Flat') : 'Flat';
     shot.puttStartDistance = puttStart;
+    shot.puttStartYards = puttStart === previousShot.puttStartDistance
+      ? getRecordedPuttStartYards(previousShot)
+      : getImportedPuttStartYards({ puttStartDistance: puttStart }, DISTANCE_UNIT);
     shot.putts = Math.max(1, Number(puttStrokeCount || 1));
     // keep distanceToHole in sync with start distance when editing putts
     shot.distanceToHole = shot.puttStartDistance != null ? shot.puttStartDistance : (shot.result === 'InHole' ? 0 : null);
@@ -2337,7 +2485,7 @@ if (btnClearAllEl) btnClearAllEl.addEventListener('click', ()=>{
   try{ if (currentHoleShotsEl) currentHoleShotsEl.innerHTML = ''; }catch(e){}
   try{ const headerEl = document.getElementById('currentHoleHeader'); if (headerEl) headerEl.textContent = 'Shots this hole'; }catch(e){}
   // remove saved draft from storage
-  try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+  if (!IS_SAMPLE_MODE) { try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} }
   // re-render UI and recompute
   renderHoles();
   recomputeRound();
@@ -2441,6 +2589,53 @@ function getHoleShotGroups(holeNumber){
     groups.push(sortShotsByRoundOrder(shots));
   });
   return groups;
+}
+
+function getRecordedPuttStartYards(shot) {
+  if (Object.prototype.hasOwnProperty.call(shot, 'puttStartYards')) return shot.puttStartYards;
+  if (shot.shotMode === 'putt' && shot.sourceUnit) {
+    const sourceValue = convertPuttStartDistanceValue(shot.puttStartDistance, DISTANCE_UNIT, shot.sourceUnit);
+    return getImportedPuttStartYards({ puttStartDistance: sourceValue, shotMode: 'putt' }, shot.sourceUnit);
+  }
+  return getImportedPuttStartYards(shot, DISTANCE_UNIT);
+}
+
+function getDirectionAndFirstPuttStats() {
+  const directions = { left: 0, right: 0 };
+  const ironDirections = { front: 0, back: 0, left: 0, right: 0 };
+  const distances = [];
+  for (let hole = 1; hole <= 18; hole++) {
+    getHoleShotGroups(hole).forEach(group => {
+      group.forEach(sh => {
+        const offset = sh.pinOffset;
+        if (!/^(?:[3-9]iron|pw|p)$/i.test(normalizeShotType(sh.shotType)) ||
+            normResultKey(sh.result) === 'inhole' || !offset ||
+            !Number.isFinite(offset.lateral) || !Number.isFinite(offset.longitudinal)) return;
+        if (offset.longitudinal < 0) ironDirections.front++;
+        if (offset.longitudinal > 0) ironDirections.back++;
+        if (offset.lateral < 0) ironDirections.left++;
+        if (offset.lateral > 0) ironDirections.right++;
+      });
+      const tee = group.find(sh => Number(sh.roundShotNumber != null ? sh.roundShotNumber : sh.shotNumber) === 1);
+      if (tee && normalizeShotType(tee.shotType) === 'Driver' && Number(tee.parAtShot != null ? tee.parAtShot : HOLES[hole].par) >= 4) {
+        const direction = getFairwayDirection(tee);
+        if (direction === 'left' || direction === 'right') directions[direction]++;
+      }
+      const firstPutt = group.find(sh => normalizeShotType(sh.shotType) === 'Putter');
+      if (!firstPutt) return;
+      const yards = getRecordedPuttStartYards(firstPutt);
+      if (Number.isFinite(yards) && yards > 0) distances.push(yards);
+    });
+  }
+  const totalDirections = directions.left + directions.right;
+  const directionText = totalDirections ? `Left (${directions.left}) / Right (${directions.right})` : '-';
+  const totalIronDirections = ironDirections.front + ironDirections.back + ironDirections.left + ironDirections.right;
+  const ironDirectionText = totalIronDirections
+    ? `Front (${ironDirections.front}) / Back (${ironDirections.back}) / Left (${ironDirections.left}) / Right (${ironDirections.right})`
+    : '-';
+  const average = distances.length ? distances.reduce((sum, distance) => sum + distance, 0) / distances.length : null;
+  const puttText = average == null ? '-' : `${formatAvgValue(fromCalcYardsToDisplay(average))} ${DISTANCE_UNIT} (${distances.length} holes)`;
+  return { directionText, ironDirectionText, puttText };
 }
 
 function getNumericYard(value){
@@ -2574,7 +2769,7 @@ function mapResultToLieCategory(result){
   if (k === 'inhole') return 'hole';
   if (k === 'aroundgreen') return 'around';
   if (k === 'bunkerfairway' || k === 'bunkergreenside' || k.indexOf('bunker') >= 0) return 'sand';
-  if (k === 'water' || k === 'out' || k === 'ob' || k.indexOf('hazard') >= 0) return 'recovery';
+  if (k === 'water' || k === 'out' || k === 'ob' || k === 'troubleother' || k.indexOf('hazard') >= 0) return 'recovery';
   return 'fairway';
 }
 
@@ -3158,6 +3353,7 @@ function isSuccessShot(category, sh, distYd){
   }
   if (category === 'shortgame') {
     if (isGreenResult(sh.result)) return true;
+    if (['bunker', 'rough', 'hazard', 'out', 'water', 'troubleother'].includes(rKey)) return false;
     return distYd != null && distYd <= 3;
   }
   return false;
@@ -3174,11 +3370,11 @@ function isMissShot(category, sh, distYd){
   }
   if (category === 'approach') {
     if (isSuccessShot(category, sh, distYd)) return false;
-    return rKey.indexOf('rough') >= 0 || rKey.indexOf('bunker') >= 0 || rKey.indexOf('around') >= 0 || rKey.indexOf('penalty') >= 0 || rKey.indexOf('hazard') >= 0 || rKey.indexOf('ob') >= 0 || rKey.indexOf('out') >= 0 || rKey.indexOf('water') >= 0;
+    return rKey.indexOf('rough') >= 0 || rKey.indexOf('bunker') >= 0 || rKey.indexOf('around') >= 0 || rKey.indexOf('penalty') >= 0 || rKey.indexOf('hazard') >= 0 || rKey === 'troubleother' || rKey.indexOf('ob') >= 0 || rKey.indexOf('out') >= 0 || rKey.indexOf('water') >= 0;
   }
   if (category === 'shortgame') {
     if (isSuccessShot(category, sh, distYd)) return false;
-    return rKey.indexOf('around') >= 0 || rKey.indexOf('bunker') >= 0 || rKey.indexOf('greenside') >= 0 || rKey.indexOf('penalty') >= 0 || rKey.indexOf('hazard') >= 0 || distYd != null && distYd > 3;
+    return rKey.indexOf('around') >= 0 || rKey.indexOf('bunker') >= 0 || rKey.indexOf('greenside') >= 0 || rKey.indexOf('penalty') >= 0 || rKey.indexOf('hazard') >= 0 || rKey === 'rough' || rKey === 'out' || rKey === 'water' || rKey === 'troubleother' || distYd != null && distYd > 3;
   }
   return false;
 }
@@ -3866,6 +4062,12 @@ function getPlayedRoundPar(holes, holeShots){
 }
 
 function recomputeRound(){
+  const puttStartUnitLabel = document.getElementById('puttStartUnitLabel');
+  if (puttStartUnitLabel) puttStartUnitLabel.textContent = `Putt distance (${DISTANCE_UNIT === 'm' ? 'm' : 'ft'})`;
+  const newStats = getDirectionAndFirstPuttStats();
+  document.getElementById('statDriverDirection').textContent = newStats.directionText;
+  document.getElementById('statIronDirection').textContent = newStats.ironDirectionText;
+  document.getElementById('statFirstPuttDistance').textContent = newStats.puttText;
   let totalStrokes = 0;
   let totalClubShots = 0;
   const totalPar = getPlayedRoundPar(HOLES, shotsByHole);
@@ -3987,13 +4189,16 @@ function recomputeRound(){
       // Every GIR hole contributes to the denominator so the displayed average matches the total putts on GIR holes.
       parOnPuttHoles++;
       parOnPutts += onGreenPuttsOnHole;
-      // proximity: reflect larger value between green-hit remaining distance and first on-green putt start distance (wood approach shots excluded)
-      if (!isWoodClub(normalizeShotType(approach.shotType))){
-        const proximityDist = getOnGreenProximityDistance(approach, sArr);
-        if (proximityDist != null) proximityDistances.push(proximityDist);
-      }
       onGreenPuttsTotal += Number(onGreenPuttsOnHole || 0);
     }
+    getHoleShotGroups(i).forEach(group => {
+      group.forEach(sh => {
+        const result = getRegulationProximity(sh, hole.par);
+        if (!result) return;
+        if (result.proximity != null) proximityDistances.push(result.proximity);
+        if (result.distanceError != null) clubOnlyProximityDistances.push(result.distanceError);
+      });
+    });
     
     // Collect 1-putt / 3+-putt distances on any hole with a strict on-green putt.
     try{
@@ -4066,11 +4271,6 @@ function recomputeRound(){
           if (!clubDistances[shotTypeName]) clubDistances[shotTypeName] = [];
           clubDistances[shotTypeName].push(shotDist);
         }
-      }
-      // club proximity: all non-putter shots (green hits + around-green chip result), layup shots excluded from distance stats
-      if (isNonPutterClubShot && !isLayupClub(shotTypeName)){
-        const clProx = getClubProximityForShot(sh, ordered);
-        if (clProx != null) clubOnlyProximityDistances.push(clProx);
       }
       // break distance-chain when a non-putter club shot misses remaining distance data.
       prevRemaining = nextPrevRemainingAfterShot(prevRemaining, sh, isNonPutterClubShot);
@@ -4193,6 +4393,8 @@ function recomputeRound(){
   if (statScramblingRate) statScramblingRate.textContent = scramblingRate == null ? '-' : `${scramblingRate}% (${scrambleSuccess}/${scrambleAttempts})`;
   statProximity.textContent = avgProximityDisplay == null ? '-' : `${formatAvgValue(avgProximityDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
   statClubProximity.textContent = avgClubProximityDisplay == null ? '-' : `${formatAvgValue(avgClubProximityDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
+  document.getElementById('statProximityCount').textContent = `(${proximityDistances.length}샷)`;
+  document.getElementById('statClubProximityCount').textContent = `(${clubOnlyProximityDistances.length}샷)`;
   statDriverFairPct.textContent = driverFairPct == null ? '-' : `${driverFairPct}%`;
   if (statChipProximity) {
     if (chipProximityDistances.length === 0) { statChipProximity.textContent = '-'; }
@@ -4561,38 +4763,6 @@ function getSummaryDownloadBaseName(){
 function buildSummaryElement(forPdf){
   // ensure stats are current before building summary
   try{ recomputeRound(); }catch(e){}
-  // compute avg proximity on green using same approach-selection rules as recomputeRound()
-  let _proximityDistances = [];
-  let _clubOnlyProximityDistances = [];
-  for (let i=1;i<=18;i++){
-    const arr = shotsByHole[i] || [];
-    // _proximityDistances: GIR approach only (Avg Proximity on green stat)
-    const approach = arr.slice().sort((a,b)=> (a.shotNumber||0) - (b.shotNumber||0)).find(sh=>{
-      if (!sh || !sh.result) return false;
-      if (sh.shotType === 'Putter') return false;
-      const sn = Number(sh.shotNumber || 0);
-      const parAllowed = Math.max(0, Number(HOLES[i].par || 4) - 2);
-      if (!sn || sn > parAllowed) return false;
-      if (Number(HOLES[i].par) === 5 && sn === 2){
-        const k = normResultKey(sh.result);
-        if (k.indexOf('around') >= 0 || k.indexOf('greenside') >= 0 || k.indexOf('bunker_greenside') >= 0) return false;
-      }
-      return isGreenResult(sh.result);
-    });
-    if (approach && !isWoodClub(normalizeShotType(approach.shotType)) && !isLayupClub(normalizeShotType(approach.shotType))){
-      const proximityDist = getOnGreenProximityDistance(approach, arr);
-      if (proximityDist != null) _proximityDistances.push(proximityDist);
-    }
-    // _clubOnlyProximityDistances: all non-putter shots (consistent with per-club table), layup excluded
-    const ordArr = arr.slice().sort((a,b)=> (a.shotNumber||0) - (b.shotNumber||0));
-    ordArr.forEach(sh => {
-      const clubName = normalizeShotType(sh && sh.shotType);
-      if (sh && clubName && clubName !== 'Putter' && !(sh.putts && Number(sh.putts) > 0) && !isLayupClub(clubName)){
-        const prox = getClubProximityForShot(sh, ordArr);
-        if (prox != null) _clubOnlyProximityDistances.push(prox);
-      }
-    });
-  }
   let _chipProxDists = []; let _greensideBunkerProxDists = []; let _chipTotal = 0; let _bAttempts = 0; let _bSaves = 0;
   for (let i=1;i<=18;i++){
     const _arr = shotsByHole[i] || [];
@@ -4673,11 +4843,13 @@ function buildSummaryElement(forPdf){
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Total Strokes</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${totalScoreLabel.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Penalties</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statPenalties.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">GIR</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statGIR.textContent}</td></tr>
-      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="On-green: max(approach, first putt start)">Avg Proximity (on green)</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statProximity.textContent}</td></tr>
-      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="Club-only: approach only (no putt)">Avg Club Proximity</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statClubProximity.textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="파3 1타·파4 2타·파5 3타 중 온그린 샷의 핀까지 직선거리">Avg Proximity (on green)</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statProximity.textContent} ${document.getElementById('statProximityCount').textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="동일 대상 샷 중 핀 위치 입력이 있는 샷의 앞뒤 거리 오차 절댓값 평균">Avg Club Proximity</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statClubProximity.textContent} ${document.getElementById('statClubProximityCount').textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Iron Direction</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${document.getElementById('statIronDirection').textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">1-Putt</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statOnePuttPct.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">3-Putt</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statThreePuttPct.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Total Putts</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statPutts.textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Avg First Putt Distance</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${document.getElementById('statFirstPuttDistance').textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Par-on Putts / Avg</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statParOnPutts ? statParOnPutts.textContent : '-'}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Birdies / Bogeys / Doubles+</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statBBD.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="Avg distance to pin after chip shots (Around the Green result)">Avg Chip Proximity</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${chipLabelLocal}</td></tr>
@@ -4686,6 +4858,7 @@ function buildSummaryElement(forPdf){
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Longest Drive</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statLongestDrive.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Avg Drive</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statAvgDrive.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Driver Fairway</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statDriverFairPct.textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Driver Direction</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${document.getElementById('statDriverDirection').textContent}</td></tr>
       <tr><td colspan="2" style="padding:8px 10px;border:1px solid #f1f5f9;background:#f8fafc;font-weight:700;color:#0f172a;">SG &amp; Recovery Metrics (${getSgBaselineMeta().label})</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">SG: Off-the-Tee</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statSgOtt.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">SG: Approach</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statSgApproach.textContent}</td></tr>
@@ -5138,12 +5311,15 @@ function buildStyledReport(forPdf){
     { k: 'Longest Drive', v: statLongestDrive ? statLongestDrive.textContent : '-' },
     { k: 'Avg Drive', v: statAvgDrive ? statAvgDrive.textContent : '-' },
     { k: 'Driver Fairway', v: statDriverFairPct ? statDriverFairPct.textContent : '-' },
+    { k: 'Driver Direction', v: document.getElementById('statDriverDirection').textContent },
+    { k: 'Avg First Putt Distance', v: document.getElementById('statFirstPuttDistance').textContent },
     { k: 'SG: Off-the-Tee', v: statSgOtt ? statSgOtt.textContent : '-' },
     { k: 'SG: Approach', v: statSgApproach ? statSgApproach.textContent : '-' },
     { k: 'SG: Around-the-Green', v: statSgAround ? statSgAround.textContent : '-' },
     { k: 'SG: Putting', v: statSgPutting ? statSgPutting.textContent : '-' },
     { k: 'SG Total', v: statSgTotal ? statSgTotal.textContent : '-' },
     { k: 'Scrambling Rate', v: statScramblingRate ? statScramblingRate.textContent : '-' },
+    { k: 'Iron Direction', v: document.getElementById('statIronDirection').textContent },
   ];
   metrics.forEach(m=>{
     const tr = document.createElement('tr');
@@ -5346,7 +5522,7 @@ function exportCSV(){
   lines.push('');
   // summary metrics (Birdies/Bogeys/Doubles+)
   // shots header
-  const hdr = ['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp'];
+  const hdr = ['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp','ShotMode','PinLateral','PinLongitudinal','FairwayLateral','PuttStartYards','FairwayDirection'];
   lines.push(hdr.join(','));
   for (let i=1;i<=18;i++){
     const hole = HOLES[i];
@@ -5362,10 +5538,20 @@ function exportCSV(){
           s.shotNumber,
           s.shotType,
           `"${(s.result||'').toString().replace(/"/g,'""')}"`,
+          s.distanceToHole != null ? s.distanceToHole : '',
+          s.putts != null ? s.putts : '',
+          s.penalty != null ? s.penalty : '',
           `"${(s.note||'').toString().replace(/"/g,'""')}"`,
           s.lie || '',
           s.slope || '',
-          s.timestamp
+          s.puttStartDistance != null ? s.puttStartDistance : '',
+          s.timestamp || '',
+          s.shotMode || '',
+          s.pinOffset ? s.pinOffset.lateral : '',
+          s.pinOffset ? s.pinOffset.longitudinal : '',
+          s.fairwayOffset != null ? s.fairwayOffset : '',
+          getRecordedPuttStartYards(s) ?? '',
+          s.fairwayDirection || ''
         ];
         lines.push(row.join(','));
       });
@@ -5380,9 +5566,15 @@ function exportCSV(){
     const arr = shotsByHole[i] || [];
     const shotsCount = arr.length;
     const drive = arr.find(sh=>sh.shotType==='Drive' || sh.shotType==='Driver');
-    const approach = arr.find(sh=>sh.result==='Green' || sh.result==='OnGreen' || sh.result==='green');
+    const fairwayHit = drive && isFairwayResult(drive.result) ? 1 : 0;
+    const approach = arr.find(sh => sh && normalizeShotType(sh.shotType) !== 'Putter' &&
+      Number(sh.shotNumber) > 0 && Number(sh.shotNumber) <= Number(h.par || 4) - 2 && isGreenResult(sh.result));
+    const girVal = approach ? 1 : 0;
+    const putts = arr.reduce((sum, sh) => sum + (normalizeShotType(sh && sh.shotType) === 'Putter' ? (Number(sh.putts) || 0) : 0), 0);
+    const threePutts = arr.filter(sh => normalizeShotType(sh && sh.shotType) === 'Putter' && Number(sh.putts) >= 3).length;
     const penalties = arr.reduce((sum,sh)=>sum + (Number(sh.penalty) || 0),0);
-    lines.push([i, h.par, h.yard || '', compStrokes, shotsCount, fairwayHit, girVal, putts, threePutts, penalties].join(','));
+    const score = h.computedStrokes != null ? h.computedStrokes : (h.score != null ? h.score : '');
+    lines.push([i, h.par, h.yard || '', score, shotsCount, fairwayHit, girVal, putts, threePutts, penalties].join(','));
   }
   // Club Data section: compute per-club counts, avg distance, OnGreen count/percent, avg proximity
   lines.push('');
@@ -5431,7 +5623,12 @@ function exportCSV(){
     });
     clubs.forEach(c=>{
       const count = clubCounts[c] || 0;
+      const distances = clubDists[c] || [];
+      const avgConverted = distances.length ? formatAvgValue(distances.reduce((a,b)=>a+b,0) / distances.length) : '';
       const ong = clubOnGreen[c] || 0;
+      const ongDisplay = count ? `${ong}/${count}` : '0/0';
+      const prox = clubProx[c] || [];
+      const proxDisplay = prox.length ? formatAvgValue(prox.reduce((a,b)=>a+b,0) / prox.length) : '';
       lines.push([c, count, avgConverted, ongDisplay, proxDisplay].join(','));
     });
   }
@@ -5443,6 +5640,7 @@ function exportCSV(){
 }
 
 async function saveRoundToServer(){
+  if (IS_SAMPLE_MODE) return;
   initSupabase();
   if(!sb) return;
   function showSaveBanner(msg, ok){
@@ -5503,6 +5701,7 @@ async function saveRoundToServer(){
 
 // Check auth state on page load
 async function checkAuthOnLoad(){
+  if (IS_SAMPLE_MODE) return;
   initSupabase();
   if(!sb) return;
   try{
@@ -5735,6 +5934,12 @@ function processImportedCSV(rows, options){
   const slopeIdx = getHeaderIndex(headers, ['Slope']);
   const puttStartIdx = getHeaderIndex(headers, ['PuttStartDistance', 'StartDistance']);
   const timestampIdx = getHeaderIndex(headers, ['Timestamp', 'Time']);
+  const shotModeIdx = getHeaderIndex(headers, ['ShotMode']);
+  const pinLateralIdx = getHeaderIndex(headers, ['PinLateral']);
+  const pinLongitudinalIdx = getHeaderIndex(headers, ['PinLongitudinal']);
+  const fairwayLateralIdx = getHeaderIndex(headers, ['FairwayLateral']);
+  const fairwayDirectionIdx = getHeaderIndex(headers, ['FairwayDirection']);
+  const puttStartYardsIdx = getHeaderIndex(headers, ['PuttStartYards']);
 
   if (!isAccumulate) {
     for (let i = 1; i <= 18; i++) {
@@ -5809,9 +6014,13 @@ function processImportedCSV(rows, options){
     const rawPenalty = normalizedLine[penaltyIdx] || '';
     const rawPar = normalizedLine[parIdx] || '';
     const rawYard = normalizedLine[yardIdx] || '';
+    const rawLateral = normalizedLine[pinLateralIdx] || '';
+    const rawLongitudinal = normalizedLine[pinLongitudinalIdx] || '';
+    const rawFairwayLateral = normalizedLine[fairwayLateralIdx] || '';
 
     const convertedDistance = rawDistance !== '' && !isNaN(Number(rawDistance)) ? convertDistanceValue(Number(rawDistance), savedUnit, targetUnit) : null;
-    const convertedPuttStartDistance = rawPuttStartDistance !== '' && !isNaN(Number(rawPuttStartDistance)) ? convertPuttStartDistanceValue(Number(rawPuttStartDistance), savedUnit, targetUnit) : null;
+    const importedPutt = { puttStartYards: normalizedLine[puttStartYardsIdx], puttStartDistance: rawPuttStartDistance, shotMode: normalizedLine[shotModeIdx] || '' };
+    const convertedPuttStartDistance = normalizeImportedPuttStart(importedPutt, savedUnit, targetUnit);
 
     if (rawPar !== '' && !isNaN(Number(rawPar))) {
       HOLES[hole].par = Number(rawPar);
@@ -5827,12 +6036,19 @@ function processImportedCSV(rows, options){
       shotType: normalizeShotType(shotTypeValue),
       result: normalizedLine[resultIdx] || '',
       distanceToHole: convertedDistance,
+      shotMode: normalizedLine[shotModeIdx] || '',
+      pinOffset: rawLateral !== '' && rawLongitudinal !== '' && Number.isFinite(Number(rawLateral)) && Number.isFinite(Number(rawLongitudinal))
+        ? convertPinOffset({ lateral: Number(rawLateral), longitudinal: Number(rawLongitudinal) }, savedUnit, targetUnit) : null,
+      fairwayOffset: rawFairwayLateral !== '' && Number.isFinite(Number(rawFairwayLateral))
+        ? convertFairwayOffset(Number(rawFairwayLateral), savedUnit, targetUnit) : null,
+      fairwayDirection: ['left', 'center', 'right'].includes(normalizedLine[fairwayDirectionIdx]) ? normalizedLine[fairwayDirectionIdx] : null,
       putts: rawPutts !== '' && !isNaN(Number(rawPutts)) ? Number(rawPutts) : 0,
       penalty: rawPenalty !== '' && !isNaN(Number(rawPenalty)) ? Number(rawPenalty) : 0,
       note: normalizedLine[noteIdx] || '',
       lie: normalizedLine[lieIdx] || '',
       slope: normalizedLine[slopeIdx] || '',
       puttStartDistance: convertedPuttStartDistance,
+      puttStartYards: getImportedPuttStartYards(importedPutt, savedUnit),
       timestamp: normalizedLine[timestampIdx] || new Date().toISOString(),
       roundId: importRoundId,
       roundShotNumber,
@@ -5900,7 +6116,7 @@ if (btnExportXLSX) btnExportXLSX.addEventListener('click', ()=>{
   const shotsRows = [];
   shotsRows.push(['Player', meta.player, 'Date', meta.date, 'Course', meta.course, 'Unit', unitLabel]);
   shotsRows.push([]);
-  shotsRows.push(['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp']);
+  shotsRows.push(['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp','ShotMode','PinLateral','PinLongitudinal','FairwayLateral','PuttStartYards','FairwayDirection']);
   for (let i = 1; i <= 18; i++) {
     const hole = HOLES[i];
     const arr = shotsByHole[i] || [];
@@ -5920,7 +6136,13 @@ if (btnExportXLSX) btnExportXLSX.addEventListener('click', ()=>{
         s.lie || '',
         s.slope || '',
         s.puttStartDistance != null ? s.puttStartDistance : '',
-        s.timestamp || ''
+        s.timestamp || '',
+        s.shotMode || '',
+        s.pinOffset ? s.pinOffset.lateral : '',
+        s.pinOffset ? s.pinOffset.longitudinal : '',
+        s.fairwayOffset != null ? s.fairwayOffset : '',
+        getRecordedPuttStartYards(s) ?? '',
+        s.fairwayDirection || ''
       ]);
     });
   }
@@ -6067,6 +6289,7 @@ window.startHole = startHole;
 function debounce(fn, wait){ let t; return function(){ clearTimeout(t); const args = arguments; t = setTimeout(()=> fn.apply(this, args), wait); }; }
 
 function saveDraft(){
+  if (IS_SAMPLE_MODE) return;
   try{
     // Build a copy of shots for storage (preserve putt metadata like lie/slope)
     const sanitizedShots = {};
@@ -6105,6 +6328,7 @@ function saveDraft(){
 }
 
 function loadDraft(){
+  if (IS_SAMPLE_MODE) return;
   try{
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
@@ -6173,6 +6397,7 @@ window.addEventListener('beforeunload', saveDraft);
 
 // If a draft exists, ask the user whether to restore it
 (function(){
+  if (IS_SAMPLE_MODE) return;
   try{
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -6237,7 +6462,26 @@ window.addEventListener('beforeunload', saveDraft);
 })();
 
 // Clear draft when user explicitly resets all data
-if (typeof btnClearAllEl !== 'undefined' && btnClearAllEl) btnClearAllEl.addEventListener('click', ()=>{ try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} });
+if (typeof btnClearAllEl !== 'undefined' && btnClearAllEl) btnClearAllEl.addEventListener('click', ()=>{ if (!IS_SAMPLE_MODE) { try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} } });
+
+document.querySelectorAll('.sample-open').forEach(button => {
+  button.addEventListener('click', () => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('sample', '1');
+    const sampleWindow = window.open(url.href, '_blank');
+    if (!sampleWindow) alert('샘플 분석 창을 열 수 없습니다. 팝업 차단 설정을 확인하세요.');
+  });
+});
+
+if (IS_SAMPLE_MODE) {
+  document.getElementById('sampleNotice').classList.remove('hidden');
+  document.getElementById('btnLoadSyncedRoundAccumulate').classList.add('hidden');
+  document.getElementById('btnExportCSV').textContent = 'CSV 다운로드 (샘플)';
+  restoreRoundFromRemote(buildSampleRound());
+  updateUnitLabels();
+}
 </script>
 </body>
 </html>
