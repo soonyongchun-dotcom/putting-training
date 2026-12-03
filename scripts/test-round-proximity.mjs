@@ -110,6 +110,61 @@ test('pin position replaces the old distance while legacy edits preserve it', ()
   assert.equal(context.getPinDistance(null, null, 'InHole'), 0);
 });
 
+test('putt entry suggests the immediately preceding on-green distance without overwriting edits', () => {
+  const inputHtml = readFileSync(new URL('../index1.html', import.meta.url), 'utf8');
+  const functions = ['resetPuttDistanceEntry', 'prefillPuttDistance'].map(name => {
+    const match = inputHtml.match(new RegExp(`function ${name}\\([^\\n]*\\)\\s*\\{[\\s\\S]*?\\n\\}`));
+    assert.ok(match);
+    return match[0];
+  }).join('\n');
+  const notice = { hidden: true };
+  notice.classList = {
+    add: () => { notice.hidden = true; },
+    remove: () => { notice.hidden = false; },
+  };
+  const input = { value: '' };
+  const ui = vm.createContext({
+    puttDistanceEl: input, puttAutoDistanceNotice: notice, puttDistanceTouched: false,
+    editingIndex: -1, currentHole: 0, roundData: { distanceUnit: 'yd', holes: [{ shots: [] }] },
+  });
+  vm.runInContext(functions, ui);
+  const shots = ui.roundData.holes[0].shots;
+  shots.push({ club: '7Iron', result: 'Green', distanceToHole: 5.25 });
+  ui.prefillPuttDistance();
+  assert.equal(Number(input.value), 5.25);
+  assert.equal(notice.hidden, false);
+  ui.resetPuttDistanceEntry();
+  ui.roundData.distanceUnit = 'm';
+  ui.prefillPuttDistance();
+  assert.equal(Number(input.value), 5.25);
+  ui.resetPuttDistanceEntry();
+  ui.puttDistanceTouched = true;
+  ui.prefillPuttDistance();
+  assert.equal(input.value, '');
+  ui.puttDistanceTouched = false;
+  ui.editingIndex = 0;
+  ui.prefillPuttDistance();
+  assert.equal(input.value, '');
+  ui.editingIndex = -1;
+  input.value = '7';
+  ui.prefillPuttDistance();
+  assert.equal(input.value, '7');
+
+  for (const previous of [
+    { club: '7Iron', result: 'AroundGreen', distanceToHole: 5 },
+    { club: '7Iron', result: 'InHole', distanceToHole: 0 },
+    { club: '7Iron', result: 'Green', distanceToHole: null },
+    { club: '7Iron', result: 'Green', distanceToHole: -1 },
+    { club: 'Putter', shotMode: 'putt', result: 'Green', distanceToHole: 5 },
+  ]) {
+    ui.resetPuttDistanceEntry();
+    shots[0] = previous;
+    ui.prefillPuttDistance();
+    assert.equal(input.value, '', JSON.stringify(previous));
+    assert.equal(notice.hidden, true);
+  }
+});
+
 test('fairway position validates left, right, center and conflicting inputs', () => {
   const inputHtml = readFileSync(new URL('../index1.html', import.meta.url), 'utf8');
   const helper = inputHtml.match(/function readFairwayPosition\(\)\{[\s\S]*?\n\}/);

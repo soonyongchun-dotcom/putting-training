@@ -687,9 +687,10 @@ textarea{
       <div class="form-group">
         <label class="form-label">퍼팅 거리</label>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input type="number" id="puttDistance" placeholder="거리" min="0" style="flex:1;" inputmode="numeric">
+          <input type="number" id="puttDistance" placeholder="거리" min="0" step="any" style="flex:1;" inputmode="decimal">
           <span id="puttDistanceUnitLabel" style="font-weight:600;color:var(--muted);">yd</span>
         </div>
+        <div id="puttAutoDistanceNotice" class="hidden" style="font-size:11px;color:var(--muted)">온그린 샷의 핀까지 거리를 자동 입력했습니다. 필요하면 수정할 수 있습니다.</div>
       </div>
       <div class="form-group">
         <label class="form-label">메모(탑볼/뒷땅/핀오버)</label>
@@ -803,6 +804,12 @@ const puttLieEl = document.getElementById('puttLie');
 const puttSlopeEl = document.getElementById('puttSlope');
 const puttDistanceEl = document.getElementById('puttDistance');
 const puttDistanceUnitLabel = document.getElementById('puttDistanceUnitLabel');
+const puttAutoDistanceNotice = document.getElementById('puttAutoDistanceNotice');
+let puttDistanceTouched = false;
+puttDistanceEl.addEventListener('input', () => {
+  puttDistanceTouched = true;
+  puttAutoDistanceNotice.classList.add('hidden');
+});
 const shotNoteInput = document.getElementById('shotNote');
 
 // 퍼터 카운터 변수
@@ -1539,6 +1546,25 @@ holeInputUnitEl.addEventListener('change', updateConvertedDistance);
 
 // [레이업 버튼은 panel-layup 의 btnSaveLayup 으로 이전됨]
 
+function resetPuttDistanceEntry(){
+  puttDistanceEl.value = '';
+  puttDistanceTouched = false;
+  puttAutoDistanceNotice.classList.add('hidden');
+}
+
+function prefillPuttDistance(){
+  if (editingIndex >= 0 || puttDistanceTouched || puttDistanceEl.value !== '') return;
+  const shots = roundData.holes[currentHole].shots;
+  const previous = shots[shots.length - 1];
+  if (!previous || previous.shotMode === 'putt' || String(previous.club || '').toLowerCase() === 'putter' || Number(previous.putts) > 0) return;
+  const result = String(previous.result || '').toLowerCase().replace(/[\s_-]/g, '');
+  if (result !== 'green' && result !== 'ongreen') return;
+  const distance = previous.distanceToHole;
+  if (distance == null || distance === '' || !Number.isFinite(Number(distance)) || Number(distance) < 0) return;
+  puttDistanceEl.value = Number(distance);
+  puttAutoDistanceNotice.classList.remove('hidden');
+}
+
 // 퍼터 버튼 클릭 - 퍼팅 패널에서 샷 추가
 btnPutter.addEventListener('click', ()=>{
   const hole = roundData.holes[currentHole];
@@ -1568,7 +1594,7 @@ btnPutter.addEventListener('click', ()=>{
     if(putterCountEl) putterCountEl.textContent = putterCount;
   }
   
-  if(puttDistanceEl) puttDistanceEl.value = '';
+  resetPuttDistanceEntry();
   if(shotNoteInput) shotNoteInput.value = '';
   
   holeNumberEl.textContent = hole.shots.length;
@@ -1759,7 +1785,7 @@ function loadShotForEdit(idx){
   } else if(mode === 'putt'){
     if(puttLieEl) puttLieEl.value = shot.lie || 'OnGreen';
     if(puttSlopeEl) puttSlopeEl.value = shot.slope || 'Flat';
-    if(puttDistanceEl) puttDistanceEl.value = shot.puttStartDistance || '';
+    if(puttDistanceEl) puttDistanceEl.value = shot.puttStartDistance ?? '';
     if(shotNoteInput) shotNoteInput.value = shot.note || '';
   } else if(mode === 'layup'){
     const wood = document.getElementById('layupClubWood');
@@ -1918,7 +1944,7 @@ function clearShotForm(){
   const acN = document.getElementById('aroundNote'); if(acN) acN.value = '';
   
   // 퍼팅 패널
-  if(puttDistanceEl) puttDistanceEl.value = '';
+  resetPuttDistanceEntry();
   if(shotNoteInput) shotNoteInput.value = '';
   
   // 레이업 패널
@@ -2390,6 +2416,10 @@ function switchShotMode(mode){
   // 탭 전환 시 par에 맞게 결과 버튼 재초기화
   if(mode === 'tee') initResultBtns('tee');
   if(mode === 'approach') initResultBtns('approach');
+  if(mode === 'putt'){
+    if(editingIndex >= 0) puttAutoDistanceNotice.classList.add('hidden');
+    else prefillPuttDistance();
+  }
 }
 
 function showEditingBanner(idx){
