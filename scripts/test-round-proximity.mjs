@@ -15,6 +15,64 @@ vm.runInContext(`let DISTANCE_UNIT = 'yd';\n${code}`, context);
 const measure = context.getRegulationProximity;
 const shot = { shotType: '7Iron', shotMode: 'approach', result: 'Green', shotNumber: 2, pinOffset: { lateral: -3, longitudinal: -4 } };
 
+test('sample analysis is available only in the server loading section', () => {
+  assert.equal((html.match(/class="btn ghost sample-open"/g) || []).length, 1);
+  assert.match(html, /class="btn ghost sample-open"[^>]*>18홀 샘플 분석<\/button>[\s\S]*?id="btnLoadSyncedRound"/);
+});
+
+test('quick record routes new par-3 tee shots according to the result', () => {
+  const inputHtml = readFileSync(new URL('../index1.html', import.meta.url), 'utf8');
+  const handler = inputHtml.match(/if\(btnSaveTee\) btnSaveTee\.addEventListener\('click', \(\)=>\{([\s\S]*?)\n  \}\);/);
+  assert.ok(handler);
+  const elements = {
+    teeClubWood: { value: '' }, teeClubIron: { value: '7Iron' },
+    teeResult: { value: 'Green' }, teePenalty: { value: '0' },
+    teeNote: { value: '' }, teeDistance: { value: '' },
+  };
+  let mode;
+  const quick = vm.createContext({
+    document: { getElementById: id => elements[id] },
+    roundData: { holes: [{ par: 3, shots: [{}] }] }, currentHole: 0,
+    editingIndex: -1, readPinPosition: () => null, readFairwayPosition: () => null,
+    getFairwayDirection: () => null, getPinDistance: () => null,
+    saveShotToHole: () => { mode = 'approach'; },
+    switchShotMode: value => { mode = value; }, alert: message => { throw new Error(message); },
+  });
+  vm.runInContext(`function saveTee(){${handler[1]}\n}`, quick);
+  for (const [result, expected] of [['Green', 'putt'], ['AroundGreen', 'around'], ['Out', 'around'], ['InHole', 'tee']]) {
+    elements.teeResult.value = result;
+    quick.saveTee();
+    assert.equal(mode, expected, result);
+  }
+  quick.roundData.holes[0].par = 4;
+  elements.teeResult.value = 'Green';
+  quick.saveTee();
+  assert.equal(mode, 'approach');
+  quick.roundData.holes[0].par = 3;
+  quick.editingIndex = 0;
+  quick.saveTee();
+  assert.equal(mode, 'approach');
+});
+
+test('selected club highlighting follows select values and clears unselected clubs', () => {
+  const inputHtml = readFileSync(new URL('../index1.html', import.meta.url), 'utf8');
+  const helper = inputHtml.match(/function updateSelectedClubs\(\)\{[\s\S]*?\n\}/);
+  assert.ok(helper);
+  const selects = ['3Wood', ''].map(value => ({
+    value, selected: false,
+    classList: { toggle(name, selected) { this.owner.selected = selected; } },
+  }));
+  selects.forEach(select => { select.classList.owner = select; });
+  const quick = vm.createContext({ document: { querySelectorAll: () => selects } });
+  vm.runInContext(helper[0], quick);
+  quick.updateSelectedClubs();
+  assert.deepEqual(selects.map(select => select.selected), [true, false]);
+  selects[0].value = '';
+  selects[1].value = '8Iron';
+  quick.updateSelectedClubs();
+  assert.deepEqual(selects.map(select => select.selected), [false, true]);
+});
+
 test('straight-line proximity and longitudinal distance error are independent', () => {
   const result = measure(shot, 4);
   assert.equal(result.proximity, 5);

@@ -254,6 +254,12 @@ textarea{
 .club-select-group select:focus{
   border-color:var(--accent);
 }
+select.club-selected{
+  background:rgba(31,181,122,0.25);
+  border:2px solid var(--accent);
+  color:var(--accent);
+  font-weight:700;
+}
 .putter-btn-container{
   margin-top:16px;
   margin-bottom:16px;
@@ -527,7 +533,7 @@ textarea{
       <div class="form-group">
         <label class="form-label">클럽</label>
         <div class="club-select-group">
-          <select id="teeClubWood" onchange="if(this.value)document.getElementById('teeClubIron').value=''">
+          <select id="teeClubWood" class="club-select" onchange="if(this.value)document.getElementById('teeClubIron').value=''">
             <option value="">우드/유틸</option>
             <option value="Driver">드라이버</option>
             <option value="3Wood">3W</option>
@@ -535,7 +541,7 @@ textarea{
             <option value="Utility1">UT1</option>
             <option value="Utility2">UT2</option>
           </select>
-          <select id="teeClubIron" onchange="if(this.value)document.getElementById('teeClubWood').value=''">
+          <select id="teeClubIron" class="club-select" onchange="if(this.value)document.getElementById('teeClubWood').value=''">
             <option value="">아이언/웨지</option>
             <option value="4Iron">4I</option>
             <option value="5Iron">5I</option>
@@ -581,7 +587,7 @@ textarea{
     <div id="panel-approach" class="shot-panel hidden">
       <div class="form-group">
         <label class="form-label">클럽</label>
-        <select id="approachClub">
+        <select id="approachClub" class="club-select">
           <option value="">선택</option>
           <option value="3Wood">3W</option>
           <option value="5Wood">5W</option>
@@ -707,7 +713,7 @@ textarea{
       <div class="form-group">
         <label class="form-label">클럽 (선택)</label>
         <div class="club-select-group">
-          <select id="layupClubWood" onchange="if(this.value)document.getElementById('layupClubIron').value=''">
+          <select id="layupClubWood" class="club-select" onchange="if(this.value)document.getElementById('layupClubIron').value=''">
             <option value="">우드/유틸</option>
             <option value="Driver">드라이버</option>
             <option value="3Wood">3W</option>
@@ -715,7 +721,7 @@ textarea{
             <option value="Utility1">UT1</option>
             <option value="Utility2">UT2</option>
           </select>
-          <select id="layupClubIron" onchange="if(this.value)document.getElementById('layupClubWood').value=''">
+          <select id="layupClubIron" class="club-select" onchange="if(this.value)document.getElementById('layupClubWood').value=''">
             <option value="">아이언/웨지</option>
             <option value="4Iron">4I</option>
             <option value="5Iron">5I</option>
@@ -1497,6 +1503,15 @@ initFairwayPosition();
 document.getElementById('teeClubWood').addEventListener('change', updateTeePositionVisibility);
 document.getElementById('teeClubIron').addEventListener('change', updateTeePositionVisibility);
 
+function updateSelectedClubs(){
+  document.querySelectorAll('select.club-select').forEach(select => {
+    select.classList.toggle('club-selected', !!select.value);
+  });
+}
+document.querySelectorAll('select.club-select').forEach(select => {
+  select.addEventListener('change', updateSelectedClubs);
+});
+
 // 거리 변환 함수
 function convertDistance(value, fromUnit, toUnit){
   if(fromUnit === toUnit) return value;
@@ -1798,6 +1813,7 @@ function loadShotForEdit(idx){
     const note = document.getElementById('layupNote'); if(note) note.value = shot.note || '';
   }
   
+  updateSelectedClubs();
   renderShots();
 }
 
@@ -1922,7 +1938,7 @@ function clearShotForm(){
     else { teeWood.value = 'Driver'; teeIron.value = ''; }
   }
   updateTeePositionVisibility();
-  selectResultBtn('tee', 'Fairway');
+  selectResultBtn('tee', Number(hole.par) === 3 ? 'Green' : 'Fairway');
   const tDist = document.getElementById('teeDistance'); if(tDist) tDist.value = '';
   const tP = document.getElementById('teePenalty'); if(tP) tP.value = '0';
   const tN = document.getElementById('teeNote'); if(tN) tN.value = '';
@@ -1951,6 +1967,7 @@ function clearShotForm(){
   const lW = document.getElementById('layupClubWood'); if(lW) lW.value = '';
   const lI = document.getElementById('layupClubIron'); if(lI) lI.value = '';
   const lN = document.getElementById('layupNote'); if(lN) lN.value = '';
+  updateSelectedClubs();
   
   // 기본 탭 전환
   switchShotMode(hole.shots.length === 0 ? 'tee' : 'approach');
@@ -2497,7 +2514,9 @@ document.addEventListener('DOMContentLoaded', function(){
     const distanceToHole = isPar3 ? getPinDistance(pinOffset, previousShot, result)
       : result === 'InHole' ? 0 : isDriver ? (fairwayPosition ? fairwayPosition.distance : preserveLegacy ? previousShot.distanceToHole ?? null : null)
       : (distVal !== '' && distVal != null) ? Number(distVal) : null;
+    const wasEditing = editingIndex >= 0;
     saveShotToHole({ club, result, distanceToHole, pinOffset, fairwayOffset, fairwayDirection, putts:0, penalty, note, lie:'', slope:'', puttStartDistance:null, shotMode:'tee', timestamp: new Date().toISOString() });
+    if(!wasEditing && isPar3) switchShotMode(result === 'InHole' ? 'tee' : result === 'Green' ? 'putt' : 'around');
     const teeDist = document.getElementById('teeDistance'); if(teeDist) teeDist.value = '';
   });
 
