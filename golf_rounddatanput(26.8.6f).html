@@ -508,7 +508,7 @@
       <div class="stat">Longest Drive: <strong id="statLongestDrive">-</strong></div>
       <div class="stat">Avg Drive: <strong id="statAvgDrive">-</strong></div>
       <div class="stat"><span id="statDrive250Label">250yd over</span>: <strong id="statDrive250Plus">0</strong></div>
-      <div class="stat">Birdies/<wbr>Bogeys/<wbr>Doubles+: <strong id="statBBD">0 / 0 / 0</strong></div>
+      <div class="stat">Eagles/<wbr>Birdies/<wbr>Bogeys/<wbr>Doubles+: <strong id="statBBD">0 / 0 / 0 / 0</strong></div>
       <div class="proximity-metrics">
         <div class="stat" title="파3 티샷·파4 세컨샷·파5 서드샷 중 온그린 샷의 핀까지 직선거리">Avg Proximity (on green): <div class="metric-value"><strong id="statProximity">-</strong> <span id="statProximityCount"></span></div></div>
         <div class="stat" title="같은 대상 샷 중 핀 앞뒤 위치를 입력한 샷의 거리 오차 절댓값 평균">Avg Club Proximity: <div class="metric-value"><strong id="statClubProximity">-</strong> <span id="statClubProximityCount"></span></div></div>
@@ -3132,6 +3132,7 @@ function calcMetricsForRound(roundId){
   let driverFairways = 0;
   const driveLens = [];
   const longestDriveLens = [];
+  let eaglesCount = 0;
   let birdiesCount = 0;
   let bogeysCount = 0;
   let doublesCount = 0;
@@ -3174,7 +3175,8 @@ function calcMetricsForRound(roundId){
     const strokes = Math.max(0, clubShots + puttsOnHole + penaltiesOnHole);
     totalStrokes += strokes;
 
-    if (strokes === (parRef - 1)) birdiesCount++;
+    if (strokes > 0 && strokes === (parRef - 2)) eaglesCount++;
+    else if (strokes === (parRef - 1)) birdiesCount++;
     else if (strokes === (parRef + 1)) bogeysCount++;
     else if (strokes >= (parRef + 2)) doublesCount++;
 
@@ -3265,6 +3267,7 @@ function calcMetricsForRound(roundId){
     driveDistanceCount,
     longestDrive,
     drive250Plus,
+    eaglesCount,
     birdiesCount,
     bogeysCount,
     doublesCount,
@@ -4084,6 +4087,7 @@ function recomputeRound(){
   let holesWithPutts = 0;
   let parOnPutts = 0;
   let parOnPuttHoles = 0;
+  let eaglesCount = 0;
   let birdiesCount = 0;
   let bogeysCount = 0;
   let doublesCount = 0;
@@ -4152,10 +4156,11 @@ function recomputeRound(){
       if (scoreInputEl && !HOLES[i].manualScore) scoreInputEl.value = strokes;
     }
 
-    // birdie/bogey/double+ detection using final score
+    // Score categories use the final score, including manual overrides.
     if (!isNaN(Number(hole.par))){
       const parNum = Number(hole.par);
-      if (finalScore === (parNum - 1)) birdiesCount++;
+      if (finalScore > 0 && finalScore === (parNum - 2)) eaglesCount++;
+      else if (finalScore === (parNum - 1)) birdiesCount++;
       else if (finalScore === (parNum + 1)) bogeysCount++;
       else if (finalScore >= (parNum + 2)) doublesCount++;
     }
@@ -4370,7 +4375,7 @@ function recomputeRound(){
   statLongestDrive.textContent = longestDriveDisplay == null ? '-' : `${formatAvgValue(longestDriveDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
   statAvgDrive.textContent = avgDriveDisplay == null ? '-' : `${formatAvgValue(avgDriveDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
   statDrive250Plus.textContent = drive250PlusCount || 0;
-  statBBD.textContent = `${birdiesCount} / ${bogeysCount} / ${doublesCount}`;
+  statBBD.textContent = `${eaglesCount} / ${birdiesCount} / ${bogeysCount} / ${doublesCount}`;
   const displaySgOtt = getBaselineAdjustedSg(sgOtt, 'tee');
   const displaySgApproach = getBaselineAdjustedSg(sgApproach, 'approach');
   const displaySgAround = getBaselineAdjustedSg(sgAround, 'around');
@@ -4444,6 +4449,7 @@ function recomputeRound(){
       const pooledAvgDrive = totalDriveDistanceCount ? (totalDriveDistanceSum / totalDriveDistanceCount) : null;
       const avgLongestDrive = avgBy('longestDrive');
       const avgDrive250Plus = avgBy('drive250Plus');
+      const avgEagles = avgBy('eaglesCount');
       const avgBirdies = avgBy('birdiesCount');
       const avgBogeys = avgBy('bogeysCount');
       const avgDoubles = avgBy('doublesCount');
@@ -4473,7 +4479,7 @@ function recomputeRound(){
       statAvgDrive.textContent = pooledAvgDriveDisplay == null ? '-' : `${formatAvgValue(pooledAvgDriveDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
       statLongestDrive.textContent = avgLongestDriveDisplay == null ? '-' : `${formatAvgValue(avgLongestDriveDisplay)}${DISTANCE_UNIT === 'm' ? ' m' : ' yd'}`;
       statDrive250Plus.textContent = formatAvgValue(avgDrive250Plus);
-      statBBD.textContent = `${formatAvgValue(avgBirdies)} / ${formatAvgValue(avgBogeys)} / ${formatAvgValue(avgDoubles)}`;
+      statBBD.textContent = `${formatAvgValue(avgEagles)} / ${formatAvgValue(avgBirdies)} / ${formatAvgValue(avgBogeys)} / ${formatAvgValue(avgDoubles)}`;
       const avgDisplaySgOtt = getBaselineAdjustedSg(avgSgOtt, 'tee');
       const avgDisplaySgApproach = getBaselineAdjustedSg(avgSgApproach, 'approach');
       const avgDisplaySgAround = getBaselineAdjustedSg(avgSgAround, 'around');
@@ -4851,7 +4857,7 @@ function buildSummaryElement(forPdf){
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Total Putts</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statPutts.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Avg First Putt Distance</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${document.getElementById('statFirstPuttDistance').textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Par-on Putts / Avg</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statParOnPutts ? statParOnPutts.textContent : '-'}</td></tr>
-      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Birdies / Bogeys / Doubles+</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statBBD.textContent}</td></tr>
+      <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Eagles / Birdies / Bogeys / Doubles+</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statBBD.textContent}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="Avg distance to pin after chip shots (Around the Green result)">Avg Chip Proximity</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${chipLabelLocal}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9; white-space:nowrap;" title="Avg distance to pin after greenside bunker shots (Greenside Bunker result)">Avg Greenside Bunker Proximity</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${greensideBunkerLabelLocal}</td></tr>
       <tr><td style="padding:8px 10px;border:1px solid #f1f5f9">Scrambling Rate</td><td style="padding:8px 10px;text-align:right;border:1px solid #f1f5f9">${statScramblingRate.textContent}</td></tr>
@@ -5520,7 +5526,7 @@ function exportCSV(){
   // header
   lines.push(['Player', meta.player, '', 'Date', meta.date, '', 'Course', meta.course, '', 'Unit', DISTANCE_UNIT].join(','));
   lines.push('');
-  // summary metrics (Birdies/Bogeys/Doubles+)
+  // summary metrics (Eagles/Birdies/Bogeys/Doubles+)
   // shots header
   const hdr = ['Hole','Par','HoleYard','ShotNumber','ShotType','Result','DistanceToHole','Putts','Penalty','Note','Lie','Slope','PuttStartDistance','Timestamp','ShotMode','PinLateral','PinLongitudinal','FairwayLateral','PuttStartYards','FairwayDirection'];
   lines.push(hdr.join(','));
