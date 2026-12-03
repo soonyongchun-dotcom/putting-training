@@ -254,6 +254,35 @@ textarea{
 .club-select-group select:focus{
   border-color:var(--accent);
 }
+.selected-club-display{
+  padding:10px 12px;
+  margin-bottom:12px;
+  border:1px solid rgba(255,255,255,0.15);
+  border-radius:6px;
+  color:var(--muted);
+  font-size:14px;
+  font-weight:700;
+}
+.selected-club-display.has-selection{
+  color:#04221a;
+  background:var(--accent);
+  border-color:var(--accent);
+}
+.shot-guidance{
+  padding:10px 12px;
+  margin-bottom:12px;
+  border:1px solid rgba(31,181,122,0.35);
+  border-radius:6px;
+  color:var(--accent);
+  background:rgba(31,181,122,0.1);
+  font-size:14px;
+  font-weight:700;
+  text-align:center;
+}
+.putter-btn-container.next-shot-putting{
+  border-color:var(--accent);
+  box-shadow:0 0 12px rgba(31,181,122,0.3);
+}
 .putter-btn-container{
   margin-top:16px;
   margin-bottom:16px;
@@ -424,6 +453,7 @@ textarea{
 
     <!-- 샷 입력 폼 -->
     <div class="section-title">샷 기록</div>
+    <div id="nextShotGuidance" class="shot-guidance hidden" role="status" aria-live="polite"></div>
     
     <!-- 단계 1: 거리 입력 (2타 이후) -->
     <div id="distanceInputSection" class="hidden" style="margin-bottom:16px;">
@@ -453,7 +483,7 @@ textarea{
       <label class="form-label">클럽</label>
       <div class="club-select-group">
         <select id="clubWood">
-          <option value="">티샷</option>
+          <option value="">우드/유틸 선택</option>
           <option value="Driver">드라이버</option>
           <option value="3Wood">3W</option>
           <option value="5Wood">5W</option>
@@ -461,7 +491,7 @@ textarea{
           <option value="Utility2">UT2</option>
         </select>
         <select id="clubIronWedge">
-          <option value="">세컨/써드샷</option>
+          <option value="">아이언/웨지 선택</option>
           <option value="4Iron">4I</option>
           <option value="5Iron">5I</option>
           <option value="6Iron">6I</option>
@@ -476,6 +506,7 @@ textarea{
           <option value="AW">AW</option>
         </select>
       </div>
+      <div id="selectedClubDisplay" class="selected-club-display" aria-live="polite">선택된 클럽: 없음</div>
     </div>
     
     <!-- 단계 4: 결과 입력 -->
@@ -531,11 +562,11 @@ textarea{
     </div>
     
     <div style="display:flex; gap:8px; margin-top:16px; margin-bottom:16px;">
-      <div class="putter-btn-container" style="flex:1; margin:0;">
+      <div id="putterActionContainer" class="putter-btn-container" style="flex:1; margin:0;">
         <button type="button" class="putter-btn" id="btnPutter">⛳ 퍼터</button>
         <div class="putter-count">퍼팅: <span id="putterCount">0</span>타</div>
       </div>
-      <div class="putter-btn-container" style="flex:1; margin:0;">
+      <div id="layupActionContainer" class="putter-btn-container" style="flex:1; margin:0;">
         <button type="button" class="putter-btn" id="btnLayup" style="background:rgba(255,193,7,0.2); border-color:rgba(255,193,7,0.4);">🎯 레이업</button>
         <div class="putter-count" style="font-size:11px; color:var(--muted);">통계 제외</div>
       </div>
@@ -613,6 +644,10 @@ const clubSelectSection = document.getElementById('clubSelectSection');
 const resultInputSection = document.getElementById('resultInputSection');
 const clubRecommendButtons = document.getElementById('clubRecommendButtons');
 const displayDistance = document.getElementById('displayDistance');
+const selectedClubDisplay = document.getElementById('selectedClubDisplay');
+const nextShotGuidance = document.getElementById('nextShotGuidance');
+const putterActionContainer = document.getElementById('putterActionContainer');
+const layupActionContainer = document.getElementById('layupActionContainer');
 
 const playerNameInput = document.getElementById('playerName');
 const roundDateInput = document.getElementById('roundDate');
@@ -634,6 +669,19 @@ const shotResultSel = document.getElementById('shotResult');
 const distanceInput = document.getElementById('distanceToHole');
 const penaltyInput = document.getElementById('penalty');
 const shotNoteInput = document.getElementById('shotNote');
+
+function updateSelectedClubDisplay(){
+  const selectedClub = clubWoodSel.value ? clubWoodSel : clubIronWedgeSel;
+  const selectedOption = selectedClub.options[selectedClub.selectedIndex];
+  const hasSelection = Boolean(selectedClub.value);
+  selectedClubDisplay.textContent = hasSelection
+    ? `선택된 클럽: ${selectedOption.textContent}`
+    : '선택된 클럽: 없음';
+  selectedClubDisplay.classList.toggle('has-selection', hasSelection);
+}
+
+clubWoodSel.addEventListener('change', updateSelectedClubDisplay);
+clubIronWedgeSel.addEventListener('change', updateSelectedClubDisplay);
 
 // 퍼터 카운터 변수
 let putterCount = 0;
@@ -982,7 +1030,7 @@ btnPutter.addEventListener('click', ()=>{
     saveData();
     clearShotForm();
   } else {
-    proceedToDistanceInput();
+    routeToNextShot();
   }
 });
 
@@ -1149,6 +1197,7 @@ function loadShotForEdit(idx){
     clubWoodSel.value = '';
     clubIronWedgeSel.value = shot.club;
   }
+  updateSelectedClubDisplay();
   
   shotResultSel.value = shot.result || 'Fairway';
   penaltyInput.value = shot.penalty || 0;
@@ -1253,7 +1302,7 @@ btnAddShot.addEventListener('click', ()=>{
     clearShotForm();
   } else {
     // 거리 입력 단계로
-    proceedToDistanceInput();
+    routeToNextShot();
   }
 });
 
@@ -1277,13 +1326,43 @@ function proceedToDistanceInput(){
   distanceInputSection.classList.remove('hidden');
   distanceInput.value = '';
   distanceInput.focus();
+  putterActionContainer.classList.remove('next-shot-putting');
+  layupActionContainer.classList.remove('hidden');
+  nextShotGuidance.classList.add('hidden');
   
   // 폼 초기화 (거리 제외)
   clubWoodSel.value = '';
   clubIronWedgeSel.value = '';
+  updateSelectedClubDisplay();
   shotResultSel.value = 'Fairway';
   penaltyInput.value = '0';
   shotNoteInput.value = '';
+}
+
+function proceedToPutt(){
+  distanceInputSection.classList.add('hidden');
+  clubRecommendSection.classList.add('hidden');
+  clubSelectSection.classList.add('hidden');
+  resultInputSection.classList.add('hidden');
+  nextShotGuidance.textContent = '온그린: 다음 샷은 퍼팅입니다. 아래 퍼터 버튼을 누르세요.';
+  nextShotGuidance.classList.remove('hidden');
+  putterActionContainer.classList.add('next-shot-putting');
+  layupActionContainer.classList.add('hidden');
+  btnPutter.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function routeToNextShot(){
+  const hole = roundData.holes[currentHole];
+  const lastShot = hole.shots[hole.shots.length - 1];
+  if(hole.par === 3 && lastShot && (lastShot.result === 'Green' || lastShot.club === 'Putter')){
+    proceedToPutt();
+  } else {
+    proceedToDistanceInput();
+    if(hole.par === 3 && lastShot){
+      nextShotGuidance.textContent = '그린 미적중: 남은 거리를 입력하고 어프로치 샷으로 진행하세요.';
+      nextShotGuidance.classList.remove('hidden');
+    }
+  }
 }
 
 // 클럽 추천 표시
@@ -1351,12 +1430,13 @@ function selectRecommendedClub(clubCode){
   if(['Driver', '3Wood', '5Wood', 'Utility1', 'Utility2'].includes(clubCode)){
     clubWoodSel.value = clubCode;
     clubIronWedgeSel.value = '';
-  } 
+  }
   // 아이언/웨지 계열
   else {
     clubWoodSel.value = '';
     clubIronWedgeSel.value = clubCode;
   }
+  updateSelectedClubDisplay();
   
   // 클럽 추천 섹션 숨기고 클럽 선택과 결과 입력 섹션 표시
   clubRecommendSection.classList.add('hidden');
@@ -1374,6 +1454,9 @@ function clearShotForm(){
   // 모든 섹션 초기화
   distanceInputSection.classList.add('hidden');
   clubRecommendSection.classList.add('hidden');
+  nextShotGuidance.classList.add('hidden');
+  putterActionContainer.classList.remove('next-shot-putting');
+  layupActionContainer.classList.remove('hidden');
   
   // 첫 번째 샷일 때
   if(isFirstShot){
@@ -1392,11 +1475,12 @@ function clearShotForm(){
       clubWoodSel.value = '';
       clubIronWedgeSel.value = '';
     }
+    updateSelectedClubDisplay();
   } else {
     // 첫 번째 샷이 아닌 경우: 거리 입력부터 시작
     clubSelectSection.classList.add('hidden');
     resultInputSection.classList.add('hidden');
-    proceedToDistanceInput();
+    routeToNextShot();
   }
   
   shotResultSel.value = 'Fairway';
