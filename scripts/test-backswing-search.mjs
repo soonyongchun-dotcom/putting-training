@@ -11,6 +11,7 @@ const context = vm.createContext({
   backswingActive: true, uiLanguage: 'en',
   backswingPhaseSelect: { value: 'address' }, selectedSegment: 'frame1',
   getSwingUiText: (_ko, en) => en,
+  isFixedViewWorkflow: () => false,
 });
 vm.runInContext(html.slice(start, end), context);
 const featureStart = html.indexOf('  function getPoseMotionFeatures(');
@@ -193,4 +194,108 @@ test('P phases and F frame A/B requests stay on their intended side of the top',
     context.backswingPhaseSelect.value = 'address';
     context.selectedSegment = 'frame1';
   }
+});
+
+function pairedFinderContext() {
+  const c = vm.createContext({
+    console, uiLanguage: 'en', backswingActive: false, analysisGeneration: 0,
+    isFixedViewWorkflow: () => true,
+    isUnifiedFrameInputActive: () => true,
+    getIntegratedPhaseLabel: phase => phase,
+    getSwingUiText: (_ko, en) => en,
+    translateUiText: value => value,
+    unifiedFrameSession: { integrated: true, completed: false, phase: 'downP6' },
+    frontVideo: { src: 'a', currentTime: 0, pause() {} },
+    sideVideo: { src: 'b', currentTime: 0, pause() {} },
+    frontFindPositionBtn: {}, sideFindPositionBtn: {},
+    frontFindPositionStatus: { dataset: {} }, sideFindPositionStatus: { dataset: {} },
+    getAnalysisAspect: () => 1,
+    getIntegratedPathPose: () => null,
+    getUnifiedPose(view, phase) {
+      if (!['downP6', 'impact'].includes(phase)) return null;
+      return { points: [{}], aspectRatio: 1,
+        videoTime: (view === 'front' ? 5 : 45) + (phase === 'impact' ? 1 : 0) };
+    },
+    getUnifiedNextPoint: () => c.unifiedFrameSession.phase === 'downP6' ? undefined : 'c7',
+    advances: 0,
+    advanceIntegratedEnginePose() { c.advances++; c.unifiedFrameSession.phase = 'lateDown'; },
+    scanVideoPoses() { throw new Error('Saved anchors should avoid scanning'); },
+    assertAnalysisGeneration() {},
+    redrawAnalysisOverlays() {},
+    async seekVideoTo(video, time) { video.currentTime = time; },
+  });
+  const requestStart = html.indexOf('  function getMotionSearchRequest(');
+  const finderEnd = html.indexOf('  function updateStatus()', requestStart);
+  vm.runInContext(html.slice(requestStart, finderEnd), c);
+  return c;
+}
+
+test('paired Find position advances a completed pose once and independently seeks both cameras', async () => {
+  const c = pairedFinderContext();
+  await c.findVideoPosition('front');
+  await c.findVideoPosition('side');
+  assert.equal(c.advances, 1);
+  assert.equal(c.unifiedFrameSession.phase, 'lateDown');
+  assert.ok(c.frontVideo.currentTime > 5 && c.frontVideo.currentTime < 6);
+  assert.ok(c.sideVideo.currentTime > 45 && c.sideVideo.currentTime < 46);
+  assert.ok(Math.abs(c.sideVideo.currentTime - c.frontVideo.currentTime - 40) < 1e-9);
+  assert.equal(c.frontFindPositionStatus.textContent, 'A side · lateDown · Approximate position');
+  assert.equal(c.frontFindPositionBtn.disabled, false);
+  assert.equal(c.sideFindPositionBtn.disabled, false);
+});
+
+test('paired requests use the same defined motion, and entered poses return to their saved times', async () => {
+  const c = pairedFinderContext();
+  c.getUnifiedNextPoint = () => 'c7';
+  assert.equal(c.getMotionSearchRequest('front').target, 'downswing78');
+  assert.equal(c.getMotionSearchRequest('side').target, 'downswing78');
+  await c.findVideoPosition('front');
+  assert.equal(c.frontVideo.currentTime, 5);
+  assert.equal(c.frontFindPositionStatus.textContent, 'A side · downP6 · Saved position');
+  c.backswingActive = true;
+  c.backswingPhaseSelect = { value: 'backShoulder' };
+  assert.equal(c.getMotionSearchRequest('front').target, 'backswingShoulder');
+  assert.equal(c.getMotionSearchRequest('side').target, 'backswingShoulder');
+  c.getAnalysisAspect = () => 2;
+  assert.equal(c.getApproximateMotionSearchTime('front', 'lateDown'), null, 'wrong projection cannot anchor a seek');
+});
+
+test('overlapping requests for one camera are serialized', async () => {
+  const c = pairedFinderContext();
+  c.getUnifiedNextPoint = () => 'c7';
+  c.getUnifiedPose = () => null;
+  let active = 0, maximum = 0;
+  c.scanVideoPoses = async () => {
+    maximum = Math.max(maximum, ++active);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    active--;
+    return [{ time: 7 }];
+  };
+  c.findPoseTargetIndex = () => 0;
+  await Promise.all([c.findVideoPosition('front'), c.findVideoPosition('front')]);
+  assert.equal(maximum, 1);
+  assert.equal(c.frontVideo.currentTime, 7);
+  assert.equal(c.frontFindPositionStatus.dataset.kind, 'success');
+});
+
+test('automatic scan stops when the requested motion changes and restores the previous position', async () => {
+  let current = true, detections = 0;
+  const c = vm.createContext({
+    DOMException, setTimeout, analysisGeneration: 0,
+    POSE_SAMPLE_LIMIT: 1200, POSE_SAMPLE_INTERVAL: 0.12,
+    poseSampleCache: new WeakMap(),
+    assertAnalysisGeneration() {}, async ensureVideoReady() {},
+    async getPoseLandmarker() {
+      return { detect() { detections++; current = false; return { landmarks: [[]] }; } };
+    },
+    getPoseMotionFeatures: () => ({ handX: 0, handHeight: 1 }),
+    async seekVideoTo(video, time) { video.currentTime = time; },
+  });
+  const scanStart = html.indexOf('  async function scanVideoPoses(');
+  vm.runInContext(html.slice(scanStart, html.indexOf('  function getPosePathIndex(', scanStart)), c);
+  const video = { src: 'a', duration: 1, currentTime: 0.42, pause() {} };
+  await assert.rejects(c.scanVideoPoses(video, () => {}, 0, () => current), { name: 'AbortError' });
+  assert.equal(detections, 1);
+  assert.equal(video.currentTime, 0.42);
+  assert.equal(c.poseSampleCache.has(video), false);
 });

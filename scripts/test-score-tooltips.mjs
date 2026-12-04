@@ -86,6 +86,14 @@ test('distance score shows contribution on the score and keeps unavailable reaso
   assert.equal(c.analysisSegmentAverage.attributes['aria-label'], undefined);
 });
 
+test('F6 display remains observation-only even with a legacy corrected score', () => {
+  const { c } = setup();
+  c.analysisSegmentScoreF6 = element();
+  c.getActive2dCorrectionOverride = () => ({ scores: { frame6: 0.8 } });
+  c.updateSegmentScoresDisplay();
+  assert.equal(c.analysisSegmentScoreF6.textContent, 'F6: 관측 전용');
+});
+
 test('an active 2D correction override replaces mapped displays and marks them', () => {
   const { c, ids } = setup();
   c.analysisSegmentScoreF1 = element();

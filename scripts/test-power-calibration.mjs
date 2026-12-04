@@ -26,6 +26,11 @@ function setup() {
     getDistanceMotionSummary: () => { throw new Error('Motion score must not be read'); },
     getStoredSegmentScore: () => 9,
   });
+  for (const name of ['isFixedViewWorkflow', 'areFrameAnalysisSourcesSame']) {
+    const source = html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`));
+    assert.ok(source, name);
+    vm.runInContext(source[0], context);
+  }
   vm.runInContext(html.slice(start, end), context);
   return context;
 }

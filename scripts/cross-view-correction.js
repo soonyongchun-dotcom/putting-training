@@ -289,6 +289,11 @@ function applyCrossCorrectionMetrics(metrics, model, frame, panel) {
 }
 
 function getCrossCorrectionScenario() {
+  if (typeof isFixedViewWorkflow === 'function' && isFixedViewWorkflow()) return {
+    unavailable: getSwingUiText(
+      '교차 보정 보류: 고정 A 측면·B 정면 방식에서는 정면 엔진의 기준·비교 시점만 사용합니다. 서로 다른 스윙의 좌표는 합성하지 않습니다. 원본 엔진 분석은 유지됩니다.',
+      'Cross correction withheld: fixed A side / B front uses only the front engine reference/comparison phases. Coordinates from different swings are not fused. Original engine analysis is preserved.'),
+  };
   const missingFrames = CROSS_CORRECTION_FRAMES
     .filter(frame => !crossViewCorrectionData.entries?.[frame])
     .map(frame => frame.replace('frame', 'F'));

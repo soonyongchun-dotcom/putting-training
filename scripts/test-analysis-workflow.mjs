@@ -68,6 +68,8 @@ function setup() {
   };
   const c = vm.createContext({
     console, analysisWorkflowState: null, computing2dCorrectionScenario: false,
+    engineVideoWorkflow: 'legacy-pair', engineVideoRelation: 'unknown', fixedEngineInputView: 'front',
+    isFixedViewWorkflow: () => false, updateFixedEngineControls() {},
     crossCorrectionMode: 'roll', stanceReferenceLineFront: null,
     window: { syncCrossCorrectionAnalysisSources() { c.sourceSyncCount = (c.sourceSyncCount || 0) + 1; } },
     updateSwingComparePresentation() {},
@@ -251,9 +253,10 @@ test('reviewing completed backswing does not request another video', () => {
 test('workflow notice explains shared frame inputs in motion and swing-type steps', () => {
   const { c, get } = setup();
   c.selectAnalysisWorkflowStage(1);
-  assert.match(get('analysisWorkflowEngineNotice').textContent, /same swing into A and B/);
+  assert.match(get('analysisWorkflowEngineNotice').textContent, /Reuse analysis-1 same-pose checkpoints/);
+  assert.match(get('analysisWorkflowEngineNotice').textContent, /only missing A\/B points/);
   c.selectAnalysisWorkflowStage(2);
-  assert.match(get('analysisWorkflowEngineNotice').textContent, /return to distance-motion analysis/);
+  assert.match(get('analysisWorkflowEngineNotice').textContent, /return to swing engine analysis/);
   c.selectAnalysisWorkflowStage(3);
   assert.equal(get('analysisWorkflowEngineNotice').hidden, true);
 });

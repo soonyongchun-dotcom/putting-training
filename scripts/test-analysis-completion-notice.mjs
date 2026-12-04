@@ -13,11 +13,15 @@ test('completed F1–F6 input produces an accessible, explicit completion messag
     frameProgressNotice: null,
     analysisSegmentSelect: { selectedOptions: [{ textContent: 'Frame 6 — Impact' }] },
     isPanelComplete: () => true,
+    isFixedViewWorkflow: () => false,
     translateUiText: value => value,
   });
   const source = html.match(/  function getGuideMessage\(\) \{[\s\S]*?\n  }/);
   assert.ok(source);
   vm.runInContext(source[0], context);
+  const legacy = html.match(/  function getLegacyGuideMessage\(\) \{[\s\S]*?\n  }/);
+  assert.ok(legacy);
+  vm.runInContext(legacy[0], context);
 
   assert.match(context.getGuideMessage(), /전체 선택 완료!/);
   context.uiLanguage = 'en';

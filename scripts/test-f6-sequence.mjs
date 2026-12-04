@@ -13,36 +13,72 @@ const context = vm.createContext({
   backswingClassification: { planeChecks: [true, true, true, true, true, true, false], p5ToP6ShallowDelta: 30 },
   getLockedReferenceLineLength: () => 1,
   getSelectedAnalysisClubType: () => 'iron',
+  getStoredSegmentScore: frame => frame === 'frame5' ? 9.7 : 0.8,
+  getSwingUiText: (ko, en) => en,
+  formatPercent: value => `${value.toFixed(1)}%`,
 });
 for (const name of [
+  'isFixedViewWorkflow', 'getFrameAnalysisPanel', 'getFrameAnalysisVideo', 'getFrameAnalysisSource', 'areFrameAnalysisSourcesSame',
   'hasMetric', 'clamp', 'roundToStep', 'rampScore', 'getAnalysisAspect',
   'areVideoSourcesSame', 'getPanelReferenceLength', 'getDownswingSideEvidence',
   'computeFrameMetrics', 'computeThreePointSpread',
   'getF6DownswingSideEvidence', 'computeF6DisplacementObservation', 'computeTempoSequenceReport',
+  'computeRawSegmentScore', 'computeSegmentScore', 'getConsistencyMotionSummary', 'buildSwingNarrative',
 ]) {
   const source = html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`));
   assert.ok(source, name);
   vm.runInContext(source[0], context);
 }
 
-test('F6 excludes separate C7 and observational release penalties while retaining C7 in the ratio', () => {
+test('F6 endpoint displacement never produces a quality score, even with a matching path', () => {
   const base = { sequenceBasis6: 'address', sequenceIndex: 1.6, pelvisNetP6: 0.16,
     c7NetP7: 0.089, c7TopShift6: 0.062, releaseIndex: 43, timeDeltaSec: 0.3127 };
-  const result = context.computeTempoSequenceReport(base, null);
-  assert.equal(result.score100, 80);
-  assert.equal(result.sequenceWeight, 1);
-  assert.equal(context.computeTempoSequenceReport({ ...base, c7NetP7: 0.01, c7TopShift6: -0.1 }, null).score100, 80);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceIndex: 0.75 }, null).score100, 38);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceIndex: 1.5 }, null).score100, 75);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceIndex: 2 }, null).score100, 100);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceIndex: 3, pelvisNetP6: 0.025 }, null).score100, 50);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceBasis6: 'top-unsigned', sequenceIndex: 1.2 }, null).score100, 80);
-  assert.equal(context.computeTempoSequenceReport({ ...base, sequenceIndex: null }, { penalty: 20 }).score100, null);
-  assert.equal(context.computeTempoSequenceReport({ ...base, pelvisNetP6: null }, { penalty: 20 }).score100, null);
-  const withPath = context.computeTempoSequenceReport(base, { penalty: 30 });
-  assert.equal(withPath.score100, 79);
-  assert.equal(withPath.sequenceWeight, 0.9);
-  assert.equal(withPath.downswingWeight, 0.1);
+  for (const input of [
+    base,
+    { ...base, pelvisNetP6: 0.012476985161521625, sequenceIndex: 1.2476985161521625 },
+    { ...base, pelvisNetP6: -0.1, sequenceIndex: 0 },
+    { ...base, pelvisNetP6: 0.04, sequenceIndex: 3 },
+    { ...base, sequenceBasis6: 'top-unsigned' },
+    {},
+  ]) {
+    const before = structuredClone(input);
+    for (const evidence of [null, { pathFit: 0.7, penalty: 30 }]) {
+      const report = context.computeTempoSequenceReport(input, evidence);
+      assert.equal(report.score100, null);
+      assert.equal(report.observationOnly, true);
+      assert.equal(report.grade, null);
+      assert.equal(report.sequenceWeight, 0);
+      assert.equal(report.downswingWeight, 0);
+      assert.equal(report.downswingPathFit, evidence?.pathFit ?? null);
+    }
+    assert.deepEqual(input, before, 'raw observations remain unchanged');
+  }
+});
+
+test('legacy F6 scores are discarded and cannot lower the F5 consistency aggregate', () => {
+  const result = { fm: { sequenceIndex: 1.2477, pelvisNetP6: 0.01248,
+    _tempo: { score100: 8, grade: 'D - Needs Improvement' } }, segmentScore: 0.8 };
+  assert.equal(context.computeSegmentScore(result, 'frame6'), null);
+  assert.equal(result.fm._tempo.score100, null);
+  const summary = context.getConsistencyMotionSummary();
+  assert.equal(summary.score, 9.7);
+  assert.equal(summary.frame6, null);
+  context.getStoredSegmentScore = () => null;
+  assert.equal(context.getConsistencyMotionSummary().score, null);
+  context.getStoredSegmentScore = frame => frame === 'frame5' ? 9.7 : 0.8;
+});
+
+test('F6 narrative preserves observations and never suggests a low-score diagnosis', () => {
+  const fm = { phaseTimeA6: 3, phaseTimeB6: 3.3, sequenceBasis6: 'address',
+    sequenceIndex: 1.25, pelvisNetP6: 0.0125, c7NetP7: -0.08,
+    timeDeltaSec: 0.3, releaseIndex: 31,
+    _tempo: { score100: 8, grade: 'D - Needs Improvement' } };
+  const narrative = context.buildSwingNarrative({}, {}, { fm }, 'frame6');
+  assert.match(narrative, /observation only.*no score or grade/);
+  assert.match(narrative, /300\.0ms/);
+  assert.match(narrative, /Relative displacement ratio 1\.25/);
+  assert.match(narrative, /Side P5→P6 path fit 70%/);
+  assert.doesNotMatch(narrative, /Needs Improvement|full credit|80%|penalty|NaN|undefined/);
 });
 
 test('F6 accepts path only for the same source and matching, ordered swing checkpoints', () => {

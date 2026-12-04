@@ -608,6 +608,231 @@ test('side-only F5 angles are scored while an entirely hidden shaft cannot recei
   assert.equal(hidden.scores.frame5, null);
 });
 
+test('fixed-view engine routing preserves real scores and ignores unrelated A backswing evidence', () => {
+  const c = setup();
+  loadCalculators(c);
+  vm.runInContext(html.match(/  function getAnalysisAspect\([\s\S]*?\n  }/)[0], c);
+  Object.assign(c.frontVideo, { videoWidth: 640, videoHeight: 480 });
+  Object.assign(c.sideVideo, { videoWidth: 640, videoHeight: 480 });
+  c.videoFileIdentity.side = 'front-source';
+  c.frontPoints = structuredClone(c.frameStateHistory.front.frame1.points);
+  c.sidePoints = structuredClone(c.frameStateHistory.side.frame1.points);
+  c.refreshStoredFrameAnalyses();
+  const before = structuredClone(c.segmentScoreHistory);
+  for (const frame of frames.slice(0, 4)) assert.ok(Number.isFinite(before[frame]), frame);
+  const engine = structuredClone(c.classifySwingType().pct);
+  c.engineVideoWorkflow = 'fixed-views';
+  c.engineVideoRelation = 'different';
+  c.videoFileIdentity.front = 'other-side-swing';
+  Object.assign(c.frontVideo, { videoWidth: 1920, videoHeight: 720 });
+  c.backswingClassification = { profileCode: 'HAP-A', planeChecks: Array(7).fill(false), p5ToP6ShallowDelta: -30 };
+  c.clearDerivedAnalysisState();
+  c.refreshStoredFrameAnalyses();
+  assert.deepEqual(structuredClone(c.segmentScoreHistory), before);
+  assert.deepEqual(structuredClone(c.classifySwingType().pct), engine);
+  assert.equal(c.getDownswingSideEvidence(), null);
+  assert.match(c.getCrossCorrectionScenario().unavailable, /fixed A side \/ B front/);
+});
+
+test('unified completion calculates all frames while graphs keep B coordinates and their own saved times', () => {
+  const c = setup(); loadCalculators(c);
+  c.engineVideoWorkflow = 'fixed-views';
+  c.engineVideoRelation = 'unknown';
+  c.videoFileIdentity = { front: 'side-video', side: 'front-video' };
+  c.frontVideo = { currentTime: 6, videoWidth: 960, videoHeight: 540 };
+  c.sideVideo = { currentTime: 16, videoWidth: 480, videoHeight: 480 };
+  c.analysisSegmentSelect = {};
+  c.statusSpan = { textContent: '' };
+  c.getSelectedAnalysisClubType = () => 'driver';
+  c.getLandmarkCaptureSettings = () => ({ handedness: 'right', views: {
+    front: { cameraView: 'dtl', mirrored: false }, side: { cameraView: 'front', mirrored: false },
+  } });
+  c.renderUnifiedFrameResults = c.renderUnifiedFrameInput = c.updateFixedEngineControls = () => {};
+  c.unifiedFrameSession = { version: 1, active: true, completed: false, phase: 'impact',
+    poses: { front: {}, side: {} } };
+  const phases = ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const positions = {
+    c7: [0.5, 0.2], pelvis: [0.5, 0.55], handCenter: [0.55, 0.6], clubHead: [0.65, 0.9],
+    leftShoulder: [0.45, 0.3], rightShoulder: [0.6, 0.3], leftWrist: [0.55, 0.6],
+    leftHip: [0.45, 0.56], leftKnee: [0.45, 0.73], leftAnkle: [0.45, 0.9],
+    headTop: [0.5, 0.1], leftFoot: [0.5, 0.9],
+  };
+  for (const view of ['front', 'side']) {
+    phases.forEach((phase, i) => {
+      const points = c.getUnifiedPointIds(view, phase).map(type =>
+        ({ type, x: positions[type][0], y: positions[type][1] }));
+      if (phase === 'top') {
+        for (const p of points) {
+          if (p.type === 'handCenter') { p.x = 0.7; p.y = 0.12; }
+          if (p.type === 'clubHead') { p.x = 0.9; p.y = 0.12; }
+        }
+      }
+      if (phase === 'downP6' || phase === 'impact') {
+        for (const p of points) {
+          if (p.type === 'handCenter' || p.type === 'leftWrist') { p.x = 0.5; p.y = 0.5; }
+          if (p.type === 'clubHead') { p.x = phase === 'downP6' ? 0.8 : 0.5; p.y = phase === 'downP6' ? 0.5 : 0.9; }
+          if (phase === 'impact' && p.type === 'leftShoulder') { p.x = 0.5; p.y = 0.3; }
+        }
+      }
+      c.unifiedFrameSession.poses[view][phase] = { points, skipped: [],
+        sourceIdentity: c.videoFileIdentity[view], aspectRatio: view === 'front' ? 960 / 540 : 1,
+        videoTime: i + (view === 'front' ? 1 : 11) };
+    });
+  }
+  c.finishUnifiedFrameInput();
+  assert.equal(c.unifiedFrameSession.completed, true, c.statusSpan.textContent);
+  assert.equal(c.segmentScoreHistory.frame6, 10);
+  assert.ok(frames.every(frame => Number.isFinite(c.segmentScoreHistory[frame])), 'all six frames have calculated scores');
+  assert.equal(c.segmentDeltaHistory.frame6.fm.releaseShape.view, 'A/DTL');
+  const geometry = JSON.stringify(c.frameStateHistory);
+  const sourceData = structuredClone(c.getEngineHandPathData());
+  assert.ok(sourceData.points.length >= 4, sourceData.reason);
+  const shift = c.segmentDeltaHistory.frame4.fm.impactC7Shift4;
+  for (const frame of frames) {
+    for (const [slot, index] of [['front', 0], ['side', 1]]) {
+      assert.equal(c.frameStateHistory[slot][frame].sourceIdentity, 'front-video');
+      const pair = { frame1: ['address', 'top'], frame2: ['address', 'downP6'],
+        frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+        frame5: ['address', 'downP6'], frame6: ['downP6', 'impact'] }[frame];
+      assert.equal(c.frameStateHistory[slot][frame].videoTime, 11 + phases.indexOf(pair[index]));
+    }
+  }
+  c.unifiedFrameSession = null;
+  c.refreshStoredFrameAnalyses();
+  assert.equal(JSON.stringify(c.frameStateHistory), geometry);
+  assert.deepEqual(structuredClone(c.getEngineHandPathData()), sourceData, 'metric view choices never alter graph inputs or plot format');
+  assert.equal(c.segmentDeltaHistory.frame4.fm.impactC7Shift4, shift, 'C7 shift never includes A-side coordinates');
+  assert.equal(c.segmentScoreHistory.frame6, null, 'legacy data does not silently acquire the new release score');
+});
+
+for (const sideOnly of [false, true]) test(sideOnly
+  ? 'side-only backswing classifies normally and retains A points when B is added'
+  : 'existing analyses share paired checkpoints, collect only missing engine points and retain measured hand paths', () => {
+  const c = setup(); loadCalculators(c);
+  c.engineVideoWorkflow = 'fixed-views';
+  c.engineVideoRelation = 'unknown';
+  c.BACKSWING_PHASES = ['address', 'p1', 'p2', 'p3', 'backShoulder', 'p4', 'top', 'downShoulder', 'transition', 'downP6', 'impact'];
+  c.BACKSWING_OUTSIDE_THRESHOLD = 0.05;
+  c.BACKSWING_P1_PATH_THRESHOLD = 0.03;
+  c.SWING_BACKSWING_CODES = ['OPA', 'USP', 'OFP', 'HAP-A', 'HAP-B'].map(code => ({ code }));
+  c.videoFileIdentity = { front: 'side-clip', side: 'front-clip' };
+  c.frontVideo = { src: 'a', readyState: 4, seeking: false, currentTime: 0, videoWidth: 960, videoHeight: 540, pause() {} };
+  c.sideVideo = { src: sideOnly ? '' : 'b', readyState: 4, seeking: false, currentTime: 20, videoWidth: 480, videoHeight: 480, pause() {} };
+  c.getAnalysisAspect = video => video.videoWidth / video.videoHeight;
+  c.backswingActive = true;
+  c.backswingFrames = {};
+  c.backswingSourceIdentity = 'side-clip';
+  c.backswingPhaseSelect = { value: 'address' };
+  c.analysisSegmentSelect = { value: 'frame1' };
+  c.analysisHeightInput = { value: '170' };
+  c.frontCtx = c.sideCtx = {};
+  c.frontCanvas = c.sideCanvas = { height: 480 };
+  c.frontZoom = c.sideZoom = 1;
+  c.drawOverlay = () => {};
+  c.automaticPoses = [];
+  c.moveToCurrentMotion = () => {
+    c.automaticPoses.push(c.backswingActive ? c.backswingPhaseSelect.value : c.unifiedFrameSession.phase);
+    return Promise.resolve();
+  };
+  c.selectedSegment = 'frame1';
+  c.statusSpan = { textContent: '' };
+  c.requireAnalysisClubSelection = () => true;
+  c.getSelectedAnalysisClubType = () => 'driver';
+  c.getLandmarkCaptureSettings = () => ({ handedness: 'right', views: {
+    front: { cameraView: 'dtl', mirrored: false }, side: { cameraView: 'front', mirrored: false },
+  } });
+  c.getIntegratedPhaseLabel = phase => phase;
+  c.renderUnifiedFrameResults = c.renderUnifiedFrameInput = c.updateFixedEngineControls = c.updateBackswingGuide = () => {};
+  c.invalidateBackswingClassification = () => { c.backswingClassification = null; };
+  c.document.getElementById = () => ({ click() { c.backswingClassification = c.classifyBackswing(c.backswingFrames); } });
+  const backPositions = {
+    address: [[0.65, 0.9], [0.52, 0.6], [0.45, 0.4]],
+    p1: [[0.45, 0.5], [0.55, 0.85]], p2: [[0.4, 0.4], [0.55, 0.4]],
+    p3: [[0.38, 0.3], [0.3, 0.1]], backShoulder: [[0.4, 0.25], [0.3, 0.12]],
+    p4: [[0.42, 0.2], [0.3, 0.15]], top: [[0.5, 0.2], [0.42, 0.1], [0.6, 0.1]],
+    downShoulder: [[0.39, 0.25], [0.32, 0.15]], transition: [[0.38, 0.3], [0.3, 0.2]],
+    downP6: [[0.5, 0.5], [0.8, 0.5]], impact: [[0.5, 0.5], [0.5, 0.9]],
+  };
+  let backClicks = 0;
+  for (const [i, phase] of c.BACKSWING_PHASES.entries()) {
+    c.frontVideo.currentTime = i;
+    c.sideVideo.currentTime = i + 20;
+    assert.equal(c.backswingPhaseSelect.value, phase);
+    for (const view of ['front', 'side']) {
+      if (sideOnly && view === 'side') continue;
+      const ids = c.getIntegratedBackswingPointIds(view, phase);
+      for (const type of ids) {
+        const index = c.getIntegratedBackswingPointIds('front', phase).indexOf(type);
+        const [x, y] = backPositions[phase][index];
+        c.addIntegratedBackswingPoint(view, { x, y });
+        backClicks++;
+      }
+    }
+  }
+  assert.equal(backClicks, sideOnly ? 24 : 39);
+  assert.ok(c.backswingClassification && !c.backswingClassification.error);
+  if (sideOnly) {
+    const savedA = c.unifiedFrameSession.poses.front.top;
+    assert.equal(Object.keys(c.unifiedFrameSession.poses.side).length, 0);
+    c.sideVideo.src = 'b';
+    c.backswingPhaseSelect.value = 'address';
+    for (const [i, phase] of c.BACKSWING_PHASES.entries()) {
+      c.sideVideo.currentTime = i + 20;
+      for (const type of c.getIntegratedBackswingPointIds('side', phase)) {
+        const index = c.getIntegratedBackswingPointIds('front', phase).indexOf(type);
+        const [x, y] = backPositions[phase][index];
+        c.addIntegratedBackswingPoint('side', { x, y });
+      }
+    }
+    assert.equal(c.unifiedFrameSession.poses.front.top, savedA);
+  }
+  const decision = JSON.stringify(c.backswingClassification);
+  const savedHands = c.unifiedFrameSession.poses.side.top.points.find(p => p.type === 'handCenter');
+  assert.equal(c.validateUnifiedFrameSession(c.unifiedFrameSession, c.videoFileIdentity), true);
+  c.backswingActive = false;
+  c.runMotionAnalysis('front');
+  const positions = { c7: [0.5, 0.2], pelvis: [0.5, 0.55], handCenter: [0.55, 0.6], clubHead: [0.65, 0.9],
+    leftShoulder: [0.5, 0.3], rightShoulder: [0.6, 0.3], leftWrist: [0.5, 0.5],
+    leftHip: [0.45, 0.56], leftKnee: [0.45, 0.73], leftAnkle: [0.45, 0.9],
+    headTop: [0.5, 0.1], leftFoot: [0.5, 0.9] };
+  let engineClicks = 0;
+  for (let step = 0; step < 12 && !c.unifiedFrameSession.completed; step++) {
+    const phase = c.unifiedFrameSession.phase;
+    if (phase === 'lateDown' || phase === 'preImpact') {
+      const time = phase === 'lateDown' ? 9.4 : 9.8;
+      c.frontVideo.currentTime = time;
+      c.sideVideo.currentTime = time + 20;
+    }
+    for (const view of ['front', 'side']) {
+      let id;
+      while (c.unifiedFrameSession.phase === phase && (id = c.getUnifiedNextPoint(view))) {
+        const [x, y] = positions[id];
+        c.addUnifiedFramePoint(view, { x, y });
+        assert.ok(++engineClicks <= 51, c.statusSpan.textContent);
+      }
+    }
+  }
+  assert.equal(engineClicks, 51);
+  assert.deepEqual(c.automaticPoses.slice(-6), ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact']);
+  assert.equal(c.unifiedFrameSession.completed, true, c.statusSpan.textContent);
+  assert.equal(JSON.stringify(c.backswingClassification), decision, 'engine points never change the backswing classifier geometry');
+  assert.equal(c.unifiedFrameSession.poses.side.top.points.find(p => p.type === 'handCenter'), savedHands);
+  assert.equal(c.segmentScoreHistory.frame6, 10);
+  assert.equal(c.getUnifiedSideHandPathPoints().length, 11);
+  c.showGuide = () => {};
+  c.setGuideState('front');
+  assert.equal(c.unifiedFrameSession.completed, true, 'restoring or browsing the guide never reopens a completed input');
+  const frontPath = c.getEngineHandPathData();
+  assert.equal(frontPath.points.length, 13, 'eleven genuine checkpoints plus two late/pre-impact measurements');
+  assert.ok(frontPath.points.every(p => p.time >= 20), 'A timestamps never enter the B graph');
+  assert.equal(c.frameStateHistory.front.frame6.videoTime, 29);
+  assert.equal(c.frameStateHistory.side.frame6.videoTime, 30);
+  const roundTrip = JSON.parse(JSON.stringify(c.unifiedFrameSession));
+  assert.equal(c.validateUnifiedFrameSession(roundTrip, c.videoFileIdentity), true);
+  roundTrip.pathPoses.side.top.points[0].x += 0.01;
+  assert.equal(c.validateUnifiedFrameSession(roundTrip, c.videoFileIdentity), false, 'inconsistent duplicate canonical/path input is rejected');
+});
+
 test('calculator failure restores original references and clears correction context', () => {
   const c = setup(); loadCalculators(c);
   const original = c.frameStateHistory;

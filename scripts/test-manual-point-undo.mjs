@@ -13,6 +13,8 @@ function setup(points = [point('wrist', 0.5, 0.5)]) {
     framePointUndoStack: [],
     selectedSegment: 'frame1',
     frameEditMode: true,
+    backswingActive: false,
+    isIntegratedBackswingInput: () => false,
     guideView: 'front',
     guideStep: 1,
     frontPoints: clone(points),
@@ -31,6 +33,8 @@ function setup(points = [point('wrist', 0.5, 0.5)]) {
     motionAnalysisFrame: null,
     getAutoPointType: current => current.length < 3 ? ['club', 'shoulder'][current.length - 1] : null,
     getNormalizedCoords: () => ({ x: 0.505, y: 0.5 }),
+    isFrameInputContextCurrent: () => true,
+    refreshFrameInputAnalysis() {},
     saveFrameInputState(view) {
       const isFront = view === 'front';
       context.frameStateHistory[view][context.selectedSegment] = {
@@ -57,6 +61,7 @@ function setup(points = [point('wrist', 0.5, 0.5)]) {
     },
   });
   for (const name of [
+    'isFixedViewWorkflow', 'getFrameAnalysisPanel', 'getFrameAnalysisVideo',
     'findNearestPointIndex', 'recordFramePointUndo', 'updateFramePointUndoButton',
     'clearFramePointUndoHistory', 'undoLastFramePointSelection', 'addPoint',
     'deletePoint', 'onCanvasClick',

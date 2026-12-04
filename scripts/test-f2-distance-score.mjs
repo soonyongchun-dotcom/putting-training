@@ -19,6 +19,7 @@ const context = vm.createContext({
   getSelectedAnalysisClubType: () => selectedClubType,
 });
 for (const name of [
+  'isFixedViewWorkflow', 'getFrameAnalysisPanel', 'getFrameAnalysisVideo', 'areFrameAnalysisSourcesSame',
   'clamp', 'hasMetric', 'roundToStep', 'smoothstep01', 'rampScore', 'bandScore', 'scoreExponentialReferenceBand',
   'scoreDriverTrailShift', 'computeTempoSequenceReport',
   'scoreLagAngle', 'scoreImpactAlignment', 'scoreImpactHeadPelvisGap', 'scoreImpactDownswingCoupling',
@@ -175,8 +176,9 @@ test('F6 keeps the driver Release Index observational and out of the score', () 
     };
     const withReleaseIndex = context.computeTempoSequenceReport(fm, null);
     const withoutReleaseIndex = context.computeTempoSequenceReport({ ...fm, releaseIndex: null }, null);
-    assert.equal(withReleaseIndex.sRelease, 100);
+    assert.equal(withReleaseIndex.sRelease, null);
     assert.equal(withReleaseIndex.releaseWeight, 0);
+    assert.equal(withReleaseIndex.score100, null);
     assert.equal(withReleaseIndex.score100, withoutReleaseIndex.score100);
   } finally {
     selectedClubType = previousClubType;

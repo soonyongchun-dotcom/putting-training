@@ -50,6 +50,7 @@ function sandbox() {
   const storage = new Map();
   const context = vm.createContext({
     console, uiLanguage: 'en',
+    analysisWorkflowState: { index: 1, choices: {} }, engineVideoWorkflow: 'legacy-pair', engineVideoRelation: 'unknown',
     analysisGraphOpenState: new Map(),
     engineMotionAxis: 'xy',
     BACKSWING_PHASES: phases, BACKSWING_OUTSIDE_THRESHOLD: 0.05,
@@ -87,6 +88,8 @@ function sandbox() {
     }, createTextNode: text => text },
     getBackswingPointLabels: phase => phase === 'address' || phase === 'top' ? [1, 2, 3] : [1, 2],
     getSwingUiText: (ko, en) => context.uiLanguage === 'ko' ? ko : en,
+    getSelectedAnalysisClubType: () => 'driver',
+    resetAll: noop,
     translateUiText: text => text,
     areVideoSourcesSame: () => true,
     getLockedReferenceLineLength: () => 1,
@@ -106,25 +109,32 @@ function sandbox() {
       removeItem: key => storage.delete(key),
     },
   });
+  vm.runInContext(html.slice(html.indexOf('  const FRAME_POINT_TYPES ='),
+    html.indexOf('  function getReusableFrameGroup')), context);
   for (const name of [
     'clamp', 'hasMetric', 'smoothstep01', 'bandScore', 'rampScore', 'roundToStep',
     'getAnalysisAspect', 'classifyBackswing', 'getBackswingProfileCode',
     'renderBackswingClassification',
+    'decideBackswingClassification',
     'computeBackswingDeliveryObservations', 'createBackswingDeliveryCard',
     'getBackswingHandPathPoints', 'getBackswingHandCurve', 'createHandPathFigure', 'createBackswingHandPath',
+    'computeHandPathObservations', 'createHandPathObservationSummary',
+    'isFixedViewWorkflow', 'areFrameAnalysisSourcesSame', 'getFrameAnalysisVideo', 'getProjectFrameMedia',
     'getBackswingPhaseForAnalysisFrame', 'getAnalysisFrameMotionCheckpoint', 'applySavedBackswingMotion',
-    'getEngineImpactReference', 'getEngineHandPathData', 'getFrontGraphDirectionLabels', 'createEngineHandPath', 'saveFrameInputState',
+    'getEngineImpactReference', 'getEngineHandPathData', 'getFrontGraphDirectionLabels', 'createEngineHandPath',
+    'createFrameInputState', 'saveFrameInputState',
     'createCollapsibleGraph', 'getEngineVerticalMotionData', 'createGraphSvgElement', 'createEngineVerticalMotion', 'createEngineMotionFigure',
     'getXYGraphLayout', 'createEngineXYMotionFigure',
     'sanitizeStoredBackswingClassification', 'getDownswingSideEvidence',
     'scoreExponentialReferenceBand', 'scoreLagAngle', 'getF2MetricBreakdown',
+    'scoreDriverTrailShift', 'scoreImpactAlignment',
     'getFrameScoreParts', 'combineMetricScores', 'computeSegmentScore', 'computeRawSegmentScore',
     'getImpactAlignment', 'weightedAvg01', 'scoreImpactHeadPelvisGap', 'scoreImpactDownswingCoupling',
     'getLateRadiusExpansion', 'scoreLateRadiusExpansion', 'scoreHeadPelvisCoupling',
     'getPanelReferenceLength', 'referenceRatio', 'referencePositionX',
     'getForwardDrift', 'computeGroundForceTransitionReport',
-    'computeConsistencyReport', 'computeTempoSequenceReport',
-    'getSwingTypeReadiness', 'getLinearEngineEvidence', 'getStoredArmShaftDelta',
+    'computeConsistencyReport', 'computeTempoSequenceReport', 'getF6DownswingSideEvidence',
+    'getSwingTypeReadiness', 'getSwingAxisEvidence', 'getLinearEngineEvidence', 'getStoredArmShaftDelta',
     'getVerticalMotionDiagnostics', 'getVerticalEngineEvidence', 'getType3CombinedEvidence',
     'scoreP6LagRetention', 'getHeadPelvisSeparationFit', 'getEngineCoactivation',
     'getThreePointSpreadChange', 'getThreePointDirectionFit', 'getThreePointEngineEvidence',
@@ -136,6 +146,7 @@ function sandbox() {
     'invalidateBackswingClassification', 'resetBackswing', 'addBackswingPoint',
     'handleFrontVideoFile', 'handleSideVideoFile',
   ]) load(context, name);
+  context.moveToCurrentMotion = () => Promise.resolve();
   return context;
 }
 
@@ -319,6 +330,46 @@ test('language rendering preserves a restored legacy decision without reclassify
   assert.deepEqual(clone(c.backswingClassification), expected);
   assert.equal(c.backswingResult.children.length, 2);
   assert.equal(c.backswingResult.children[0].children[0].children[1].textContent, expected.profileCode);
+  assert.equal(c.backswingResult.children[0].open, true);
+});
+
+test('analysis 1 restores an invalidated decision from its saved side checkpoints without advancing', () => {
+  const c = sandbox();
+  c.stanceReferenceActive = c.swingCompareActive = false;
+  c.ANALYSIS_WORKFLOW_STEPS = [{ id: 'backswing' }];
+  c.analysisWorkflowState.index = 0;
+  c.unifiedFrameSession = { integrated: true, completed: true };
+  c.getUnifiedSideHandPathPoints = () => c.getBackswingHandPathPoints(c.backswingFrames);
+  c.document.getElementById = () => ({ scrollIntoView() {} });
+  c.selectAnalysisWorkflowStage = () => assert.fail('review must stay in analysis 1');
+  load(c, 'openAnalysisWorkflowStage');
+  const saved = clone(c.backswingFrames);
+  c.openAnalysisWorkflowStage(0);
+  assert.ok(c.backswingClassification && !c.backswingClassification.error);
+  assert.deepEqual(clone(c.backswingFrames), saved);
+  assert.equal(c.unifiedFrameSession.completed, true);
+  assert.equal(c.analysisWorkflowState.index, 0);
+  assert.equal(c.backswingResult.children[0].open, true);
+  const card = c.backswingResult.children[1];
+  const graph = card.children[4];
+  assert.equal(graph.open, true);
+  assert.equal(graph.children[0].textContent, 'A Side Hand Path · Selected Points and Interpolated Curves');
+  assert.ok(graph.children[1].children.some(child => child.tagName === 'svg'));
+});
+
+test('analysis 1 displays incomplete saved-input errors and never reclassifies another source', () => {
+  const c = sandbox();
+  c.stanceReferenceActive = c.swingCompareActive = false;
+  c.ANALYSIS_WORKFLOW_STEPS = [{ id: 'backswing' }];
+  c.document.getElementById = () => ({ scrollIntoView() {} });
+  load(c, 'openAnalysisWorkflowStage');
+  delete c.backswingFrames.top;
+  c.openAnalysisWorkflowStage(0);
+  assert.equal(c.backswingClassification, null);
+  assert.match(c.backswingResult.textContent, /미입력 자세/);
+  c.backswingSourceIdentity = 'other-side-video';
+  c.classifyBackswing = () => assert.fail('different source must not be classified');
+  c.openAnalysisWorkflowStage(0);
 });
 
 test('delivery observations show exact geometry without changing scores or classification', () => {
@@ -395,7 +446,7 @@ test('impact extends only the hand chart, retaining classification and legacy ca
   const restored = c.loadBackswingClassificationCache(c.videoFileIdentity, c.frameStateHistory);
   assert.ok(restored);
   assert.equal(c.getBackswingHandPathPoints(restored.frames).length, 8);
-  assert.match(c.createBackswingHandPath(old).children[2].textContent, /Legacy eight-checkpoint/);
+  assert.match(c.createBackswingHandPath(old).children[3].textContent, /Legacy eight-checkpoint/);
   frames.impact.time = frames.downP6.time;
   assert.match(c.classifyBackswing(frames).error, /P7/);
   frames.impact.time++;
@@ -450,15 +501,15 @@ test('hand path uses the correct grip indices, address-hand origin and aspect-co
     assert.equal(p.y, points[i].y);
   });
   const figure = c.createBackswingHandPath(frames);
-  const svg = figure.children[1];
+  const svg = figure.children[2];
   assert.equal(svg.attributes.role, 'img');
   assert.equal(svg.children.filter(node => node.tagName === 'circle').length, 9);
   const curves = svg.children.filter(node => node.tagName === 'path');
   assert.equal(curves.length, 2);
   assert.equal((curves[0].attributes.d.match(/ C /g) || []).length, 5);
   assert.equal((curves[1].attributes.d.match(/ C /g) || []).length, 3);
-  assert.match(figure.children[2].textContent, /not measured continuous motion/);
-  assert.match(figure.children[2].textContent, /Origin \(0,0\)=address hands/);
+  assert.match(figure.children[3].textContent, /not measured continuous motion/);
+  assert.match(figure.children[3].textContent, /Origin \(0,0\)=address hands/);
   const baseline = svg.children[0];
   const addressDot = svg.children.find(node => node.tagName === 'circle');
   assert.equal(Number(baseline.attributes.y1), Number(addressDot.attributes.cy));
@@ -491,7 +542,7 @@ test('region detail toggles independently and fans out labels without changing c
   frames.downShoulder = { time: 5.5, aspectRatio: 16 / 9, points: [{ x: 0.39, y: 0.25 }, { x: 0.32, y: 0.15 }] };
   const before = clone(frames);
   const figure = c.createBackswingHandPath(frames);
-  const [overview, , button, detail] = figure.children.slice(1);
+  const [overview, , button, detail] = figure.children.slice(2);
   assert.equal(detail.hidden, true);
   assert.equal(button.attributes['aria-expanded'], 'false');
   button.listeners.click();
@@ -529,16 +580,16 @@ test('engine path gathers every frame hand index, merges equal times and keeps s
   assert.equal(data.points[1].phase, 'top');
   assert.ok(Math.abs(data.points[1].x - (0.3 - 0.52) * 16 / 9 * 100) < 1e-9);
   const figure = c.createEngineHandPath();
-  const svg = figure.children[1];
+  const svg = figure.children[2];
   assert.equal(svg.children.filter(node => node.tagName === 'circle').length, 7);
   const curves = svg.children.filter(node => node.tagName === 'path');
   assert.equal(curves.length, 2);
   assert.equal((curves[0].attributes.d.match(/ C /g) || []).length, 1);
   assert.equal((curves[1].attributes.d.match(/ C /g) || []).length, 5);
-  assert.match(figure.children[2].textContent, /No intermediate backswing inputs/);
-  assert.match(figure.children[2].textContent, /Excluded from scores/);
-  figure.children[3].listeners.click();
-  const detailSvg = figure.children[4].children[0];
+  assert.match(figure.children[3].textContent, /No intermediate backswing inputs/);
+  assert.match(figure.children[3].textContent, /Excluded from scores/);
+  figure.children[4].listeners.click();
+  const detailSvg = figure.children[5].children[0];
   assert.equal(detailSvg.children.filter(node => node.tagName === 'circle').length, 6);
   assert.ok(detailSvg.children.filter(node => node.tagName === 'text' && /^\d+\./.test(node.textContent))
     .every(label => Number(label.attributes.y) >= 90 && Number(label.attributes.y) <= 330));
@@ -574,7 +625,7 @@ test('engine path explicitly lists skipped inputs and preserves stored aspect ac
   c.frameStateHistory.side.frame3.points = [];
   c.frameStateHistory.side.frame5.aspectRatio = 9 / 16;
   assert.deepEqual(clone(c.getEngineHandPathData().omitted), ['F3 A', 'F3 B', 'F5 B']);
-  assert.match(c.createEngineHandPath().children[2].textContent, /Omitted inputs.*F3 A, F3 B, F5 B/);
+  assert.match(c.createEngineHandPath().children[3].textContent, /Omitted inputs.*F3 A, F3 B, F5 B/);
   delete c.frameStateHistory.front.frame1.aspectRatio;
   delete c.frameStateHistory.side.frame1.aspectRatio;
   delete c.frameStateHistory.side.frame6.aspectRatio;
@@ -598,7 +649,8 @@ test('saved engine input preserves source aspect without mutating selected point
 test('project input validation accepts saved engine aspects and legacy entries but rejects invalid aspects', () => {
   const c = sandbox();
   c.ANALYSIS_FRAME_IDS = Array.from({ length: 6 }, (_, i) => `frame${i + 1}`);
-  for (const name of ['isProjectPoint', 'isProjectCoordinate', 'isProjectLine', 'validateFrameInputs']) load(c, name);
+  for (const name of ['isProjectPoint', 'isProjectCoordinate', 'isProjectLine',
+    'validateFrameLandmarkPoint', 'validateFrameLandmarkMetadata', 'validateFrameInputs']) load(c, name);
   const history = engineCheckpoints();
   for (const entries of Object.values(history)) {
     for (const entry of Object.values(entries)) entry.points.forEach(point => { point.type = 'landmark'; });
@@ -844,7 +896,7 @@ test('shoulder-height checkpoints refine both paths without changing legacy clas
   assert.equal(points.length, 11);
   assert.equal(points[4].phase, 'backShoulder');
   assert.equal(points[7].phase, 'downShoulder');
-  const svg = c.createBackswingHandPath(frames).children[1];
+  const svg = c.createBackswingHandPath(frames).children[2];
   const curves = svg.children.filter(node => node.tagName === 'path');
   assert.equal((curves[0].attributes.d.match(/ C /g) || []).length, 6);
   assert.equal((curves[1].attributes.d.match(/ C /g) || []).length, 4);

@@ -19,6 +19,7 @@ const context = vm.createContext({
   getSwingUiText: ko => ko,
 });
 for (const name of [
+  'isFixedViewWorkflow', 'areFrameAnalysisSourcesSame',
   'hasMetric', 'clamp', 'smoothstep01', 'rampScore', 'computeThreePointSpread',
   'computeFrameMetrics', 'getThreePointSpreadChange', 'getC7HandExtensionEvidence', 'getC7HandExtensionReason',
   'getDistanceMotionSummary', 'computeModernSwingProximity', 'snapNearZero', 'formatPercent', 'formatDistanceMotionSummary',
@@ -70,6 +71,35 @@ test('valid metric replaces 30% of existing score and changes neither frame scor
   context.getStoredSegmentScore = () => null;
   assert.equal(context.getDistanceMotionSummary([null, null, null, null], history(0.35, 0.425)).score, null);
   context.getStoredSegmentScore = frame => frame === 'frame6' ? 8 : null;
+});
+
+test('distance score excludes even a stale F6 score and preserves structure-to-lever ratios', () => {
+  const previous = {
+    club: context.getSelectedAnalysisClubType,
+    score: context.getStoredSegmentScore,
+    radius: context.getLateRadiusExpansion,
+  };
+  try {
+    context.getStoredSegmentScore = frame => {
+      assert.notEqual(frame, 'frame6', 'F6 must not be queried for the aggregate');
+      return null;
+    };
+    context.getLateRadiusExpansion = () => 0.20;
+    for (const [club, expected] of [['driver', 8.4], ['iron', 8 + 2 / 9]]) {
+      context.getSelectedAnalysisClubType = () => club;
+      const summary = context.getDistanceMotionSummary([8, 8, 8, 8], history(null, null));
+      close(summary.score, expected);
+      assert.equal(summary.coverage.total, 5);
+      assert.equal(summary.coverage.available, 5);
+      assert.equal(summary.effectiveWeights.transfer, undefined);
+    }
+    context.getLateRadiusExpansion = () => null;
+    close(context.getDistanceMotionSummary([8, 8, 8, 8], history(null, null)).score, 8);
+  } finally {
+    context.getSelectedAnalysisClubType = previous.club;
+    context.getStoredSegmentScore = previous.score;
+    context.getLateRadiusExpansion = previous.radius;
+  }
 });
 
 test('missing or incompatible evidence keeps the existing score and explains why', () => {
