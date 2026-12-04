@@ -2844,7 +2844,7 @@
     </details>
     </details>
     <div class="analysis-swing-type" id="analysisSwingType"></div>
-    <div id="analysisMotionGraphs" data-workflow-for="engine swingtype"></div>
+    <div id="analysisMotionGraphs" data-workflow-for="swingtype"></div>
     <div id="geminiReportBlock" data-workflow-for="manual" style="display:none;margin:12px 0 0;padding:12px;background:rgba(19,87,61,0.2);border:1px solid rgba(82,216,150,0.45);border-radius:8px;text-align:left;line-height:1.65;color:#e7fff1;white-space:pre-wrap;"></div>
     <div class="analysis-score-block" id="analysisSegmentScores" data-workflow-for="engine">
       <div class="analysis-score-group">
@@ -5463,6 +5463,21 @@
     const targetSettings = getLandmarkCaptureSettings().views[getFrameAnalysisPanel(view)];
     const phase = getBackswingPhaseForAnalysisFrame(frameId, view);
     if (!phase) return { count: 0, sources: [] };
+    const targetSource = getFrameAnalysisSource(view);
+    const savedAddress = phase === 'address' && view === 'front'
+      ? frameStateHistory.front.frame1 : null;
+    const compatibleAddress = !!savedAddress?.points?.length
+      && !!savedAddress.sourceIdentity && savedAddress.sourceIdentity === targetSource
+      && hasMetric(savedAddress.videoTime) && savedAddress.videoTime >= 0
+      && hasMetric(savedAddress.aspectRatio)
+      && Math.abs(savedAddress.aspectRatio - getAnalysisAspect(targetVideo)) <= 1e-6
+      && !(savedAddress.cameraView && savedAddress.cameraView !== 'unknown'
+        && targetSettings.cameraView !== 'unknown' && savedAddress.cameraView !== targetSettings.cameraView)
+      && !(typeof savedAddress.mirrored === 'boolean' && savedAddress.mirrored !== targetSettings.mirrored);
+    if (compatibleAddress && Math.abs(savedAddress.videoTime - targetVideo.currentTime) > 0.001) {
+      targetVideo.pause();
+      targetVideo.currentTime = savedAddress.videoTime;
+    }
     const semanticPoints = new Map();
     const sources = [];
     const skipped = new Set();
@@ -5663,8 +5678,8 @@
       '\nB창에서 거리의 시작점 → 끝점을 선택하세요.', '\nSelect the start and end of the distance in B.');
     if (ANALYSIS_FRAME_IDS.every(frame => isPanelComplete(frame, 'front') && isPanelComplete(frame, 'side'))) {
       return phase + getSwingUiText(
-        '\n전체 선택 완료! F1–F6의 기준·비교 포인트를 모두 저장했습니다. 스윙 유형 결정 단계로 진행하세요. F6는 관찰 전용이며 점수에 포함되지 않습니다.',
-        '\nAll selections complete! F1–F6 reference/comparison points are saved. Continue to swing type determination. F6 remains observation-only and unscored.');
+        '\n분석을 위한 전체 선택이 완료되었습니다! F1–F6의 기준·비교 포인트를 모두 저장했습니다. 스윙 유형 결정 단계로 진행하세요. F6는 관찰 전용이며 점수에 포함되지 않습니다.',
+        '\nAll selections for analysis are complete! F1–F6 reference/comparison points are saved. Continue to swing type determination. F6 remains observation-only and unscored.');
     }
     const missingType = getFramePointTypesForView(selectedSegment, view)
       .find(type => !hasFramePointType(points, type, selectedSegment));
@@ -5772,17 +5787,27 @@
     cancelPointer();
     if (motionAnalysisFrame !== null) cancelAnimationFrame(motionAnalysisFrame);
     motionAnalysisFrame = null;
+    autoFrameAdvanceTarget = null;
+    frameProgressNotice = null;
     frontPoints = []; sidePoints = []; frontLines = []; sideLines = [];
     frameStateHistory = { front: {}, side: {} };
     clearDerivedAnalysisState();
     clearAnalysisResults();
     clearFramePointUndoHistory();
+    if (analysisPointReuseStatus) {
+      analysisPointReuseStatus.hidden = true;
+      analysisPointReuseStatus.textContent = '';
+    }
     distanceLinesByView = { front: [], side: [] };
     distancePendingPoints = { front: [], side: [] };
     distanceReferencePendingPoints = { front: [], side: [] };
     distanceReferenceLinesByView = { front: null, side: null };
     frame1ReferenceSnapshot = { front: null, side: null };
     stanceReferenceLineFront = null;
+    stanceReferenceActive = false;
+    stanceReferencePendingPoints = [];
+    distanceMeasureActive = false;
+    distanceReferenceActive = false;
     cached2dCorrectionScenarioKey = null;
     cached2dCorrectionScenario = null;
     crossViewCorrectionData = { version: 2, references: {}, entries: {}, sources: {} };
@@ -5791,6 +5816,20 @@
     guideView = null;
     guideStep = 0;
     frameEditMode = false;
+    lastDistanceSegment = 'frame1';
+    lastConsistencySegment = 'frame5';
+    distanceMeasureBtn.textContent = translateUiText('거리 산출');
+    distanceReferenceBtn.textContent = translateUiText('기준선 지정');
+    distanceMeasureBtn.style.background = distanceMeasureBtn.style.borderColor = '';
+    distanceReferenceBtn.style.background = distanceReferenceBtn.style.borderColor = '';
+    if (stanceReferenceBtn) {
+      stanceReferenceBtn.textContent = translateUiText('정면 P1 양발 기준선 지정');
+      stanceReferenceBtn.setAttribute('aria-pressed', 'false');
+    }
+    frontFindPositionStatus.textContent = '';
+    sideFindPositionStatus.textContent = '';
+    delete frontFindPositionStatus.dataset.kind;
+    delete sideFindPositionStatus.dataset.kind;
     selectedSegment = 'frame1';
     analysisSegmentSelect.value = 'frame1';
   }
@@ -5803,18 +5842,7 @@
     if (changed && view === 'side') sideMotionStart = 0;
     pauseBothVideos();
     cancelPointer();
-    const previousUnified = unifiedFrameSession;
-    if (changed && view === 'side') clearFixedEngineInputs();
-    if (changed && previousUnified) {
-      unifiedFrameSession = previousUnified;
-      unifiedFrameSession.poses[view] = {};
-      if (unifiedFrameSession.integrated) unifiedFrameSession.pathPoses[view] = {};
-      unifiedFrameSession.completed = false;
-      unifiedFrameSession.active = false;
-      clearDerivedAnalysisState();
-      renderUnifiedFrameResults();
-      updateSegmentScoresDisplay();
-    }
+    if (changed) clearFixedEngineInputs();
     if (changed && view === 'front') {
       backswingOriginalVideo = null;
       resetBackswing();
@@ -5836,7 +5864,6 @@
     showGuide();
     refreshSwingClassificationViews();
     saveBackswingClassificationCache();
-    if (changed && previousUnified && view === 'front') refreshStoredFrameAnalyses();
     renderUnifiedFrameInput();
   }
 
@@ -6215,8 +6242,8 @@
         isPanelComplete(frame, 'front') && isPanelComplete(frame, 'side'));
       if (allFramesComplete) {
         return uiLanguage === 'en'
-          ? 'All selections complete! Front and side landmarks for Frames 1–6 are saved. Frame analysis input is finished.'
-          : '전체 선택 완료! Frame 1~6의 정면·측면 포인트가 모두 저장되어 분석 입력이 끝났습니다.';
+          ? 'All selections for analysis are complete! Front and side landmarks for Frames 1–6 are saved. Frame analysis input is finished.'
+          : '분석을 위한 전체 선택이 완료되었습니다! Frame 1~6의 정면·측면 포인트가 모두 저장되어 분석 입력이 끝났습니다.';
       }
       if (frontComplete !== sideComplete && guideView === (frontComplete ? 'front' : 'side')) {
         const nextView = frontComplete ? 'B' : 'A';
@@ -6999,7 +7026,7 @@
     segmentDeltaHistory = Object.fromEntries(ANALYSIS_FRAME_IDS.map(frame => [frame, null]));
   }
 
-  function setGuideState(view) {
+  function setGuideState(view, { preserveProgressNotice = false } = {}) {
     if (isFixedViewWorkflow()) {
       if (unifiedFrameSession?.completed) {
         guideView = fixedEngineInputView = view;
@@ -7010,7 +7037,7 @@
       beginIntegratedEnginePose(view);
       return;
     }
-    frameProgressNotice = null;
+    if (!preserveProgressNotice) frameProgressNotice = null;
     if (isFixedViewWorkflow()) {
       fixedEngineInputView = view;
       seekFixedEnginePose(view);
@@ -11457,6 +11484,7 @@
     else startAnalysisWorkflow();
     analysisGeneration += 1;
     pauseBothVideos();
+    cancelPointer();
     if (motionAnalysisFrame !== null) cancelAnimationFrame(motionAnalysisFrame);
     motionAnalysisFrame = null;
     clearTimeout(longPressTimer);
@@ -11470,6 +11498,8 @@
       document.getElementById('landmarkMirrored' + suffix).checked = false;
     }
     autoFrameAdvanceTarget = null;
+    frameProgressNotice = null;
+    frameEditMode = false;
     selectedSegment = 'frame1';
     analysisSegmentSelect.value = 'frame1';
     if (!options.preserveBodyData) {
@@ -13840,13 +13870,30 @@
     if(Math.abs(video.currentTime - time) < 0.01){
       return Promise.resolve();
     }
-    return new Promise(resolve => {
-      const onSeeked = () => {
+    return new Promise((resolve, reject) => {
+      let timeoutId;
+      const finish = error => {
+        clearTimeout(timeoutId);
         video.removeEventListener('seeked', onSeeked);
-        resolve();
+        video.removeEventListener('error', finish);
+        video.removeEventListener('abort', finish);
+        video.removeEventListener('emptied', finish);
+        if (error) reject(error);
+        else resolve();
+      };
+      const onSeeked = () => {
+        finish();
       };
       video.addEventListener('seeked', onSeeked, { once: true });
-      video.currentTime = time;
+      video.addEventListener('error', finish, { once: true });
+      video.addEventListener('abort', finish, { once: true });
+      video.addEventListener('emptied', finish, { once: true });
+      timeoutId = setTimeout(() => finish(new Error('Video seek timed out.')), 5000);
+      try {
+        video.currentTime = time;
+      } catch (error) {
+        finish(error);
+      }
     });
   }
 
@@ -14064,7 +14111,10 @@
     };
   }
 
-  function findPoseTargetIndex(samples, target) {
+  function findPoseTargetIndex(samples, target, addressIndexHint = null) {
+    const searchStart = Number.isInteger(addressIndexHint)
+      ? clamp(addressIndexHint, 0, samples.length - 1) : 0;
+    if (target === 'address' && addressIndexHint != null) return searchStart;
     const speed = samples.map((sample, index) => {
       if (index === 0) return 0;
       const previous = samples[index - 1];
@@ -14073,21 +14123,24 @@
       const hipSpeed = Math.hypot(sample.hipX - previous.hipX, sample.hipY - previous.hipY) / elapsed;
       return handSpeed + hipSpeed * 0.35;
     });
-    const maxSpeed = Math.max(...speed);
-    const baselineCount = Math.min(5, samples.length);
-    const baseline = samples.slice(0, baselineCount).reduce((result, sample) => ({
+    const remaining = samples.length - searchStart;
+    const maxSpeed = Math.max(...speed.slice(searchStart));
+    const baselineCount = Math.min(5, remaining);
+    const baseline = samples.slice(searchStart, searchStart + baselineCount).reduce((result, sample) => ({
       handX: result.handX + sample.handX / baselineCount,
       handHeight: result.handHeight + sample.handHeight / baselineCount,
     }), { handX: 0, handHeight: 0 });
     const motionIndex = samples.findIndex((sample, index) => index >= baselineCount - 1
+      + searchStart
       && Math.hypot(sample.handX - baseline.handX, sample.handHeight - baseline.handHeight) >= 0.14
       && index + 1 < samples.length
       && Math.hypot(samples[index + 1].handX - baseline.handX,
         samples[index + 1].handHeight - baseline.handHeight) >= 0.14);
-    const fallbackSearchEnd = Math.max(baselineCount, Math.floor(samples.length * 0.45));
-    const fallbackStart = speed.slice(0, fallbackSearchEnd)
+    const fallbackSearchEnd = searchStart + Math.max(baselineCount, Math.floor(remaining * 0.45));
+    const fallbackOffset = speed.slice(searchStart, fallbackSearchEnd)
       .findIndex(value => maxSpeed > 0.01 && value >= maxSpeed * 0.12);
-    const startIndex = motionIndex >= 0 ? Math.max(0, motionIndex - 1) : Math.max(0, fallbackStart);
+    const startIndex = motionIndex >= 0 ? Math.max(searchStart, motionIndex - 1)
+      : fallbackOffset >= 0 ? searchStart + fallbackOffset : searchStart;
     const backswingInterval = detectBackswingInterval(samples, startIndex);
     if (!backswingInterval && target !== 'address') {
       throw new Error(uiLanguage === 'en'
@@ -14095,7 +14148,8 @@
         : '백스윙 구간을 확실히 찾지 못했습니다. 어드레스와 백스윙 탑, 탑에서 잠시 멈추거나 다운스윙하는 장면이 보이도록 확인해 주세요.');
     }
     const backswingStartIndex = backswingInterval?.startIndex ?? startIndex;
-    const addressIndex = Math.max(0, backswingStartIndex - 2);
+    const addressIndex = addressIndexHint == null
+      ? Math.max(0, backswingStartIndex - 2) : searchStart;
     const topIndex = backswingInterval?.topIndex ?? startIndex;
     if (['backswingShoulder', 'downswingShoulder'].includes(target)) {
       const rising = target === 'backswingShoulder';
@@ -14148,6 +14202,29 @@
       impact: impactIndex,
     };
     return targets[target] ?? topIndex;
+  }
+
+  function getMotionSearchAddressTime(view) {
+    const sourceIdentity = videoFileIdentity[view];
+    if (!sourceIdentity) return null;
+    const addressFrame = frameStateHistory.front?.frame1;
+    if (addressFrame?.sourceIdentity === sourceIdentity
+      && Number.isFinite(addressFrame.videoTime) && addressFrame.videoTime >= 0) {
+      return addressFrame.videoTime;
+    }
+    const savedAddress = backswingFrames.address;
+    return backswingSourceIdentity === sourceIdentity
+      && savedAddress
+      && Number.isFinite(savedAddress.time) && savedAddress.time >= 0
+      ? savedAddress.time : null;
+  }
+
+  function getMotionSearchAddressIndex(samples, view) {
+    const addressTime = getMotionSearchAddressTime(view);
+    if (addressTime == null || !samples.length) return null;
+    return samples.reduce((nearest, sample, index) =>
+      Math.abs(sample.time - addressTime) < Math.abs(samples[nearest].time - addressTime)
+        ? index : nearest, 0);
   }
 
   function getMotionSearchRequest(view) {
@@ -14221,23 +14298,25 @@
 
   const motionSearchQueue = { front: Promise.resolve(), side: Promise.resolve() };
   async function findVideoPosition(view, { advance = true } = {}) {
+    const generation = analysisGeneration;
     const previous = motionSearchQueue[view];
     let release;
     motionSearchQueue[view] = new Promise(resolve => { release = resolve; });
     await previous;
     try {
-      await searchVideoPosition(view, advance);
+      if (generation !== analysisGeneration) return;
+      await searchVideoPosition(view, advance, generation);
     } finally {
       release();
     }
   }
-  async function searchVideoPosition(view, advance) {
+  async function searchVideoPosition(view, advance, generation) {
+    if (generation !== analysisGeneration) return;
     if (advance && isUnifiedFrameInputActive() && unifiedFrameSession.integrated
       && ['front', 'side'].every(v => !getUnifiedNextPoint(v))) {
       advanceIntegratedEnginePose();
       if (unifiedFrameSession.completed) return;
     }
-    const generation = analysisGeneration;
     const video = view === 'front' ? frontVideo : sideVideo;
     const button = view === 'front' ? frontFindPositionBtn : sideFindPositionBtn;
     const status = view === 'front' ? frontFindPositionStatus : sideFindPositionStatus;
@@ -14265,17 +14344,29 @@
           ? 'The video or selected phase changed during the search. Run the search again.'
           : '탐색 중 영상 또는 분석 모드·자세가 변경되었습니다. 시점 찾기를 다시 실행하세요.');
       }
-      const targetTime = approximate ? approximate.time : samples[findPoseTargetIndex(samples, request.target)].time;
+      const addressTime = getMotionSearchAddressTime(view);
+      const addressIndex = samples ? getMotionSearchAddressIndex(samples, view) : null;
+      const exactAddress = request.target === 'address' && addressTime != null;
+      const targetTime = approximate ? approximate.time : exactAddress ? addressTime
+        : samples[findPoseTargetIndex(samples, request.target, addressIndex)].time;
       await seekVideoTo(video, targetTime);
       assertAnalysisGeneration(generation);
       video.pause();
       status.dataset.kind = 'success';
       status.textContent = `${camera} · ${translateUiText(request.label)} · `
-        + (approximate?.saved ? getSwingUiText('저장 시점', 'Saved position') : getSwingUiText('대략 위치', 'Approximate position'));
+        + (approximate?.saved || exactAddress ? getSwingUiText('저장 시점', 'Saved position')
+          : addressIndex != null ? getSwingUiText('어드레스 기준', 'Address anchored')
+            : getSwingUiText('대략 위치', 'Approximate position'));
     } catch (error) {
       if (generation !== analysisGeneration) return;
       console.error('Automatic swing-position search failed:', error);
-      if (video.src === searchSource) await seekVideoTo(video, originalTime);
+      if (video.src === searchSource) {
+        try {
+          await seekVideoTo(video, originalTime);
+        } catch (restoreError) {
+          console.error('Could not restore the video after motion search:', restoreError);
+        }
+      }
       status.dataset.kind = 'error';
       status.textContent = `${camera} · ${translateUiText(request.label)} · ${getSwingUiText('시점 확인 필요', 'Check position')}`;
     } finally {
@@ -14848,6 +14939,12 @@
       view = fixedEngineInputView;
       points = view === 'front' ? frontPoints : sidePoints;
       lines = view === 'front' ? frontLines : sideLines;
+    }
+    if (!isFixedViewWorkflow() && !backswingActive && !swingCompareActive && video.seeking) {
+      statusSpan.textContent = getSwingUiText(
+        '영상 시점 이동이 끝난 뒤 안내된 점을 선택하세요.',
+        'Wait for video seeking to finish before selecting the prompted point.');
+      return;
     }
     const zoom = zoomGetter();
     const pos = getNormalizedCoords(event, canvas, video, zoom);
@@ -16280,7 +16377,7 @@
       if (!frameEditMode) performAnalysis();
       const nextView = !areFramePointsComplete(frontPoints, selectedSegment, 'front') ? 'front'
         : !areFramePointsComplete(sidePoints, selectedSegment, 'side') ? 'side' : 'front';
-      setGuideState(nextView);
+      setGuideState(nextView, { preserveProgressNotice: automatic });
     });
   }
   if (swingComparePhaseSelect) {

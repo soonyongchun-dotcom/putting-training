@@ -119,9 +119,16 @@ test('compact bar replaces duplicate workflow navigation and question', () => {
   assert.match(html, /body\[data-workflow-stage="swingtype"\] #analysisSwingType > \.analysis-power-summary/);
   assert.match(html, /current\.id === 'swingtype'[\s\S]*스윙유형 추정 근거/);
   assert.match(html, /data-workflow-for="swingtype">[\s\S]*?id="analysisTypeReference"/);
+  assert.match(html, /id="analysisMotionGraphs" data-workflow-for="swingtype"/);
+  assert.doesNotMatch(html, /id="analysisMotionGraphs" data-workflow-for="engine/);
   assert.match(html, /data-workflow-for="engine swingtype distance r10 correction"/);
   assert.doesNotMatch(html, /id="analysisWorkflow(?:Start|Yes|Skip|Open|Check|Next|Back|Return|Question|Prerequisites|Results)"/);
   assert.match(html, /ver 26\.1113-f-ad/);
+});
+
+test('front motion graphs are reserved for the swing-type analysis stage', () => {
+  assert.match(html, /id="analysisMotionGraphs" data-workflow-for="swingtype"/);
+  assert.doesNotMatch(html, /id="analysisMotionGraphs" data-workflow-for="engine/);
 });
 
 test('every progress button directly opens the selected analysis', () => {

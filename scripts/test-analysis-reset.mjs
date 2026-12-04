@@ -74,3 +74,50 @@ test('cancelled reset leaves input and report untouched', () => {
   assert.notEqual(c.r10GeneratedReport, null);
   assert.equal(calls.length, 0);
 });
+
+test('fixed-workflow reset clears partial inputs, automatic progression and stale search status', () => {
+  const start = html.indexOf('  function clearFixedEngineInputs()');
+  const end = html.indexOf('\n  function loadFixedWorkflowVideo', start);
+  const status = () => ({ textContent: 'searching', dataset: { kind: 'progress' } });
+  const c = vm.createContext({
+    unifiedFrameSession: { stale: true }, unifiedFrameUndo: [{}],
+    cancelPointer() {}, motionAnalysisFrame: null, cancelAnimationFrame() {},
+    autoFrameAdvanceTarget: 'frame3', frameProgressNotice: { from: 'frame1', to: 'frame3' },
+    frontPoints: [{}], sidePoints: [{}], frontLines: [{}], sideLines: [{}],
+    frameStateHistory: { front: { frame1: {} }, side: { frame1: {} } },
+    clearDerivedAnalysisState() {}, clearAnalysisResults() {}, clearFramePointUndoHistory() {},
+    distanceLinesByView: {}, distancePendingPoints: {}, distanceReferencePendingPoints: {},
+    distanceReferenceLinesByView: {}, frame1ReferenceSnapshot: {},
+    stanceReferenceLineFront: {}, cached2dCorrectionScenarioKey: 'stale',
+    cached2dCorrectionScenario: {}, crossViewCorrectionData: {},
+    crossCorrectionMode: 'cross', fixedEngineInputView: 'side',
+    guideView: 'side', guideStep: 5, frameEditMode: true, selectedSegment: 'frame6',
+    frontFindPositionStatus: status(), sideFindPositionStatus: status(),
+    analysisPointReuseStatus: { hidden: false, textContent: 'stale reuse' },
+    analysisSegmentSelect: { value: 'frame6' },
+    stanceReferenceActive: true, stanceReferencePendingPoints: [{}],
+    distanceMeasureActive: true, distanceReferenceActive: true, stanceReferenceBtn: null,
+    distanceMeasureBtn: { textContent: '', style: {} }, distanceReferenceBtn: { textContent: '', style: {} },
+    translateUiText: text => text,
+  });
+  vm.runInContext(html.slice(start, end), c);
+  c.clearFixedEngineInputs();
+  assert.equal(c.unifiedFrameSession, null);
+  assert.deepEqual(Array.from(c.unifiedFrameUndo), []);
+  assert.deepEqual(Array.from(c.frontPoints), []);
+  assert.deepEqual(Object.keys(c.frameStateHistory.front), []);
+  assert.equal(c.autoFrameAdvanceTarget, null);
+  assert.equal(c.frameProgressNotice, null);
+  assert.equal(c.frameEditMode, false);
+  assert.equal(c.selectedSegment, 'frame1');
+  assert.equal(c.analysisSegmentSelect.value, 'frame1');
+  assert.equal(c.frontFindPositionStatus.textContent, '');
+  assert.equal(c.frontFindPositionStatus.dataset.kind, undefined);
+  assert.equal(c.analysisPointReuseStatus.hidden, true);
+  assert.equal(c.analysisPointReuseStatus.textContent, '');
+});
+
+test('loading a changed fixed-workflow video always clears saved analysis inputs', () => {
+  assert.match(html, /if \(changed\) clearFixedEngineInputs\(\);/);
+  assert.doesNotMatch(html, /if \(changed && view === 'side'\) clearFixedEngineInputs\(\)/);
+});

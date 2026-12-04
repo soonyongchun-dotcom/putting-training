@@ -23,8 +23,33 @@ test('completed F1–F6 input produces an accessible, explicit completion messag
   assert.ok(legacy);
   vm.runInContext(legacy[0], context);
 
-  assert.match(context.getGuideMessage(), /전체 선택 완료!/);
+  assert.match(context.getGuideMessage(), /분석을 위한 전체 선택이 완료되었습니다!/);
   context.uiLanguage = 'en';
-  assert.match(context.getGuideMessage(), /All selections complete!/);
+  assert.match(context.getGuideMessage(), /All selections for analysis are complete!/);
   assert.match(html, /id="analysisGuide" role="status" aria-live="polite"/);
+});
+
+test('fixed-engine workflow also reports completion after all frame selections', () => {
+  const context = vm.createContext({
+    selectedSegment: 'frame6',
+    fixedEngineInputView: 'side',
+    uiLanguage: 'ko',
+    sideVideo: { src: 'video' },
+    distanceReferenceActive: false,
+    distanceMeasureActive: false,
+    isFixedViewWorkflow: () => true,
+    isPanelComplete: () => true,
+    getFixedEnginePhaseLabel: () => 'F6 · Impact',
+    getSwingUiText: (ko, en) => ko,
+    getFramePointTypesForView: () => [],
+    hasFramePointType: () => true,
+    frontPoints: [],
+    sidePoints: [],
+    ANALYSIS_FRAME_IDS: Array.from({ length: 6 }, (_, index) => `frame${index + 1}`),
+  });
+  const source = html.match(/  function getFixedEngineGuideMessage\(\) \{[\s\S]*?\n  }/);
+  assert.ok(source);
+  vm.runInContext(source[0], context);
+
+  assert.match(context.getFixedEngineGuideMessage(), /분석을 위한 전체 선택이 완료되었습니다!/);
 });

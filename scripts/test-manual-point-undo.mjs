@@ -14,6 +14,7 @@ function setup(points = [point('wrist', 0.5, 0.5)]) {
     selectedSegment: 'frame1',
     frameEditMode: true,
     backswingActive: false,
+    swingCompareActive: false,
     isIntegratedBackswingInput: () => false,
     guideView: 'front',
     guideStep: 1,
@@ -23,6 +24,8 @@ function setup(points = [point('wrist', 0.5, 0.5)]) {
     sideLines: [],
     frontVideo: {},
     sideVideo: {},
+    statusSpan: { textContent: '' },
+    getSwingUiText: (ko, en) => en,
     frontCanvas: {},
     sideCanvas: {},
     frontCtx: {},
@@ -88,6 +91,17 @@ test('a nearby left-click adds the next landmark without deleting the prior poin
   c.undoLastFramePointSelection();
   assert.deepEqual(clone(c.frontPoints), [existing]);
   assert.equal(c.analysisFramePointUndoBtn.disabled, true);
+});
+
+test('legacy frame input refuses clicks while the video is seeking', () => {
+  const c = setup();
+  const canvas = { getBoundingClientRect: () => ({ width: 1000, height: 500 }) };
+  c.frontVideo.seeking = true;
+  c.onCanvasClick({ preventDefault() {} }, c.frontPoints, c.frontLines, c.frontCtx,
+    canvas, c.frontVideo, () => 1, 'front');
+
+  assert.equal(c.frontPoints.length, 1);
+  assert.match(c.statusSpan.textContent, /Wait for video seeking to finish/);
 });
 
 test('undo restores a point removed explicitly in the current frame', () => {

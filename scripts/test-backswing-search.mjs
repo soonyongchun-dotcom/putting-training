@@ -10,6 +10,9 @@ assert.ok(start >= 0 && end > start);
 const context = vm.createContext({
   backswingActive: true, uiLanguage: 'en',
   backswingPhaseSelect: { value: 'address' }, selectedSegment: 'frame1',
+  clamp: (value, min, max) => Math.min(max, Math.max(min, value)),
+  frameStateHistory: { front: {}, side: {} }, videoFileIdentity: { front: null, side: null },
+  backswingFrames: {}, backswingSourceIdentity: null,
   getSwingUiText: (_ko, en) => en,
   isFixedViewWorkflow: () => false,
 });
@@ -56,6 +59,28 @@ test('normal swing resolves top, backswing checkpoints and P5', () => {
     assert.ok(index >= previous && index < input.length, target);
     previous = index;
   }
+});
+
+test('motion search anchors to the selected address frame instead of an earlier swing', () => {
+  const firstSwing = [...address, ...rise, ...fall];
+  const addressIndex = firstSwing.length;
+  const input = samples([...firstSwing, ...address, ...rise, ...fall]);
+  assert.ok(context.findPoseTargetIndex(input, 'top') < addressIndex);
+  assert.equal(context.findPoseTargetIndex(input, 'address', addressIndex), addressIndex);
+  assert.ok(context.findPoseTargetIndex(input, 'top', addressIndex) > addressIndex);
+
+  context.videoFileIdentity.front = 'video-a';
+  context.frameStateHistory.front.frame1 = {
+    sourceIdentity: 'video-a', videoTime: input[addressIndex].time,
+  };
+  assert.equal(context.getMotionSearchAddressTime('front'), input[addressIndex].time);
+  context.videoFileIdentity.side = 'video-b';
+  assert.equal(context.getMotionSearchAddressTime('side'), null,
+    'address timing from another source must not be used');
+  context.backswingSourceIdentity = 'video-b';
+  context.backswingFrames.address = { time: 0.6 };
+  assert.equal(context.getMotionSearchAddressTime('side'), 0.6,
+    'a matching saved backswing address can anchor the same source');
 });
 
 test('shoulder-height search finds separate rising and falling wrist crossings', () => {
@@ -199,6 +224,8 @@ test('P phases and F frame A/B requests stay on their intended side of the top',
 function pairedFinderContext() {
   const c = vm.createContext({
     console, uiLanguage: 'en', backswingActive: false, analysisGeneration: 0,
+    frameStateHistory: { front: {}, side: {} }, videoFileIdentity: { front: null, side: null },
+    backswingFrames: {}, backswingSourceIdentity: null,
     isFixedViewWorkflow: () => true,
     isUnifiedFrameInputActive: () => true,
     getIntegratedPhaseLabel: phase => phase,
@@ -220,11 +247,13 @@ function pairedFinderContext() {
     advances: 0,
     advanceIntegratedEnginePose() { c.advances++; c.unifiedFrameSession.phase = 'lateDown'; },
     scanVideoPoses() { throw new Error('Saved anchors should avoid scanning'); },
-    assertAnalysisGeneration() {},
+    assertAnalysisGeneration(generation) {
+      if (generation !== c.analysisGeneration) throw new DOMException('Stale analysis.', 'AbortError');
+    },
     redrawAnalysisOverlays() {},
     async seekVideoTo(video, time) { video.currentTime = time; },
   });
-  const requestStart = html.indexOf('  function getMotionSearchRequest(');
+  const requestStart = html.indexOf('  function getMotionSearchAddressTime(');
   const finderEnd = html.indexOf('  function updateStatus()', requestStart);
   vm.runInContext(html.slice(requestStart, finderEnd), c);
   return c;
@@ -276,6 +305,30 @@ test('overlapping requests for one camera are serialized', async () => {
   assert.equal(maximum, 1);
   assert.equal(c.frontVideo.currentTime, 7);
   assert.equal(c.frontFindPositionStatus.dataset.kind, 'success');
+});
+
+test('queued position searches are discarded after analysis reset', async () => {
+  const c = pairedFinderContext();
+  c.getUnifiedNextPoint = () => 'c7';
+  c.getUnifiedPose = () => null;
+  let markStarted;
+  let resumeScan;
+  const started = new Promise(resolve => { markStarted = resolve; });
+  const pendingScan = new Promise(resolve => { resumeScan = resolve; });
+  let scanCount = 0;
+  c.scanVideoPoses = () => {
+    scanCount++;
+    markStarted();
+    return pendingScan;
+  };
+  c.findPoseTargetIndex = () => 0;
+  const first = c.findVideoPosition('front', { advance: false });
+  await started;
+  const queued = c.findVideoPosition('front', { advance: false });
+  c.analysisGeneration++;
+  resumeScan([{ time: 7 }]);
+  await Promise.all([first, queued]);
+  assert.equal(scanCount, 1, 'a stale queued search must not restart after reset');
 });
 
 test('automatic scan stops when the requested motion changes and restores the previous position', async () => {

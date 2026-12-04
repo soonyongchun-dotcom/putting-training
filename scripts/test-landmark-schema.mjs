@@ -21,12 +21,24 @@ function setup(extraFunctions = []) {
     analysisGeneration: 0, distanceReferenceActive: false, distanceMeasureActive: false,
     frameStateHistory: { front: {}, side: {} },
     videoFileIdentity: { front: 'swing|100|1', side: 'swing|100|1' },
-    frontVideo: { src: 'a', currentTime: 2, videoWidth: 640, videoHeight: 360 },
+    frontVideo: { src: 'a', currentTime: 2, videoWidth: 640, videoHeight: 360, pause() {} },
     sideVideo: { src: 'b', currentTime: 2, videoWidth: 640, videoHeight: 360, pause() {} },
+    getFrameAnalysisPanel: view => view,
+    getFrameAnalysisVideo: view => view === 'front' ? c.frontVideo : c.sideVideo,
+    getFrameAnalysisSource: view => c.videoFileIdentity[view],
+    isFixedViewWorkflow: () => false,
     frontPoints: [], sidePoints: [], frontLines: [], sideLines: [],
+    analysisPointReuseStatus: null,
+    analysisSegmentSelect: { value: 'frame1' },
+    distanceMeasureBtn: { textContent: '', style: {} },
+    distanceReferenceBtn: { textContent: '', style: {} },
+    stanceReferenceBtn: { textContent: '', setAttribute() {} },
+    frontFindPositionStatus: { textContent: '', dataset: {} },
+    sideFindPositionStatus: { textContent: '', dataset: {} },
     frontCanvas: { height: 480 }, sideCanvas: { height: 480 },
     frontCtx: {}, sideCtx: {}, frontZoom: 1, sideZoom: 1,
     getSwingUiText: (ko, en) => en,
+    translateUiText: text => text,
     referenceRatio: value => Number.isFinite(value) ? value : null,
     getHeightScale: () => 1, crossCorrectionContext: null,
     buildFrameMetricSummary: () => '',
@@ -351,6 +363,21 @@ test('reuse remaps the same physical point across panels only at the same source
   assert.equal(c.validateFrameInputs(c.frameStateHistory), true);
   c.frontPoints.splice(0, 1);
   assert.equal(c.reuseSharedFramePoints('frame6', 'front').count, 0, 'saved edits are not replenished');
+});
+
+test('front F4 address reuse seeks back to the saved F1 address before copying points', () => {
+  const { c } = setup();
+  c.selectedSegment = 'frame1';
+  c.frontPoints = [point('handMid')];
+  c.saveFrameInputState('front');
+  c.selectedSegment = 'frame4';
+  c.frontPoints = [];
+  c.frontVideo.currentTime = 12;
+
+  const result = c.reuseSharedFramePoints('frame4', 'front');
+
+  assert.equal(c.frontVideo.currentTime, 2);
+  assert.ok(result.count > 0);
 });
 
 test('reuse withholds mismatched or unknown source, adjacent time, projection and phase', () => {
