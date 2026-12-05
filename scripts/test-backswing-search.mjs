@@ -352,3 +352,25 @@ test('automatic scan stops when the requested motion changes and restores the pr
   assert.equal(video.currentTime, 0.42);
   assert.equal(c.poseSampleCache.has(video), false);
 });
+
+test('motion search window starts at address and matches the shorter remaining video span', () => {
+  const c = vm.createContext({
+    hasMetric: value => typeof value === 'number' && Number.isFinite(value),
+    frameStateHistory: { front: { frame1: { sourceIdentity: 'a', videoTime: 2 } } },
+    backswingFrames: {}, backswingSourceIdentity: null,
+    videoFileIdentity: { front: 'a', side: 'b' },
+    frontVideo: { src: 'a', duration: 20 },
+    sideVideo: { src: 'b', duration: 9 },
+  });
+  for (const name of ['getMotionSearchAddressTime', 'getMotionSearchWindow']) {
+    vm.runInContext(html.match(new RegExp(`  function ${name}\\(([\\s\\S]*?)\\n  }`))[0], c);
+  }
+  assert.equal(c.getMotionSearchWindow('side'), null, 'no address anchor keeps the full scan');
+  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 20 },
+    'a single anchored video is limited only by its own remaining length');
+  c.backswingSourceIdentity = 'b';
+  c.backswingFrames.address = { time: 1 };
+  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 10 },
+    'the longer video adopts the shorter remaining span after address');
+  assert.deepEqual({ ...c.getMotionSearchWindow('side') }, { start: 1, end: 9 });
+});

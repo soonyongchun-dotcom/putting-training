@@ -478,7 +478,7 @@ function unifiedFixture(functions = []) {
   c.engineVideoWorkflow = 'fixed-views';
   c.unifiedFrameSession = { version: 1, phase: 'impact', active: false,
     completed: true, poses: { front: {}, side: {} } };
-  const phases = ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
   for (const view of ['front', 'side']) {
     phases.forEach((phase, i) => {
       c.unifiedFrameSession.poses[view][phase] = {
@@ -487,11 +487,11 @@ function unifiedFixture(functions = []) {
         points: c.getUnifiedPointIds(view, phase).map(type => point(type)), skipped: [],
       };
     });
-    for (const phase of ['downP6', 'impact']) {
+    for (const phase of ['downWaist', 'downP6', 'impact']) {
       const pose = c.unifiedFrameSession.poses[view][phase];
       const positions = {
         c7: [0.5, 0.2], pelvis: [0.5, 0.6], handCenter: [0.5, 0.5],
-        clubHead: phase === 'downP6' ? [0.8, 0.5] : [0.5, 0.8],
+        clubHead: phase === 'impact' ? [0.5, 0.8] : [0.8, 0.5],
         leftShoulder: [0.5, 0.25], leftWrist: [0.5, 0.5], rightShoulder: [0.5, 0.3],
       };
       pose.points.forEach(p => { if (positions[p.type]) [p.x, p.y] = positions[p.type]; });
@@ -502,9 +502,9 @@ function unifiedFixture(functions = []) {
 
 test('unified phases select each physical point once and remap all six front frame pairs', () => {
   const { c } = unifiedFixture();
-  const phases = ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact'];
-  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('front', p).length, 0), 28);
-  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('side', p).length, 0), 40);
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('front', p).length, 0), 32);
+  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('side', p).length, 0), 44);
   assert.equal(c.getUnifiedPointIds('side', 'address').filter(id => id === 'c7').length, 1);
   for (const frame of frameIds) {
     for (const slot of ['front', 'side']) {
@@ -531,7 +531,7 @@ test('metric view selection uses side projection without moving front coordinate
   assert.equal(b.frameMetrics.pelvisNormX, 0.6);
   assert.equal(b.frameMetrics.metricSources.laggingAngleDeg.view, 'A/DTL');
   assert.deepEqual([...b.frameMetrics.metricSources.laggingAngleDeg.times], [1, 3]);
-  source.downP6.points = source.downP6.points.filter(p => p.type !== 'rightShoulder');
+  source.downWaist.points = source.downWaist.points.filter(p => p.type !== 'rightShoulder');
   const fallback = { frameMetrics: { laggingAngleDeg: 150 } };
   c.applyUnifiedMetricViews({ frameMetrics: { laggingAngleDeg: 110 } }, fallback, 'frame2');
   assert.equal(fallback.frameMetrics.laggingAngleDeg, 150);
@@ -543,8 +543,20 @@ test('unified project round trips preserve independent camera times and reject s
   const state = clone(c.unifiedFrameSession);
   assert.equal(c.validateUnifiedFrameSession(state, c.videoFileIdentity), true);
   assert.equal(c.validateUnifiedFrameSession(null, c.videoFileIdentity), true, 'old JSON remains supported');
-  assert.equal(state.poses.front.downP6.videoTime, 3);
-  assert.equal(state.poses.side.downP6.videoTime, 13);
+  assert.equal(state.poses.front.downWaist.videoTime, 3);
+  assert.equal(state.poses.side.downWaist.videoTime, 13);
+  const legacy = clone(state);
+  for (const view of ['front', 'side']) {
+    delete legacy.poses[view].downWaist;
+    legacy.poses[view].downP6.points.push({ type: 'rightShoulder', x: 0.5, y: 0.3 });
+  }
+  assert.equal(c.validateUnifiedFrameSession(legacy, c.videoFileIdentity), true,
+    'completed sessions saved before the waist checkpoint stay loadable');
+  const current = c.unifiedFrameSession;
+  c.unifiedFrameSession = legacy;
+  assert.equal(c.getUnifiedPose('front', 'downWaist'), legacy.poses.front.downP6,
+    'legacy F2/F5 keep their original P6-time measurements');
+  c.unifiedFrameSession = current;
   const wrongSource = clone(state);
   wrongSource.poses.front.downP6.sourceIdentity = 'front-clip';
   assert.equal(c.validateUnifiedFrameSession(wrongSource, c.videoFileIdentity), false);
@@ -566,7 +578,7 @@ test('F6 release shape scores observed opening and actual impact alignment, neve
   assert.equal(result.progress, 1);
   assert.equal(result.alignment, 1);
   assert.equal(result.view, 'A/DTL');
-  assert.deepEqual([...result.times], [3, 6]);
+  assert.deepEqual([...result.times], [4, 7]);
   c.unifiedFrameSession.poses.front.impact.points.find(p => p.type === 'pelvis').x = 0.99;
   assert.equal(c.computeUnifiedReleaseShape().score, 10);
   for (const view of ['front', 'side']) {
@@ -582,7 +594,7 @@ test('F6 fallback keeps all release terms in one camera and F5/F6 combination re
     c.unifiedFrameSession.poses.front.impact.points.filter(p => p.type !== 'leftWrist');
   const shape = c.computeUnifiedReleaseShape();
   assert.equal(shape.view, 'B/front');
-  assert.deepEqual([...shape.times], [13, 16], 'never use the A timestamp with B geometry');
+  assert.deepEqual([...shape.times], [14, 17], 'never use the A timestamp with B geometry');
   assert.match(shape.selectionReason, /fallback/);
   c.getStoredSegmentScore = frame => frame === 'frame5' ? 8 : shape.score;
   assert.equal(c.getConsistencyMotionSummary().score, 9);

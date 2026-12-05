@@ -506,10 +506,10 @@ test('real scoring preserves temporal movement evidence while correcting only ma
   assert.equal(deltas[1].frame6.fm.displacementObservation6.reason, 'correction',
     'F6 endpoint displacement is withheld when only B uses a corrected projection');
   assert.equal(distanceSummaries[0].c7HandExtension.available, true);
-  assert.equal(distanceSummaries[0].c7HandExtension.startSampleCount, 2,
-    'the F6 A duplicate measurement participates in the 3/5 average');
-  assert.equal(distanceSummaries[0].c7HandExtension.endSampleCount, 2,
-    'the F6 B duplicate measurement participates in the impact average');
+  assert.equal(distanceSummaries[0].c7HandExtension.startSampleCount, 1,
+    'the F6 A measurement is a different saved instant and stays out of the 3/5 average');
+  assert.equal(distanceSummaries[0].c7HandExtension.endSampleCount, 1,
+    'the F6 B measurement is a different saved instant and stays out of the impact average');
   assert.equal(distanceSummaries[1].c7HandExtension.reason, 'correction',
     'C7–hands distance scoring must not mix original and cross-corrected coordinates');
   assert.ok(crossed.engineShares.type2 > 0, 'real F2 movement must not become zero LSE');
@@ -567,7 +567,7 @@ test('integrated engine advances past completed or skipped points to the next in
   c.unifiedFrameSession = { phase: 'lateDown', poses: { front: {}, side: {} } };
   c.selectedSegment = 'frame3';
   c.guideView = 'front';
-  for (const phase of ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact']) {
+  for (const phase of ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact']) {
     for (const view of ['front', 'side']) {
       c.unifiedFrameSession.poses[view][phase] = {
         sourceIdentity: c.videoFileIdentity[view], aspectRatio: 1,
@@ -678,7 +678,7 @@ test('unified completion calculates all frames while graphs keep B coordinates a
   c.renderUnifiedFrameResults = c.renderUnifiedFrameInput = c.updateFixedEngineControls = () => {};
   c.unifiedFrameSession = { version: 1, active: true, completed: false, phase: 'impact',
     poses: { front: {}, side: {} } };
-  const phases = ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
   const positions = {
     c7: [0.5, 0.2], pelvis: [0.5, 0.55], handCenter: [0.55, 0.6], clubHead: [0.65, 0.9],
     leftShoulder: [0.45, 0.3], rightShoulder: [0.6, 0.3], leftWrist: [0.55, 0.6],
@@ -719,9 +719,9 @@ test('unified completion calculates all frames while graphs keep B coordinates a
   for (const frame of frames) {
     for (const [slot, index] of [['front', 0], ['side', 1]]) {
       assert.equal(c.frameStateHistory[slot][frame].sourceIdentity, 'front-video');
-      const pair = { frame1: ['address', 'top'], frame2: ['address', 'downP6'],
+      const pair = { frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
         frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
-        frame5: ['address', 'downP6'], frame6: ['downP6', 'impact'] }[frame];
+        frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'] }[frame];
       assert.equal(c.frameStateHistory[slot][frame].videoTime, 11 + phases.indexOf(pair[index]));
     }
   }
@@ -824,10 +824,10 @@ for (const sideOnly of [false, true]) test(sideOnly
     leftHip: [0.45, 0.56], leftKnee: [0.45, 0.73], leftAnkle: [0.45, 0.9],
     headTop: [0.5, 0.1], leftFoot: [0.5, 0.9] };
   let engineClicks = 0;
-  for (let step = 0; step < 12 && !c.unifiedFrameSession.completed; step++) {
+  for (let step = 0; step < 14 && !c.unifiedFrameSession.completed; step++) {
     const phase = c.unifiedFrameSession.phase;
-    if (phase === 'lateDown' || phase === 'preImpact') {
-      const time = phase === 'lateDown' ? 9.4 : 9.8;
+    if (phase === 'downWaist' || phase === 'lateDown' || phase === 'preImpact') {
+      const time = phase === 'downWaist' ? 7.5 : phase === 'lateDown' ? 9.4 : 9.8;
       c.frontVideo.currentTime = time;
       c.sideVideo.currentTime = time + 20;
     }
@@ -836,12 +836,12 @@ for (const sideOnly of [false, true]) test(sideOnly
       while (c.unifiedFrameSession.phase === phase && (id = c.getUnifiedNextPoint(view))) {
         const [x, y] = positions[id];
         c.addUnifiedFramePoint(view, { x, y });
-        assert.ok(++engineClicks <= 51, c.statusSpan.textContent);
+        assert.ok(++engineClicks <= 59, c.statusSpan.textContent);
       }
     }
   }
-  assert.equal(engineClicks, 51);
-  assert.deepEqual(c.automaticPoses.slice(-6), ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact']);
+  assert.equal(engineClicks, 59);
+  assert.deepEqual(c.automaticPoses.slice(-7), ['address', 'top', 'downWaist', 'lateDown', 'preImpact', 'impact', 'downP6']);
   assert.equal(c.unifiedFrameSession.completed, true, c.statusSpan.textContent);
   assert.equal(JSON.stringify(c.backswingClassification), decision, 'engine points never change the backswing classifier geometry');
   assert.equal(c.unifiedFrameSession.poses.side.top.points.find(p => p.type === 'handCenter'), savedHands);
@@ -851,7 +851,7 @@ for (const sideOnly of [false, true]) test(sideOnly
   c.setGuideState('front');
   assert.equal(c.unifiedFrameSession.completed, true, 'restoring or browsing the guide never reopens a completed input');
   const frontPath = c.getEngineHandPathData();
-  assert.equal(frontPath.points.length, 13, 'eleven genuine checkpoints plus two late/pre-impact measurements');
+  assert.equal(frontPath.points.length, 14, 'eleven genuine checkpoints plus waist/late/pre-impact measurements');
   assert.ok(frontPath.points.every(p => p.time >= 20), 'A timestamps never enter the B graph');
   assert.equal(c.frameStateHistory.front.frame6.videoTime, 29);
   assert.equal(c.frameStateHistory.side.frame6.videoTime, 30);

@@ -4702,16 +4702,17 @@
   const FRAME_LANDMARK_SCHEMA_VERSION = 1;
   var unifiedFrameSession = null;
   var unifiedFrameUndo = [];
-  const UNIFIED_FRAME_PHASES = ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const UNIFIED_FRAME_PHASES = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
   const UNIFIED_FRAME_PAIRS = {
-    frame1: ['address', 'top'], frame2: ['address', 'downP6'],
+    frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
     frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
-    frame5: ['address', 'downP6'], frame6: ['downP6', 'impact'],
+    frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'],
   };
   const UNIFIED_SIDE_POINTS = {
     address: ['c7', 'pelvis', 'handCenter', 'clubHead', 'rightShoulder', 'leftShoulder', 'leftWrist'],
     top: ['c7', 'pelvis', 'handCenter', 'clubHead'],
-    downP6: ['c7', 'pelvis', 'handCenter', 'clubHead', 'rightShoulder'],
+    downWaist: ['c7', 'pelvis', 'handCenter', 'clubHead', 'rightShoulder'],
+    downP6: ['c7', 'pelvis', 'handCenter', 'clubHead'],
     lateDown: ['leftHip', 'leftKnee', 'leftAnkle'],
     preImpact: ['leftHip', 'leftKnee', 'leftAnkle'],
     impact: ['c7', 'pelvis', 'handCenter', 'clubHead', 'leftShoulder', 'leftWrist'],
@@ -4944,7 +4945,10 @@
     return [...new Set(ids)];
   }
   function getUnifiedPose(view, phase) {
-    const entry = unifiedFrameSession?.poses?.[view]?.[phase];
+    const poses = unifiedFrameSession?.poses?.[view];
+    // 구버전 완료 세션(손 허리 높이 모션 없음)은 F2·F5가 측정 당시 시점이던 P6 자세를 그대로 사용
+    const entry = poses?.[phase]
+      || (phase === 'downWaist' && unifiedFrameSession?.completed ? poses?.downP6 : null);
     return entry && entry.sourceIdentity === videoFileIdentity[view]
       && hasMetric(entry.aspectRatio) && entry.aspectRatio > 0 ? entry : null;
   }
@@ -5048,7 +5052,9 @@
         const entry = poses[phase];
         if (!entry) return true;
         const ids = getUnifiedPointIds(view, phase);
-        const allowed = session.version === 2 && view === 'front' && phase === 'address' ? [...ids, 'rightElbow'] : ids;
+        // 구버전 세션 호환: v2 어드레스의 rightElbow, downP6에 저장됐던 F2/F5용 rightShoulder 허용
+        const allowed = session.version === 2 && view === 'front' && phase === 'address' ? [...ids, 'rightElbow']
+          : phase === 'downP6' ? [...ids, 'rightShoulder'] : ids;
         if (entry.sourceIdentity !== media[view] || !hasMetric(entry.videoTime)
           || entry.videoTime < 0 || entry.videoTime <= previous
           || !hasMetric(entry.aspectRatio) || entry.aspectRatio <= 0
@@ -5060,7 +5066,8 @@
           || session.completed && ids.some(id => !entry.points.some(p => p.type === id) && !entry.skipped.includes(id))) return false;
         previous = entry.videoTime;
         return true;
-      }) && (!session.completed || UNIFIED_FRAME_PHASES.every(p => poses[p]));
+      }) && (!session.completed || UNIFIED_FRAME_PHASES.every(p => poses[p]
+        || p === 'downWaist' && poses.downP6));
     }) && (session.version === 1 || session.integrated === true && validateIntegratedPathPoses(session, media));
   }
   function validateIntegratedPathPoses(session, media) {
@@ -5674,18 +5681,18 @@
   function getFixedEnginePhaseLabel(frame, view) {
     const phases = {
       frame1: ['어드레스(P1)', '백스윙 최정점(P4)'],
-      frame2: ['어드레스(P1)', '다운스윙 양손 허리 높이(P6), 샤프트 대략 수평'],
+      frame2: ['어드레스(P1)', '다운스윙 3/5, 양손 허리 높이'],
       frame3: ['다운스윙 후반, 임팩트까지 약 4/5', '임팩트 직전'],
       frame4: ['어드레스(P1)', '임팩트(P7), 클럽헤드가 공에 닿는 순간'],
-      frame5: ['어드레스(P1)', '다운스윙 양손 허리 높이(P6), 샤프트 대략 수평'],
+      frame5: ['어드레스(P1)', '다운스윙 3/5, 양손 허리 높이'],
       frame6: ['다운스윙 양손 허리 높이(P6), 샤프트 대략 수평', '임팩트(P7)'],
     };
     const english = {
       frame1: ['Address (P1)', 'Backswing top (P4)'],
-      frame2: ['Address (P1)', 'Downswing hands at waist height (P6), shaft approximately horizontal'],
+      frame2: ['Address (P1)', 'Downswing 3/5, hands at waist height'],
       frame3: ['Late downswing, about 4/5 to impact', 'Immediately before impact'],
       frame4: ['Address (P1)', 'Impact (P7), clubhead contacting the ball'],
-      frame5: ['Address (P1)', 'Downswing hands at waist height (P6), shaft approximately horizontal'],
+      frame5: ['Address (P1)', 'Downswing 3/5, hands at waist height'],
       frame6: ['Downswing hands at waist height (P6), shaft approximately horizontal', 'Impact (P7)'],
     };
     const index = view === 'front' ? 0 : 1;
@@ -5969,6 +5976,7 @@
     const option = document.querySelector(`#backswingPhase option[value="${phase}"]`);
     if (option) return translateUiText(option.textContent);
     return phase === 'lateDown' ? getSwingUiText('다운스윙 후반 · P6 이후', 'Late downswing · after P6')
+      : phase === 'downWaist' ? getSwingUiText('다운스윙 3/5 · 양손 허리 높이', 'Downswing 3/5 · hands at waist height')
       : phase === 'preImpact' ? getSwingUiText('임팩트 직전', 'Immediately before impact') : phase;
   }
   function getUnifiedEditablePose(view) {
@@ -10607,10 +10615,14 @@
     };
     const p6Duplicate = duplicateRatio(frameStateHistory.front?.frame6, frontHistory.frame6, frontVideo);
     const p7Duplicate = duplicateRatio(frameStateHistory.side?.frame6, history.frame6, sideVideo);
+    // F6 측정은 저장 시각이 같은 프레임(±0.04초)일 때만 같은 지점의 중복 측정으로 평균한다.
+    // F2 B(손 허리 높이)와 F6 A(P6)는 다른 모션이므로 시각이 다르면 섞지 않는다.
+    const sameInstant = (duplicate, anchor) => duplicate && hasMetric(anchor)
+      && Math.abs(duplicate.time - anchor) <= 0.04;
     const startSamples = [a.c7HandDistanceRaw / reference];
-    if (p6Duplicate && p6Duplicate.time < end.videoTime) startSamples.push(p6Duplicate.ratio);
+    if (sameInstant(p6Duplicate, start.videoTime)) startSamples.push(p6Duplicate.ratio);
     const endSamples = [b.c7HandDistanceRaw / reference];
-    if (p7Duplicate && p7Duplicate.time > start.videoTime) endSamples.push(p7Duplicate.ratio);
+    if (sameInstant(p7Duplicate, end.videoTime)) endSamples.push(p7Duplicate.ratio);
     const spreadPoints = samples => samples.length > 1 ? Math.abs(samples[0] - samples[1]) * 100 : null;
     const startSpreadPoints = spreadPoints(startSamples);
     const endSpreadPoints = spreadPoints(endSamples);
@@ -14195,6 +14207,22 @@
       ? savedAddress.time : null;
   }
 
+  // 어드레스 기준시가 있으면 탐색 구간을 어드레스부터 시작하고, A/B 모두 기준시가 있으면
+  // 두 영상 중 어드레스 이후 길이가 짧은 쪽에 구간 길이를 맞춘다. 긴 영상 뒷부분의
+  // 다른 스윙·여분 장면으로 시점이 끌려가는 것을 줄여 A/B가 같은 모션을 찾을 확률을 높인다.
+  function getMotionSearchWindow(view) {
+    const addressTime = getMotionSearchAddressTime(view);
+    if (addressTime == null) return null;
+    const spans = ['front', 'side'].map(v => {
+      const video = v === 'front' ? frontVideo : sideVideo;
+      const time = v === view ? addressTime : getMotionSearchAddressTime(v);
+      return video.src && time != null && Number.isFinite(video.duration) && video.duration > time
+        ? video.duration - time : null;
+    }).filter(hasMetric);
+    if (!spans.length) return null;
+    return { start: addressTime, end: addressTime + Math.min(...spans) };
+  }
+
   function getMotionSearchAddressIndex(samples, view) {
     const addressTime = getMotionSearchAddressTime(view);
     if (addressTime == null || !samples.length) return null;
@@ -14212,7 +14240,7 @@
         address: 'address', p1: 'backswingStart', p2: 'backswing25', p3: 'backswing50',
         backShoulder: 'backswingShoulder', p4: 'backswing82', top: 'top',
         downShoulder: 'downswingShoulder', transition: 'downswingP5',
-        downP6: 'downswing78', lateDown: 'downswing86', preImpact: 'preImpact', impact: 'impact',
+        downP6: 'downswing78', downWaist: 'downswing62', lateDown: 'downswing86', preImpact: 'preImpact', impact: 'impact',
       };
       return targets[phase] ? { target: targets[phase], label: getIntegratedPhaseLabel(phase), phase } : null;
     }
@@ -14251,7 +14279,7 @@
     const video = view === 'front' ? frontVideo : sideVideo;
     const positions = {
       address: 0, p1: 0.08, p2: 0.25, p3: 0.5, backShoulder: 0.65, p4: 0.82, top: 1,
-      downShoulder: 1.25, transition: 1.4, downP6: 1.65, lateDown: 1.82, preImpact: 1.92, impact: 2,
+      downShoulder: 1.25, transition: 1.4, downWaist: 1.55, downP6: 1.65, lateDown: 1.82, preImpact: 1.92, impact: 2,
     };
     const entered = getIntegratedPathPose(view, phase) || getUnifiedPose(view, phase);
     if (entered && (entered.points.length || entered.skipped?.length)
@@ -14321,10 +14349,15 @@
           : '탐색 중 영상 또는 분석 모드·자세가 변경되었습니다. 시점 찾기를 다시 실행하세요.');
       }
       const addressTime = getMotionSearchAddressTime(view);
-      const addressIndex = samples ? getMotionSearchAddressIndex(samples, view) : null;
+      const searchWindow = samples ? getMotionSearchWindow(view) : null;
+      const scopedSamples = searchWindow
+        ? samples.filter(sample => sample.time >= searchWindow.start - 1e-6 && sample.time <= searchWindow.end + 1e-6)
+        : samples;
+      const searchSamples = scopedSamples && scopedSamples.length >= 4 ? scopedSamples : samples;
+      const addressIndex = searchSamples ? getMotionSearchAddressIndex(searchSamples, view) : null;
       const exactAddress = request.target === 'address' && addressTime != null;
       const targetTime = approximate ? approximate.time : exactAddress ? addressTime
-        : samples[findPoseTargetIndex(samples, request.target, addressIndex)].time;
+        : searchSamples[findPoseTargetIndex(searchSamples, request.target, addressIndex)].time;
       await seekVideoTo(video, targetTime);
       assertAnalysisGeneration(generation);
       video.pause();
