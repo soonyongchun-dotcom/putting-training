@@ -538,7 +538,7 @@ test('real scoring preserves temporal movement evidence while correcting only ma
     'independent file timestamps must not change scores for the same selected motion');
 });
 
-test('real scoring pipeline recalculates all frames while preserving official state', () => {
+test('real scoring pipeline recalculates available frames while preserving official state', () => {
   const c = setup(); loadCalculators(c);
   c.crossViewCorrectionData.entries.frame6.sidePoints = c.crossViewCorrectionData.entries.frame6.frontPoints.map(point => ({ ...point }));
   c.refreshStoredFrameAnalyses();
@@ -549,7 +549,8 @@ test('real scoring pipeline recalculates all frames while preserving official st
   const before = c.get2dVirtualCorrectionScenario(), after = c.getCrossCorrectionScenario();
   assert.equal(before.unavailable, undefined);
   assert.equal(after.unavailable, undefined);
-  assert.ok(c.ANALYSIS_FRAME_IDS.every(frame => Number.isFinite(after.scores[frame])));
+  assert.ok(c.ANALYSIS_FRAME_IDS.slice(0, 5).every(frame => Number.isFinite(after.scores[frame])));
+  assert.equal(after.scores.frame6, null, 'legacy inputs do not receive a unified F6 release score');
   assert.notDeepEqual(after.scores, before.scores);
   assert.notDeepEqual(after.scores.frame3, original.segmentScoreHistory.frame3);
   assert.notDeepEqual(after.engineShares, before.engineShares);
@@ -559,6 +560,33 @@ test('real scoring pipeline recalculates all frames while preserving official st
   for (const key of keys) assert.equal(c[key], original[key]);
   assert.equal(JSON.stringify(original), values);
   assert.equal(c.crossCorrectionContext, null);
+});
+
+test('integrated engine advances past completed or skipped points to the next incomplete phase', () => {
+  const c = setup(); loadCalculators(c);
+  c.unifiedFrameSession = { phase: 'lateDown', poses: { front: {}, side: {} } };
+  c.selectedSegment = 'frame3';
+  c.guideView = 'front';
+  for (const phase of ['address', 'top', 'downP6', 'lateDown', 'preImpact', 'impact']) {
+    for (const view of ['front', 'side']) {
+      c.unifiedFrameSession.poses[view][phase] = {
+        sourceIdentity: c.videoFileIdentity[view], aspectRatio: 1,
+        points: c.getUnifiedPointIds(view, phase).map(type => ({ type, x: 0.5, y: 0.5 })),
+        skipped: [],
+      };
+    }
+  }
+  const preImpact = c.unifiedFrameSession.poses.side.preImpact;
+  const missing = preImpact.points.pop();
+  const skipped = preImpact.points.pop();
+  preImpact.skipped.push(skipped.type);
+  const impact = c.unifiedFrameSession.poses.side.impact;
+  impact.points.pop();
+  assert.equal(c.getUnifiedNextPoint('side', 'preImpact'), missing.type);
+  assert.equal(c.getNextIntegratedEngineStep().phase, 'preImpact');
+  preImpact.skipped.push(missing.type);
+  assert.equal(c.getUnifiedNextPoint('side', 'preImpact'), undefined);
+  assert.equal(c.getNextIntegratedEngineStep().phase, 'impact');
 });
 
 test('all-hidden frames withhold scores and engine classification without falling back to original points', () => {
@@ -1606,7 +1634,7 @@ test('analysis upload retains File objects independently from revoked preview UR
     backswingOriginalVideo: null, backswingSourceIdentity: 'side-id',
     frontVideo: { src: 'blob:old' }, sideVideo: { src: '' },
     videoFileIdentity: { front: 'front-id', side: 'stale-side-id' },
-    getVideoFileIdentity: file => file.id, applyPlaybackRates() {},
+    getVideoFileIdentity: file => file.id, isFixedViewWorkflow: () => false, applyPlaybackRates() {},
     URL: { revokeObjectURL() {}, createObjectURL: file => `blob:${file.id}` },
   });
   for (const name of ['loadVideo', 'getAnalysisVideoIdentity', 'getCrossCorrectionSourceFiles', 'retainRestoredBackswingVideoFile']) {
@@ -1647,7 +1675,7 @@ test('restoring step 1 retains its uploaded file even if the upload happened out
   const c = vm.createContext({
     analysisVideoFiles: { front: { id: 'side-id' }, backswing: null },
     backswingActive: false, backswingSourceIdentity: 'side-id',
-    videoFileIdentity: { front: 'side-id' }, getVideoFileIdentity: file => file.id,
+    videoFileIdentity: { front: 'side-id' }, getVideoFileIdentity: file => file.id, isFixedViewWorkflow: () => false,
   });
   for (const name of ['getCrossCorrectionSourceFiles', 'retainBackswingVideoFile', 'retainRestoredBackswingVideoFile']) {
     vm.runInContext(html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`))[0], c);
@@ -1670,7 +1698,7 @@ test('opening step 1 retains a preloaded side file before step 2 replaces the ma
     backswingActive: false,
     backswingSourceIdentity: 'side-id',
     videoFileIdentity: { front: 'front-id', side: 'side-id' },
-    getVideoFileIdentity: file => file.id,
+    getVideoFileIdentity: file => file.id, isFixedViewWorkflow: () => false,
   });
   for (const name of ['getCrossCorrectionSourceFiles', 'retainBackswingVideoFile']) {
     vm.runInContext(html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`))[0], c);

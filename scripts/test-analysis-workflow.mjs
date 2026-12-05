@@ -111,8 +111,8 @@ test('compact bar replaces duplicate workflow navigation and question', () => {
   assert.match(html, /aria-label="백스윙 유형 분석"/);
   assert.match(html, /id="backswingToggleBtn"[^>]*>백스윙 유형 분석/);
   assert.doesNotMatch(html, /백스윙 유형 결정/);
-  assert.match(html, /ko: '비거리 모션 분석'/);
-  assert.match(html, /ko: '스윙 유형 분석'/);
+  assert.equal(get('analysisWorkflowProgress').children[1].children[0].children[0].textContent, '2. Swing engine analysis');
+  assert.equal(get('analysisWorkflowProgress').children[2].children[0].children[0].textContent, '3. Swing type determination');
   assert.match(html, /id: 'correction', ko: '2D 왜곡 보정 분석'/);
   assert.match(html, /<summary>2D 왜곡 보정 분석<\/summary>/);
   assert.match(html, /body\[data-workflow-stage="correction"\] #analysisPanelBody > :not\(#analysis2dDiagnostics\)/);
@@ -123,7 +123,6 @@ test('compact bar replaces duplicate workflow navigation and question', () => {
   assert.doesNotMatch(html, /id="analysisMotionGraphs" data-workflow-for="engine/);
   assert.match(html, /data-workflow-for="engine swingtype distance r10 correction"/);
   assert.doesNotMatch(html, /id="analysisWorkflow(?:Start|Yes|Skip|Open|Check|Next|Back|Return|Question|Prerequisites|Results)"/);
-  assert.match(html, /ver 26\.1113-f-ad/);
 });
 
 test('front motion graphs are reserved for the swing-type analysis stage', () => {
@@ -189,9 +188,18 @@ test('opening engine or R10 preserves current frame and partial inputs', () => {
 test('motion, swing-type and distance steps report their own required evidence', () => {
   const { c } = setup();
   assert.equal(c.getAnalysisWorkflowResult('engine').ready, false);
-  c.getDistanceMotionSummary = () => ({ complete: true, score: 8 });
-  assert.match(c.getAnalysisWorkflowResult('engine').text, /Distance Motion Average/);
-  assert.match(c.getAnalysisWorkflowResult('engine').text, /supplemental/);
+  assert.match(c.getAnalysisWorkflowResult('engine').text, /Complete F1–F4/);
+  const summary = { complete: true, score: 8 };
+  c.getDistanceMotionSummary = () => summary;
+  let formattedSummary;
+  c.formatDistanceMotionSummary = value => {
+    formattedSummary = value;
+    return 'Distance Motion Score: 8.0 / 10';
+  };
+  const engineResult = c.getAnalysisWorkflowResult('engine');
+  assert.equal(engineResult.ready, true);
+  assert.equal(formattedSummary, summary);
+  assert.equal(engineResult.text, 'Distance Motion Score: 8.0 / 10');
   assert.equal(c.getAnalysisWorkflowResult('swingtype').ready, false);
   c.getSwingTypeReadiness = () => ({ ready: true });
   c.classifySwingType = () => ({ decision: { code: 'RLH' }, pct: { type1: 40, type2: 35, type3: 25 } });
@@ -240,11 +248,16 @@ test('virtual correction does not change progress presentation', () => {
 test('cancelled reset preserves analysis presentation', () => {
   const { c } = setup();
   const state = c.analysisWorkflowState;
-  const begin = html.indexOf('  function resetAll() {');
-  vm.runInContext(html.slice(begin, html.indexOf('\n  let frontPoints =', begin)), c);
+  const session = { active: true };
+  c.unifiedFrameSession = session;
+  c.MouseEvent = class MouseEvent {};
+  const reset = html.match(/  function resetAll\(options = \{\}\) \{[\s\S]*?\n  }/);
+  assert.ok(reset);
+  vm.runInContext(reset[0], c);
   c.confirm = () => false;
-  c.resetAll();
+  assert.equal(c.resetAll(), false);
   assert.equal(c.analysisWorkflowState, state);
+  assert.equal(c.unifiedFrameSession, session);
 });
 
 test('reviewing completed backswing does not request another video', () => {

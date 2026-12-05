@@ -9,6 +9,9 @@ const context = vm.createContext({
   segmentDeltaHistory: {},
   frameSideMetricsHistory: {},
   areVideoSourcesSame: () => false,
+  isFixedViewWorkflow: () => false,
+  videoFileIdentity: { front: null, side: null },
+  getSelectedAnalysisClubType: () => 'driver',
   getSwingUiText: (korean, english) => english,
 });
 
@@ -18,8 +21,8 @@ function loadFunction(name) {
   vm.runInContext(source[0], context);
 }
 
-for (const name of ['clamp', 'hasMetric', 'smoothstep01', 'rampScore',
-  'getLinearEngineEvidence', 'getImpactAlignment', 'getSwingTypeReadiness']) {
+for (const name of ['clamp', 'hasMetric', 'smoothstep01', 'rampScore', 'areFrameAnalysisSourcesSame',
+  'scoreExponentialReferenceBand', 'getLinearEngineEvidence', 'getImpactAlignment', 'getSwingTypeReadiness']) {
   loadFunction(name);
 }
 

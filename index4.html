@@ -2599,7 +2599,7 @@
         <div class="analysis-segment-compare-card" id="analysisDeltaCardF1">
           <div class="analysis-segment-compare-title">Frame 1 — 백스윙탑/축고정과 꼬임</div>
           <div class="analysis-metric" id="analysisDeltaCardF1Score"
-               data-tooltip="척추축/X-Factor/샤프트수평/C7변위 점수 (0~10점)&#10;가중치: 샤프트수평(탑) 30% | C7 변위(X+Y) 35%(17.5%+17.5%) | 꼬임량(X-Factor) 17.5% | 척추각도 17.5%&#10;클럽별 샤프트각 기준과 C7 변위, 어깨 회전 및 척추각 변화를 반영합니다.">점수: -</div>
+               data-tooltip="척추축/X-Factor/샤프트수평/C7변위 점수 (0~10점)&#10;가중치: 꼬임량(X-Factor) 30% | C7 변위(X+Y) 35%(17.5%+17.5%) | 샤프트수평(탑) 17.5% | 척추각도 17.5%&#10;클럽별 샤프트각 기준과 C7 변위, 어깨 회전 및 척추각 변화를 반영합니다.">점수: -</div>
           <div class="analysis-metric" id="analysisDeltaCardF1SpineAngle"
             data-tooltip="어드레스 → 백스윙 탑 척추각도 변화&#10;◎ |변화| ≤5°: 이 항목 만점&#10;◎ 5~18°: 완만한 감점&#10;◎ |변화| ≥18°: 이 항목 0점&#10;프레임 점수는 다른 4개 지표와 가중합&#10;음수: 앞으로 기울어짐 / 양수: 뒤로 기울어짐">척추각도: -</div>
           <div class="analysis-metric" id="analysisDeltaCardF1XFactor"
@@ -3489,7 +3489,7 @@
     '임팩트 반경/2D 각도·반경 참고 지수/C7 변위 점수 (0~10점)': 'Impact radius / 2D angle-radius reference index / C7 displacement score (0–10)',
     '종합 일관성 점수 (10점 만점)': 'Overall consistency score (out of 10)',
     '리듬/템포 종합 점수 (10점 만점)': 'Overall rhythm and tempo score (out of 10)',
-    '가중치: 샤프트수평(탑) 30% | C7 변위(X+Y) 35%(17.5%+17.5%) | 꼬임량(X-Factor) 17.5% | 척추각도 17.5%': 'Weights: shaft level at top 30% | C7 displacement (X+Y) 35% (17.5% each) | coil (X-Factor) 17.5% | spine angle 17.5%',
+    '가중치: 꼬임량(X-Factor) 30% | C7 변위(X+Y) 35%(17.5%+17.5%) | 샤프트수평(탑) 17.5% | 척추각도 17.5%': 'Weights: coil (X-Factor) 30% | C7 displacement (X+Y) 35% (17.5% each) | shaft level at top 17.5% | spine angle 17.5%',
     '클럽별 샤프트각 기준과 C7 변위, 어깨 회전 및 척추각 변화를 반영합니다.': 'Uses club-specific shaft-angle criteria, C7 displacement, shoulder turn, and spine-angle change.',
     '가중치: 지면반력 전환 지수 50% | 수직신장 25% | 축 Sway 25%': 'Weights: ground-force transition 50% | vertical extension 25% | axis sway 25%',
     '가중치: 각도·반경 참고 지수 45% | 팔-샤프트 10% | 스윙 반경 전개 10% | 측면기울기 10% | C7 X변위 12.5% | C7 Y변위 12.5%': 'Weights: angle-radius reference index 45% | arm-shaft alignment 10% | swing-radius expansion 10% | lateral tilt 10% | C7 X displacement 12.5% | C7 Y displacement 12.5%',
@@ -4913,10 +4913,7 @@
       phase: UNIFIED_FRAME_PAIRS[frame][view === 'side' ? 1 : 0] })));
     const current = steps.findIndex(step => step.frame === selectedSegment && step.view === guideView);
     return [...steps.slice(current + 1), ...steps.slice(0, current + 1)].find(step =>
-      ['front', 'side'].some(view => getUnifiedPointIds(view, step.phase).some(id => {
-        const entry = getUnifiedPose(view, step.phase);
-        return !entry?.points.some(p => p.type === id) && !entry?.skipped.includes(id);
-      })));
+      ['front', 'side'].some(view => getUnifiedNextPoint(view, step.phase)));
   }
   function isUnifiedFrameInputActive() {
     return !!unifiedFrameSession?.active
@@ -5880,8 +5877,7 @@
     };
     return labels[id] ? getSwingUiText(...labels[id]) : id;
   }
-  function getUnifiedNextPoint(view) {
-    const phase = unifiedFrameSession?.phase;
+  function getUnifiedNextPoint(view, phase = unifiedFrameSession?.phase) {
     const entry = getUnifiedPose(view, phase);
     return getUnifiedPointIds(view, phase).find(id =>
       !entry?.points.some(p => p.type === id) && !entry?.skipped.includes(id));
@@ -7038,10 +7034,6 @@
       return;
     }
     if (!preserveProgressNotice) frameProgressNotice = null;
-    if (isFixedViewWorkflow()) {
-      fixedEngineInputView = view;
-      seekFixedEnginePose(view);
-    }
     guideView = view;
     let points = view === 'front' ? frontPoints : sidePoints;
     const reuseInfo = reuseSharedFramePoints(selectedSegment, view);
@@ -7091,49 +7083,11 @@
     continueFrameSelection();
   }
 
-  function normalizePointsAndLines(points, lines) {
-    const result = points.slice();
-    lines.forEach(line => {
-      result.push(line.start, line.end);
-    });
-    return result;
-  }
-
   function isClubHeadPoint(point, frameId) {
     if (!point) return false;
     if (point.type === 'clubHead' || point.type === 'clubHeadTop') return true;
     if (frameId === 'frame2' && point.type === 'club') return true;
     return frameId === 'frame4' && point.type === 'pelvis';
-  }
-
-  function computePairwiseMaxDistance(items, aspect = 1) {
-    let maxDist = 0;
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const dx = (items[i].x - items[j].x) * aspect;
-        const dy = items[i].y - items[j].y;
-        const d = Math.hypot(dx, dy);
-        if (d > maxDist) maxDist = d;
-      }
-    }
-    return maxDist;
-  }
-
-  function computeAngleAlignment(lines) {
-    if (lines.length < 2) return 0;
-    const angles = lines.map(line => Math.atan2(line.end.y - line.start.y, line.end.x - line.start.x));
-    let total = 0;
-    let count = 0;
-    for (let i = 0; i < angles.length; i++) {
-      for (let j = i + 1; j < angles.length; j++) {
-        let diff = Math.abs(angles[i] - angles[j]);
-        if (diff > Math.PI) diff = Math.PI * 2 - diff;
-        total += diff;
-        count += 1;
-      }
-    }
-    if (!count) return 0;
-    return (total / count) / Math.PI; // normalized 0..1, smaller means more aligned
   }
 
   function computeLandmarkAngle(points, lines) {
@@ -7194,10 +7148,6 @@
     }
     if (!count) return 0;
     return (total / count) * (180 / Math.PI);
-  }
-
-  function formatScore(value) {
-    return `${value.toFixed(1)} / 10`;
   }
 
   function hasMetric(value) {
@@ -8079,11 +8029,11 @@
       const c7Y1 = deltaResult.fm && hasMetric(deltaResult.fm.c7YPercent) ? deltaResult.fm.c7YPercent : null;
       const c7XScore1 = c7X1 != null ? bandScore(c7X1, 2, 12) : null;
       const c7YScore1 = c7Y1 != null ? bandScore(c7Y1, 2, 12) : null;
-      // 샤프트수평 비중 상향(0.20→0.30), 나머지 4개 항목은 동일 비율(0.175)로 통일
+      // X-Factor(꼬임) 비중 상향(0.175→0.30), 샤프트수평은 투영 왜곡을 감안해 다른 항목과 동일 비율(0.175)로 하향
       score = combineMetricScores([
         { value: spineScore, weight: 0.175 },
-        { value: xfScore, weight: 0.175 },
-        { value: topShaftScore, weight: 0.30 },
+        { value: xfScore, weight: 0.30 },
+        { value: topShaftScore, weight: 0.175 },
         { value: c7XScore1, weight: 0.175 },
         { value: c7YScore1, weight: 0.175 },
       ]);
@@ -18592,10 +18542,6 @@
     const resultant = Math.min(1, Math.hypot(meanSin, meanCos));
     const sdRadians = resultant > 1e-12 ? Math.sqrt(-2 * Math.log(resultant)) : Math.PI;
     return { mean: Math.atan2(meanSin, meanCos) * 180 / Math.PI, sd: sdRadians * 180 / Math.PI };
-  }
-
-  function r10Clamp(value, min = 0, max = 100) {
-    return Math.max(min, Math.min(max, value));
   }
 
   function r10Format(value, digits = 1) {

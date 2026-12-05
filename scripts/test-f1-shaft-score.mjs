@@ -48,13 +48,13 @@ test('iron F1 accepts compact tops and penalizes overswing more steeply', () => 
   assert.equal(scoreShaftAngle(null), null);
 });
 
-test('iron shaft overswing affects its 30% share of the complete F1 score', () => {
+test('iron shaft overswing affects its 17.5% share of the complete F1 score', () => {
   context.getSelectedAnalysisClubType = () => 'iron';
   const fm = {
     spineAngleDelta: 0, xFactorDelta: -150,
     c7XPercent: 0, c7YPercent: 0, topShaftAngleDeg: -5,
   };
-  assert.equal(context.computeRawSegmentScore({ fm }, 'frame1'), 8.5);
+  assert.equal(context.computeRawSegmentScore({ fm }, 'frame1'), 9);
   fm.topShaftAngleDeg = 15;
   assert.equal(context.computeRawSegmentScore({ fm }, 'frame1'), 10);
 });

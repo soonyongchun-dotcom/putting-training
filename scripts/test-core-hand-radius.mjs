@@ -21,6 +21,9 @@ const context = vm.createContext({
   segmentScoreHistory: {},
   frameSideMetricsHistory: {},
   frameStateHistory: { front: {}, side: {} },
+  crossCorrectionContext: null,
+  videoFileIdentity: { front: 'front-id', side: 'side-id' },
+  document: { getElementById: () => null },
   recordFramePointUndo() {},
   updateFramePointUndoButton() {},
   updateSegmentComparisonCard: () => {},
@@ -32,11 +35,6 @@ function loadFunction(name) {
   assert.ok(source, name);
   vm.runInContext(source[0], context);
 }
-
-const engineWeightsStart = html.indexOf('  const ENGINE_VECTOR_WEIGHTS =');
-const engineWeightsEnd = html.indexOf(';', engineWeightsStart) + 1;
-assert.ok(engineWeightsStart >= 0 && engineWeightsEnd > engineWeightsStart);
-vm.runInContext(html.slice(engineWeightsStart, engineWeightsEnd), context);
 
 for (const name of [
   'clamp', 'hasMetric', 'smoothstep01', 'bandScore', 'rampScore', 'roundToStep',
@@ -65,7 +63,6 @@ for (const name of [
   'computePhaseTimeDelta', 'getMotionSearchRequest', 'advanceGuideStep', 'isPanelComplete',
   'getFrameMaxPoints',
   'getThreePointEngineEvidence', 'combineEngineCompressionEvidence', 'weightedAvg01',
-  'computeEngineVectorProxy',
   'getCompressionTransitionEvidence',
   'getThreePointProfilePenalty',
   'classifySwingType', 'getStoredArmShaftDelta',
@@ -76,6 +73,9 @@ for (const name of [
   'addPoint',
   'getAnalysisAspect', 'getPanelReferenceLength', 'referenceRatio', 'referencePositionX',
   'getReferenceLineLengthNorm', 'computeHeightPercentDisplacement',
+  'getSelectedAnalysisClubType', 'getSwingAxisEvidence', 'scoreImpactAlignment',
+  'computeBackswingDeliveryObservations', 'areFrameAnalysisSourcesSame',
+  'createFrameInputState', 'isFrameInputContextCurrent', 'getF6DownswingSideEvidence',
 ]) loadFunction(name);
 const typeStart = html.indexOf('  const FRAME_POINT_TYPES =');
 const typeEnd = html.indexOf('  function getReusableFrameGroup(', typeStart);
@@ -102,30 +102,6 @@ test('R10 consistency uses the fixed 1.5-sigma center ratio and combines 50:50',
   assert.equal(context.combineConsistencyScores(80, 60), 70);
   assert.equal(context.getR10ConsistencyPercent([{ mahalanobis: 0 }], true), null);
   assert.equal(context.combineConsistencyScores(80, null), null);
-});
-
-test('EVS proxy combines independent engine fits without relative-share normalization', () => {
-  const complete = context.computeEngineVectorProxy({ type1: 0.8, type2: 0.5, type3: 0.3 });
-  close(complete.score100, 160 / 3);
-  assert.equal(complete.coverage, 3);
-  close(complete.components.type1.score100, 80);
-  close(complete.components.type2.score100, 50);
-  close(complete.components.type3.score100, 30);
-
-  const incomplete = context.computeEngineVectorProxy({ type1: 0.8, type2: null, type3: 0.3 });
-  assert.equal(incomplete.score100, null);
-  assert.equal(incomplete.coverage, 2);
-  assert.equal(incomplete.components.type2.score100, null);
-});
-
-test('Yu 261003 driver benchmark uses the uncalibrated weighted EVS and preserves 100 cap', () => {
-  const benchmark = context.computeEngineVectorProxy({
-    type1: 0.9836704214380555,
-    type2: 0.884697799834531,
-    type3: 0.8815657209005385,
-  });
-  close(benchmark.score100, 91.66446473910416, 1e-8);
-  assert.equal(context.computeEngineVectorProxy({ type1: 1, type2: 1, type3: 1 }).score100, 100);
 });
 
 test('all-frame interpretation includes six sections and distinguishes unanalyzed frames', () => {
@@ -1366,7 +1342,7 @@ test('reported F1 score and independent F5/F6 behavior remain unchanged', () => 
     frame4: { _arcBCurrent: 41.9, fm: { radiusExpansionRatio: -0.61, armShaftDelta: null,
       lateralLeanDelta: -0.3, c7XPercent: 7.5, c7YPercent: 0.9 } },
   };
-  for (const [frame, expected] of Object.entries({ frame1: 9 })) {
+  for (const [frame, expected] of Object.entries({ frame1: 10 })) {
     assert.equal(context.computeRawSegmentScore(cases[frame], frame), expected, frame);
   }
   for (const frame of ['frame5', 'frame6']) {
