@@ -2834,7 +2834,7 @@
         <summary>프레임 채점·보완점수 상세</summary>
         <div id="analysisBonusReference" class="analysis-summary"></div>
         <div id="analysisThreePointSpread" class="analysis-summary" style="white-space:pre-wrap;text-align:left;"></div>
-        <div class="analysis-summary" style="text-align:left;">F6는 관측 전용으로 종합점수에서 제외합니다. 비거리 모션 기본점수의 구조·레버 비율은 아이언 8:1, 드라이버 4:1로 기존 비율을 유지해 재정규화합니다. C7–양손 거리 변화가 유효하면 기본점수 70%와 해당 지표 30%를 결합하며 기존 2→6%p 기준을 유지합니다. 일관성 모션 점수는 F5만 사용합니다. 모든 기준은 잠정이며 실제 속도·비거리·회전 시퀀스를 측정하지 않습니다.</div>
+        <div class="analysis-summary" style="text-align:left;">비거리 모션 점수는 F1–F4 점수의 단순 평균입니다. F6는 종합점수에서 제외하며, F3→F4 레버 전개와 C7–양손 거리 변화는 참고 관측으로만 표시합니다. 일관성 모션 점수는 F5를 사용하고 통합 입력 완료 시 F5·F6를 50:50으로 결합합니다. 모든 기준은 잠정이며 실제 속도·비거리·회전 시퀀스를 측정하지 않습니다.</div>
       </details>
     </details>
     <details class="analysis-reference-detail" data-workflow-for="swingtype">
@@ -3226,7 +3226,7 @@
     '관측 전용 · 점수·등급 없음': 'Observation only · no score or grade',
     '골반과 C7의 상대 변위 비율은 관측값입니다. 두 시점의 좌표만으로 회전 선행 순서·힘 전달을 입증할 수 없어 점수·등급을 부여하지 않습니다. 골반 순이동 4% 기준과 방향 미확인 8점 제한은 사용하지 않습니다.': 'The pelvis/C7 relative displacement ratio is an observation. Two endpoint positions cannot establish rotational order or force transfer, so no score or grade is assigned. The 4% pelvis-shift gate and 8-point direction-unverified cap are no longer used.',
     'F6는 관측 전용이며 점수·등급이 없습니다. 비거리·일관성 종합점수에서 제외합니다. 시간차·Release Index·상대 변위·동일 스윙 시점이 확인된 측면 경로는 참고값으로 유지합니다.': 'F6 is observation only, without a score or grade, and excluded from distance and consistency scores. Timing, Release Index, relative displacement and same-swing-verified side path remain reference observations.',
-    'F6는 관측 전용으로 종합점수에서 제외합니다. 비거리 모션 기본점수의 구조·레버 비율은 아이언 8:1, 드라이버 4:1로 기존 비율을 유지해 재정규화합니다. C7–양손 거리 변화가 유효하면 기본점수 70%와 해당 지표 30%를 결합하며 기존 2→6%p 기준을 유지합니다. 일관성 모션 점수는 F5만 사용합니다. 모든 기준은 잠정이며 실제 속도·비거리·회전 시퀀스를 측정하지 않습니다.': 'F6 is observation only and excluded from aggregate scores. Retain and renormalize the structure-to-lever ratios: irons 8:1, drivers 4:1. A valid C7-to-hands change combines 70% base and 30% metric with the existing 2→6 pp thresholds. Consistency uses F5 only. All thresholds are provisional, not measurements of speed, distance or rotational sequence.',
+    '비거리 모션 점수는 F1–F4 점수의 단순 평균입니다. F6는 종합점수에서 제외하며, F3→F4 레버 전개와 C7–양손 거리 변화는 참고 관측으로만 표시합니다. 일관성 모션 점수는 F5를 사용하고 통합 입력 완료 시 F5·F6를 50:50으로 결합합니다. 모든 기준은 잠정이며 실제 속도·비거리·회전 시퀀스를 측정하지 않습니다.': 'The Distance Motion Score is the simple mean of the F1–F4 scores. F6 is excluded from aggregates; F3→F4 lever expansion and the C7-to-hands distance change are shown as reference observations only. Consistency uses F5, combining F5 and F6 at 50:50 after integrated input. All thresholds are provisional, not measurements of speed, distance or rotational sequence.',
     '자세 전환 지수: -': 'Posture transition index: -',
     '수직신전 중심 스윙': 'Vertical-Extension-Driven Swing',
     '입력 신장은 선수 정보입니다. 거리 비율은 어드레스 머리–왼발 기준선으로 계산하며 키/170을 곱하지 않습니다. 이 기준선은 실제 신장의 cm 측정값이 아닙니다.': 'Entered height is athlete information. Distance ratios use the address head-to-left-foot reference, without a height/170 multiplier. This projected reference is not a physical height measurement in cm.',
@@ -10658,22 +10658,12 @@
     history = frameSideMetricsHistory) {
     const valid = scores.filter(hasMetric);
     const clubType = getSelectedAnalysisClubType();
-    const frameWeights = clubType === 'driver' ? [0.10, 0.15, 0.25, 0.50] : [0.25, 0.25, 0.25, 0.25];
-    const frameParts = scores.map((value, index) => ({ value, weight: frameWeights[index] })).filter(part => hasMetric(part.value));
-    const frameWeight = frameParts.reduce((sum, part) => sum + part.weight, 0);
-    const base = frameWeight > 0 ? frameParts.reduce((sum, part) => sum + part.value * part.weight, 0) / frameWeight : null;
+    // 비거리 모션 점수 = F1–F4 단순 평균. 레버 전개·C7–양손 변화·3점 압축/전개는 참고 관측으로만 표시한다.
+    const base = valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
     const lateRadiusExpansion = getLateRadiusExpansion(segmentDeltaHistory.frame4?.fm || {});
     const leverFit = hasMetric(lateRadiusExpansion)
       ? 5 + 5 * rampScore(lateRadiusExpansion, -0.30, 0.20)
       : null;
-    const overallWeights = clubType === 'driver'
-      ? { structure: 0.80, lever: 0.20 }
-      : { structure: 8 / 9, lever: 1 / 9 };
-    const scoreParts = [
-      { key: 'structure', value: base, weight: overallWeights.structure },
-      { key: 'lever', value: leverFit, weight: overallWeights.lever },
-    ].filter(part => hasMetric(part.value));
-    const scoreWeight = scoreParts.reduce((sum, part) => sum + part.weight, 0);
     const radii = ['frame1', 'frame2', 'frame3'].map(frame => history[frame]?.threePointSpreadRatio);
     const complete = scores.length === 4 && valid.length === 4;
     const available = radii.every(radius => hasMetric(radius) && radius > 0);
@@ -10686,21 +10676,16 @@
     const expansionFit = available ? linearFit(expansion) : null;
     const proposedBonus = complete && available ? (compressionFit + expansionFit) / 2 : 0;
     const eligible = proposedBonus > 0;
-    const existingScore = scoreWeight > 0 ? scoreParts.reduce((sum, part) => sum + part.value * part.weight, 0) / scoreWeight : null;
     const c7HandExtension = getC7HandExtensionEvidence(history);
-    const score = hasMetric(existingScore) && c7HandExtension.available
-      ? existingScore * 0.7 + c7HandExtension.score * 0.3 : existingScore;
-    const effectiveWeights = Object.fromEntries(scoreParts.map(part => [part.key, scoreWeight > 0 ? part.weight / scoreWeight : 0]));
-    const coverage = { available: frameParts.length + scoreParts.slice(1).length, total: 5,
-      structure: frameParts.length, lever: hasMetric(leverFit) };
-    return { base, existingScore, score, c7HandExtension, eligible, proposedBonus, compressionFit, expansionFit, bonus: proposedBonus,
-      complete, available, compression, expansion, clubType, lateRadiusExpansion, leverFit,
-      effectiveWeights, coverage };
+    const score = base;
+    const coverage = { available: valid.length, total: 4 };
+    return { base, existingScore: base, score, c7HandExtension, eligible, proposedBonus, compressionFit, expansionFit, bonus: proposedBonus,
+      complete, available, compression, expansion, clubType, lateRadiusExpansion, leverFit, coverage };
   }
 
   function formatDistanceMotionSummary(summary) {
-    const { base, score, proposedBonus, compressionFit, expansionFit, eligible, complete, available, compression, expansion,
-      clubType, lateRadiusExpansion, leverFit, effectiveWeights, coverage, existingScore, c7HandExtension } = summary;
+    const { score, proposedBonus, compressionFit, expansionFit, eligible, complete, available, compression, expansion,
+      clubType, lateRadiusExpansion, leverFit, coverage, c7HandExtension } = summary;
     if (!hasMetric(score)) return getSwingUiText('비거리 모션 점수: 측정 불가', 'Distance Motion Score: not measurable');
     const detail = value => Number.isInteger(value * 10) ? value.toFixed(1) : value.toFixed(3).replace(/0+$/, '');
     const changes = available
@@ -10709,14 +10694,10 @@
     const reason = !complete ? getSwingUiText('F1–F4 완료 후 가점 판정', 'Bonus requires all F1–F4 scores')
       : eligible ? getSwingUiText('압축·전개 독립 선형 가점(참고용, 점수 미반영)', 'Independent compression/expansion linear bonus (reference only, not added)')
       : getSwingUiText('압축·전개 모두 2% 이하', 'Both compression and expansion are ≤2%');
-    const contributions = available ? getSwingUiText(
-      `압축 ${detail(compressionFit * 0.5)} + 전개 ${detail(expansionFit * 0.5)} (각 최대 0.5점)`,
-      `Compression ${detail(compressionFit * 0.5)} + expansion ${detail(expansionFit * 0.5)} (up to 0.5 each)`) : '';
     const rule = getSwingUiText('이전 R 대비 각 2→15% 선형 0→1, 50:50 평균 · 재전개 기준 검증 전',
       'Each change relative to previous R: 2→15% linear 0→1, averaged 50:50 · re-expansion range unvalidated');
     const clubLabel = clubType === 'driver' ? getSwingUiText('드라이버', 'Driver') : getSwingUiText('아이언', 'Iron');
-    const weightText = `구조 ${Math.round((effectiveWeights.structure || 0) * 100)}% · 레버 ${Math.round((effectiveWeights.lever || 0) * 100)}%`;
-    const componentText = `F1–F4 ${hasMetric(base) ? base.toFixed(1) : '—'} · F6 ${getSwingUiText('관측 전용·점수 제외', 'observation only, unscored')} · F3→F4 반경 ${hasMetric(lateRadiusExpansion) ? formatPercent(lateRadiusExpansion * 100) : '—'}(${hasMetric(leverFit) ? leverFit.toFixed(1) : '—'}/10 · -30% 기준 5점)`;
+    const leverText = `F3→F4 ${getSwingUiText('반경', 'radius')} ${hasMetric(lateRadiusExpansion) ? formatPercent(lateRadiusExpansion * 100) : '—'}(${hasMetric(leverFit) ? leverFit.toFixed(1) : '—'}/10 · -30% ${getSwingUiText('기준 5점 · 참고', 'baseline 5 · reference')})`;
     const extensionReason = getC7HandExtensionReason(c7HandExtension.reason);
     const startLabelKo = c7HandExtension.startSampleCount > 1 ? '3/5(F2 B·F6 A 평균)' : '3/5(F2 B)';
     const endLabelKo = c7HandExtension.endSampleCount > 1 ? '임팩트(F4 B·F6 B 평균)' : '임팩트(F4 B)';
@@ -10724,13 +10705,13 @@
     const endLabelEn = c7HandExtension.endSampleCount > 1 ? 'impact (F4 B·F6 B mean)' : 'impact (F4 B)';
     const extensionText = c7HandExtension.available
       ? getSwingUiText(
-        `C7–양손 ${startLabelKo} ${(c7HandExtension.startRatio * 100).toFixed(1)}% → ${endLabelKo} ${(c7HandExtension.endRatio * 100).toFixed(1)}%, 변화 ${formatPercent(c7HandExtension.changePoints)}p · 새 지표 ${c7HandExtension.score.toFixed(1)}/10. 기존 ${existingScore.toFixed(1)} × 70% + 새 지표 × 30%`,
-        `C7–hands ${startLabelEn} ${(c7HandExtension.startRatio * 100).toFixed(1)}% → ${endLabelEn} ${(c7HandExtension.endRatio * 100).toFixed(1)}%, change ${formatPercent(c7HandExtension.changePoints)}p · new metric ${c7HandExtension.score.toFixed(1)}/10. Existing ${existingScore.toFixed(1)} × 70% + new metric × 30%`)
-      : getSwingUiText(`C7–양손 거리 변화 보류 (${extensionReason}); 기존 점수 유지`,
-        `C7–hands distance change withheld (${extensionReason}); existing score retained`);
+        `C7–양손 ${startLabelKo} ${(c7HandExtension.startRatio * 100).toFixed(1)}% → ${endLabelKo} ${(c7HandExtension.endRatio * 100).toFixed(1)}%, 변화 ${formatPercent(c7HandExtension.changePoints)}p · 참고 지표 ${c7HandExtension.score.toFixed(1)}/10 (점수 미반영)`,
+        `C7–hands ${startLabelEn} ${(c7HandExtension.startRatio * 100).toFixed(1)}% → ${endLabelEn} ${(c7HandExtension.endRatio * 100).toFixed(1)}%, change ${formatPercent(c7HandExtension.changePoints)}p · reference metric ${c7HandExtension.score.toFixed(1)}/10 (not scored)`)
+      : getSwingUiText(`C7–양손 거리 변화 참고 보류 (${extensionReason})`,
+        `C7–hands distance change reference withheld (${extensionReason})`);
     return getSwingUiText(
-      `비거리 모션 점수: ${score.toFixed(1)} / 10 · 기존 ${clubLabel} 가중치 ${weightText} · ${componentText} · 반영 ${coverage.available}/${coverage.total}. ${extensionText}. 새 지표 잠정 기준: +2%p 이하 0점, +6%p 이상 10점, 사이는 선형. ${changes}. 참고 보완 +${detail(proposedBonus)} (미반영). ${reason}. ${rule}. 수행능력 검증 전`,
-      `Distance Motion Score: ${score.toFixed(1)} / 10 · existing ${clubLabel} weights ${weightText} · ${componentText} · ${coverage.available}/${coverage.total} inputs. ${extensionText}. New provisional metric: ≤+2 pp = 0, ≥+6 pp = 10, linear between. ${changes}. Reference bonus +${detail(proposedBonus)} (not added). ${reason}. ${rule}. Performance unvalidated`);
+      `비거리 모션 점수: ${score.toFixed(1)} / 10 · F1–F4 단순 평균 (반영 ${coverage.available}/${coverage.total}) · ${clubLabel}. 참고 관측(점수 미반영): ${extensionText}. ${leverText}. 참고 지표 잠정 기준: +2%p 이하 0점, +6%p 이상 10점, 사이는 선형. ${changes}. 참고 보완 +${detail(proposedBonus)} (미반영). ${reason}. ${rule}. 수행능력 검증 전`,
+      `Distance Motion Score: ${score.toFixed(1)} / 10 · simple F1–F4 mean (${coverage.available}/${coverage.total} inputs) · ${clubLabel}. Reference observations (not scored): ${extensionText}. ${leverText}. Provisional reference band: ≤+2 pp = 0, ≥+6 pp = 10, linear between. ${changes}. Reference bonus +${detail(proposedBonus)} (not added). ${reason}. ${rule}. Performance unvalidated`);
   }
 
   const SWING_BALANCE_WEIGHTS = {
@@ -10745,7 +10726,7 @@
     const frameAverage = frameScores.reduce((sum, frameScore) => sum + frameScore, 0) / frameScores.length;
     const c7HandExtension = getC7HandExtensionEvidence();
     return (c7HandExtension.available
-      ? frameAverage * 0.8 + c7HandExtension.score * 0.2 : frameAverage) * 10;
+      ? frameAverage * 0.9 + c7HandExtension.score * 0.1 : frameAverage) * 10;
   }
 
   function computeSwingBalanceScore(engineResult, clubType) {
@@ -10819,8 +10800,8 @@
     const correctionPrefix = correctedProximity != null
       ? getSwingUiText('2D 왜곡 보정 기준 · ', '2D distortion-corrected basis · ') : '';
     const explanation = !evidence ? '' : correctionPrefix + (evidence.available
-        ? getSwingUiText(`F1–F4 평균 80% (각 20%) + C7–양손 변화 ${formatPercent(evidence.changePoints)}p (${evidence.score.toFixed(1)}/10) 20% · 잠정`,
-          `F1–F4 mean 80% (20% each) + C7–hands change ${formatPercent(evidence.changePoints)}p (${evidence.score.toFixed(1)}/10) 20% · provisional`)
+        ? getSwingUiText(`F1–F4 평균 90% (각 22.5%) + C7–양손 변화 ${formatPercent(evidence.changePoints)}p (${evidence.score.toFixed(1)}/10) 10% · 잠정`,
+          `F1–F4 mean 90% (22.5% each) + C7–hands change ${formatPercent(evidence.changePoints)}p (${evidence.score.toFixed(1)}/10) 10% · provisional`)
         : getSwingUiText(`C7–양손 지표 보류 (${getC7HandExtensionReason(evidence.reason)}) · 기존 F1–F4 평균 유지`,
           `C7–hands metric withheld (${getC7HandExtensionReason(evidence.reason)}) · F1–F4 mean retained`));
     setScoreExplanation(proximityElement, explanation);
@@ -10871,10 +10852,10 @@
       const bonusElement = document.getElementById('analysisDistanceBonus');
       const explanation = hasMetric(summary.score)
         ? summary.c7HandExtension.available
-          ? getSwingUiText(`C7–양손 변화 ${formatPercent(summary.c7HandExtension.changePoints)}p · ${summary.c7HandExtension.score.toFixed(1)}/10 × 30%`,
-            `C7–hands change ${formatPercent(summary.c7HandExtension.changePoints)}p · ${summary.c7HandExtension.score.toFixed(1)}/10 × 30%`)
-          : getSwingUiText(`C7–양손 변화 보류 (${getC7HandExtensionReason(summary.c7HandExtension.reason)}) · 기존 점수 유지`,
-            `C7–hands change withheld (${getC7HandExtensionReason(summary.c7HandExtension.reason)}) · existing score retained`)
+          ? getSwingUiText(`F1–F4 단순 평균. C7–양손 변화 ${formatPercent(summary.c7HandExtension.changePoints)}p (${summary.c7HandExtension.score.toFixed(1)}/10)는 참고 관측이며 점수에 반영하지 않습니다.`,
+            `Simple F1–F4 mean. C7–hands change ${formatPercent(summary.c7HandExtension.changePoints)}p (${summary.c7HandExtension.score.toFixed(1)}/10) is a reference observation, not scored.`)
+          : getSwingUiText(`F1–F4 단순 평균. C7–양손 변화 참고 보류 (${getC7HandExtensionReason(summary.c7HandExtension.reason)})`,
+            `Simple F1–F4 mean. C7–hands change reference withheld (${getC7HandExtensionReason(summary.c7HandExtension.reason)})`)
         : '';
       setScoreExplanation(analysisSegmentAverage, explanation);
       if (bonusElement) bonusElement.textContent = hasMetric(summary.score) && !summary.c7HandExtension.available ? explanation : '';
@@ -19622,8 +19603,8 @@
         ready: summary.complete,
         text: summary.complete
           ? formatDistanceMotionSummary(summary)
-          : getSwingUiText('F1–F4를 완료하면 비거리 모션 점수가 표시됩니다. F3→F4 레버 전개와 C7–양손 거리 변화는 유효한 입력이 있을 때 반영합니다. 새 통합 F6 릴리스 형태 점수는 일관성에만 반영하며 구형 F6는 관찰 전용입니다.',
-            'Complete F1–F4 for the distance motion score. Valid F3→F4 lever expansion and C7–hands distance change contribute. New unified F6 release shape contributes only to consistency; legacy F6 is observation-only.'),
+          : getSwingUiText('F1–F4를 완료하면 비거리 모션 점수(F1–F4 단순 평균)가 표시됩니다. F3→F4 레버 전개와 C7–양손 거리 변화는 참고 관측으로 표시합니다. 새 통합 F6 릴리스 형태 점수는 일관성에만 반영하며 구형 F6는 관찰 전용입니다.',
+            'Complete F1–F4 for the distance motion score (simple F1–F4 mean). F3→F4 lever expansion and C7–hands distance change are shown as reference observations. New unified F6 release shape contributes only to consistency; legacy F6 is observation-only.'),
       };
     }
     if (id === 'swingtype') {

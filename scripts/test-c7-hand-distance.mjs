@@ -60,20 +60,21 @@ test('reference-line change scores the agreed 2–6 percentage-point linear rang
   context.getPanelReferenceLength = scaledReference;
 });
 
-test('valid metric replaces 30% of existing score and changes neither frame scores nor their component weights', () => {
+test('valid C7-hands metric stays a reference observation and never changes the F1-F4 mean', () => {
   const input = [8, 8, 8, 8];
   const result = context.getDistanceMotionSummary(input, history(0.35, 0.39));
   close(result.existingScore, 8);
   close(result.c7HandExtension.score, 5);
-  close(result.score, 7.1);
+  close(result.score, 8);
   assert.deepEqual(input, [8, 8, 8, 8]);
-  assert.match(context.formatDistanceMotionSummary(result), /기존 8.0 × 70% \+ 새 지표 × 30%/);
+  assert.match(context.formatDistanceMotionSummary(result), /F1–F4 단순 평균/);
+  assert.match(context.formatDistanceMotionSummary(result), /참고 지표 5.0\/10 \(점수 미반영\)/);
   context.getStoredSegmentScore = () => null;
   assert.equal(context.getDistanceMotionSummary([null, null, null, null], history(0.35, 0.425)).score, null);
   context.getStoredSegmentScore = frame => frame === 'frame6' ? 8 : null;
 });
 
-test('distance score excludes even a stale F6 score and preserves structure-to-lever ratios', () => {
+test('distance score excludes even a stale F6 score and ignores the lever observation', () => {
   const previous = {
     club: context.getSelectedAnalysisClubType,
     score: context.getStoredSegmentScore,
@@ -85,13 +86,14 @@ test('distance score excludes even a stale F6 score and preserves structure-to-l
       return null;
     };
     context.getLateRadiusExpansion = () => 0.20;
-    for (const [club, expected] of [['driver', 8.4], ['iron', 8 + 2 / 9]]) {
+    for (const club of ['driver', 'iron']) {
       context.getSelectedAnalysisClubType = () => club;
       const summary = context.getDistanceMotionSummary([8, 8, 8, 8], history(null, null));
-      close(summary.score, expected);
-      assert.equal(summary.coverage.total, 5);
-      assert.equal(summary.coverage.available, 5);
-      assert.equal(summary.effectiveWeights.transfer, undefined);
+      close(summary.score, 8);
+      close(summary.leverFit, 10);
+      assert.equal(summary.coverage.total, 4);
+      assert.equal(summary.coverage.available, 4);
+      assert.equal(summary.effectiveWeights, undefined);
     }
     context.getLateRadiusExpansion = () => null;
     close(context.getDistanceMotionSummary([8, 8, 8, 8], history(null, null)).score, 8);
@@ -108,7 +110,7 @@ test('missing or incompatible evidence keeps the existing score and explains why
     const summary = context.getDistanceMotionSummary(input, evidence);
     assert.equal(summary.c7HandExtension.reason, reason);
     close(summary.score, 8);
-    assert.match(context.formatDistanceMotionSummary(summary), /기존 점수 유지/);
+    assert.match(context.formatDistanceMotionSummary(summary), /참고 보류/);
   };
   check(history(null, 0.425), 'points');
   check({ ...valid, frame4: { ...valid.frame4, crossCorrected: true } }, 'correction');
@@ -123,7 +125,7 @@ test('missing or incompatible evidence keeps the existing score and explains why
 });
 
 test('valid F6 duplicate measurements are averaged with F2 B and F4 B', () => {
-  context.frameStateHistory.front.frame6 = { videoTime: 1.2, aspectRatio: 0.5 };
+  context.frameStateHistory.front.frame6 = { videoTime: 1, aspectRatio: 0.5 };
   context.frameStateHistory.side.frame6 = { videoTime: 2, aspectRatio: 0.5 };
   context.frameMetricsHistory = { frame6: { c7HandDistanceRaw: 0.37 } };
   try {
@@ -146,7 +148,7 @@ test('valid F6 duplicate measurements are averaged with F2 B and F4 B', () => {
 });
 
 test('duplicate measurements above the 5 pp gate withhold the metric; invalid duplicates are ignored', () => {
-  context.frameStateHistory.front.frame6 = { videoTime: 1.2, aspectRatio: 0.5 };
+  context.frameStateHistory.front.frame6 = { videoTime: 1, aspectRatio: 0.5 };
   context.frameMetricsHistory = { frame6: { c7HandDistanceRaw: 0.41 } };
   try {
     // |0.41 − 0.35| = 6 pp > 5 pp → withhold with its own reason.
@@ -159,13 +161,13 @@ test('duplicate measurements above the 5 pp gate withhold the metric; invalid du
     const boundary = context.getC7HandExtensionEvidence(history(0.35, 0.45));
     assert.equal(boundary.available, true);
     close(boundary.startRatio, 0.375);
-    // An aspect-mismatched, cross-corrected or post-impact duplicate falls back to the single F2 B sample.
+    // An aspect-mismatched, cross-corrected or different-instant duplicate falls back to the single F2 B sample.
     for (const invalidate of [
       () => { context.frameStateHistory.front.frame6.aspectRatio = 1; },
       () => { context.frameMetricsHistory.frame6.crossCorrected = true; },
-      () => { context.frameStateHistory.front.frame6.videoTime = 2; },
+      () => { context.frameStateHistory.front.frame6.videoTime = 1.2; },
     ]) {
-      context.frameStateHistory.front.frame6 = { videoTime: 1.2, aspectRatio: 0.5 };
+      context.frameStateHistory.front.frame6 = { videoTime: 1, aspectRatio: 0.5 };
       context.frameMetricsHistory = { frame6: { c7HandDistanceRaw: 0.40 } };
       invalidate();
       const single = context.getC7HandExtensionEvidence(history(0.35, 0.45));
@@ -179,17 +181,17 @@ test('duplicate measurements above the 5 pp gate withhold the metric; invalid du
   }
 });
 
-test('modern swing proximity weights F1–F4 and C7–hands equally, preserving missing-data behavior', () => {
+test('modern swing proximity blends F1–F4 90% with C7–hands 10%, preserving missing-data behavior', () => {
   const scores = { frame1: 4, frame2: 6, frame3: 8, frame4: 10 };
   const previous = context.getStoredSegmentScore;
   context.getStoredSegmentScore = frame => scores[frame] ?? null;
   try {
     context.frameSideMetricsHistory = history(0.35, 0.39);
-    close(context.computeModernSwingProximity(), 66);
+    close(context.computeModernSwingProximity(), 68);
     context.frameSideMetricsHistory = history(0.35, 0.42);
-    close(context.computeModernSwingProximity(), 76);
+    close(context.computeModernSwingProximity(), 73);
     scores.frame1 = 5;
-    close(context.computeModernSwingProximity(), 78);
+    close(context.computeModernSwingProximity(), 75.25);
     scores.frame1 = 4;
     context.frameSideMetricsHistory = history(null, 0.42);
     close(context.computeModernSwingProximity(), 70);

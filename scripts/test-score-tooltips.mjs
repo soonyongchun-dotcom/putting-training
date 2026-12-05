@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -60,7 +60,7 @@ test('proximity contribution is attached to the score rather than displayed as a
   c.updateSwingBalanceDisplay();
   assert.equal(ids.analysisModernSwingProximity.textContent, '90.0%');
   assert.equal(ids.analysisModernSwingProximityNote.textContent, '');
-  assert.match(ids.analysisModernSwingProximity.attributes['data-tooltip'], /F1–F4 평균 80% \(각 20%\).*\+6\.2%p.*10\.0\/10\) 20%/);
+  assert.match(ids.analysisModernSwingProximity.attributes['data-tooltip'], /F1–F4 평균 90% \(각 22\.5%\).*\+6\.2%p.*10\.0\/10\) 10%/);
   assert.match(ids.analysisModernSwingProximity.attributes['aria-label'], /^90\.0%.*F1–F4/);
   c.getC7HandExtensionEvidence = () => ({ available: false, reason: 'points' });
   c.updateSwingBalanceDisplay();
@@ -76,7 +76,7 @@ test('distance score shows contribution on the score and keeps unavailable reaso
   c.updateSegmentScoresDisplay();
   assert.match(c.analysisSegmentAverage.textContent, /8\.5/);
   assert.equal(ids.analysisDistanceBonus.textContent, '');
-  assert.match(c.analysisSegmentAverage.attributes['data-tooltip'], /\+6\.2%p.*10\.0\/10 × 30%/);
+  assert.match(c.analysisSegmentAverage.attributes['data-tooltip'], /\+6\.2%p.*10\.0\/10\)는 참고 관측/);
   c.getDistanceMotionSummary = () => ({ score: 8.5, c7HandExtension: { available: false, reason: 'points' } });
   c.updateSegmentScoresDisplay();
   assert.match(ids.analysisDistanceBonus.textContent, /보류/);
@@ -108,12 +108,12 @@ test('an active 2D correction override replaces mapped displays and marks them',
   c.updateSegmentScoresDisplay();
   assert.equal(c.analysisSegmentScoreF1.textContent, 'F1: 8.4(2D보정)');
   assert.match(c.analysisSegmentAverage.textContent, /7\.7 \/ 10\(2D보정\)/);
-  assert.match(c.analysisSegmentAverage.attributes['data-tooltip'], /\+3\.1%p · 2\.8\/10 × 30%/);
+  assert.match(c.analysisSegmentAverage.attributes['data-tooltip'], /\+3\.1%p \(2\.8\/10\)는 참고 관측/);
   assert.match(ids.analysisBonusReference.textContent, /^2D 왜곡 보정 적용/);
   c.updateSwingBalanceDisplay();
   assert.equal(ids.analysisSwingBalanceScore.textContent, '80.0 / 100(2D보정)');
   assert.equal(ids.analysisModernSwingProximity.textContent, '88.0%(2D보정)');
-  assert.match(ids.analysisModernSwingProximity.attributes['data-tooltip'], /^2D 왜곡 보정 기준 · F1–F4 평균 80%/);
+  assert.match(ids.analysisModernSwingProximity.attributes['data-tooltip'], /^2D 왜곡 보정 기준 · F1–F4 평균 90%/);
   // Clearing the override restores the original displays without markers.
   c.getActive2dCorrectionOverride = () => null;
   c.updateSegmentScoresDisplay();
