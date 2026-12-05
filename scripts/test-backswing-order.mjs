@@ -127,7 +127,7 @@ function sandbox() {
     'getXYGraphLayout', 'createEngineXYMotionFigure',
     'sanitizeStoredBackswingClassification', 'getDownswingSideEvidence',
     'scoreExponentialReferenceBand', 'scoreLagAngle', 'getF2MetricBreakdown',
-    'scoreDriverTrailShift', 'scoreImpactAlignment',
+    'scoreDriverTrailShift', 'scoreImpactAlignment', 'scoreTopShaftAngle',
     'getFrameScoreParts', 'combineMetricScores', 'computeSegmentScore', 'computeRawSegmentScore',
     'getImpactAlignment', 'weightedAvg01', 'scoreImpactHeadPelvisGap', 'scoreImpactDownswingCoupling',
     'getLateRadiusExpansion', 'scoreLateRadiusExpansion', 'scoreHeadPelvisCoupling',

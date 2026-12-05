@@ -192,7 +192,7 @@ test('fixed guides name physical B, the motion, temporal role and actual next jo
   c.selectedSegment = 'frame6';
   c.fixedEngineInputView = 'side';
   assert.match(c.getFixedEngineGuideMessage(), /2\. Comparison Impact \(P7\)/);
-  assert.match(c.getFixedEngineGuideMessage(), /numeric observations.*experimental release-shape score/);
+  assert.match(c.getFixedEngineGuideMessage(), /numeric observations.*release-shape score/);
 });
 
 test('B click and long-press route to the selected reference slot, never A or the inactive slot', () => {
@@ -472,7 +472,7 @@ test('completed unified input blocks legacy clicks and deletion until pose editi
 
 function unifiedFixture(functions = []) {
   const { c, controls } = setup(['getSelectedAnalysisClubType', 'scoreImpactAlignment',
-    'rampScore', 'smoothstep01', ...functions]);
+    'rampScore', 'smoothstep01', 'scoreTopShaftAngle', 'bandScore', 'weightedAvg01', ...functions]);
   controls.analysisClubTypeSelect = { value: 'driver' };
   c.videoFileIdentity = { front: 'side-clip', side: 'front-clip' };
   c.engineVideoWorkflow = 'fixed-views';

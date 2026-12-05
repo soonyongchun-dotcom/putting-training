@@ -11,7 +11,7 @@ const context = vm.createContext({
 
 for (const name of [
   'clamp', 'hasMetric', 'smoothstep01', 'bandScore', 'rampScore',
-  'roundToStep', 'combineMetricScores', 'computeRawSegmentScore',
+  'roundToStep', 'combineMetricScores', 'computeRawSegmentScore', 'scoreTopShaftAngle',
 ]) {
   const source = html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`));
   assert.ok(source, name);
