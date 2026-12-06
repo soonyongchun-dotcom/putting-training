@@ -2456,11 +2456,23 @@
     <div class="analysis-panel-controls">
       <div id="fixedEngineControls" data-workflow-for="engine" class="analysis-2d-diagnostics-controls">
         <label>모션 선택
+          <select id="analysisMotionSelect" aria-label="저장 모션 선택">
+            <option value="address">어드레스(P1)</option>
+            <option value="top">백스윙 탑</option>
+            <option value="downWaist">다운스윙 · 손 허리 높이</option>
+            <option value="downP6">P6 · 샤프트 지면 평행</option>
+            <option value="lateDown">다운스윙 후반</option>
+            <option value="preImpact">임팩트 직전</option>
+            <option value="impact">임팩트(P7)</option>
+          </select>
+        </label>
+        <label>입력 역할
           <select id="fixedEngineInputView">
             <option value="front">① 기준 모션</option>
             <option value="side">② 비교 모션</option>
           </select>
         </label>
+        <span id="analysisMotionPlaybackStatus" role="status" aria-live="polite"></span>
         <span id="fixedEngineInputStatus" role="status" aria-live="polite"></span>
       </div>
       <div class="analysis-guide-row" data-workflow-for="engine">
@@ -5746,7 +5758,7 @@
   }
 
   function seekFixedEnginePose(view) {
-    if (!isFixedViewWorkflow() || !sideVideo.src) return;
+    if (!isFixedViewWorkflow() || !sideVideo.src) return false;
     sideVideo.pause();
     const phase = getBackswingPhaseForAnalysisFrame(selectedSegment, view);
     const target = frameStateHistory[view][selectedSegment];
@@ -5762,7 +5774,85 @@
     }
     if (saved?.sourceIdentity === videoFileIdentity.side && Number.isFinite(saved.videoTime)) {
       sideVideo.currentTime = Math.min(saved.videoTime, sideVideo.duration || saved.videoTime);
+      return true;
     }
+    return false;
+  }
+
+  function getSavedAnalysisMotionTime(view, phase) {
+    const sourceIdentity = videoFileIdentity[view];
+    if (!sourceIdentity || !UNIFIED_FRAME_PHASES.includes(phase)) return null;
+    const sessionEntry = [
+      unifiedFrameSession?.poses?.[view]?.[phase],
+      unifiedFrameSession?.pathPoses?.[view]?.[phase],
+    ].find(entry => entry?.sourceIdentity === sourceIdentity && Number.isFinite(entry.videoTime));
+    if (sessionEntry) {
+      return sessionEntry.videoTime;
+    }
+    if (view === 'front' && backswingSourceIdentity === sourceIdentity
+      && Number.isFinite(backswingFrames[phase]?.time)) {
+      return backswingFrames[phase].time;
+    }
+    for (const [frame, pair] of Object.entries(UNIFIED_FRAME_PAIRS)) {
+      for (let slotIndex = 0; slotIndex < pair.length; slotIndex += 1) {
+        if (pair[slotIndex] !== phase) continue;
+        const slot = slotIndex === 0 ? 'front' : 'side';
+        const entry = frameStateHistory[slot]?.[frame];
+        if (entry?.sourceIdentity === sourceIdentity && Number.isFinite(entry.videoTime)) {
+          return entry.videoTime;
+        }
+      }
+    }
+    return null;
+  }
+
+  let savedAnalysisMotionSeekGeneration = 0;
+  async function seekSavedAnalysisMotion(phase) {
+    const generation = ++savedAnalysisMotionSeekGeneration;
+    const status = document.getElementById('analysisMotionPlaybackStatus');
+    if (!UNIFIED_FRAME_PHASES.includes(phase)) {
+      status.textContent = getSwingUiText('선택한 모션 단계가 올바르지 않습니다.', 'The selected motion phase is invalid.');
+      return;
+    }
+    const targets = ['front', 'side'].map(view => ({
+      view,
+      video: view === 'front' ? frontVideo : sideVideo,
+      time: getSavedAnalysisMotionTime(view, phase),
+      sourceIdentity: videoFileIdentity[view],
+    }));
+    targets.forEach(target => target.video.pause());
+    const results = await Promise.all(targets.map(async target => {
+      const label = target.view === 'front' ? 'A' : 'B';
+      if (!target.video.src) {
+        return `${label}: ${getSwingUiText('영상 없음', 'video not loaded')}`;
+      }
+      if (!Number.isFinite(target.time)) {
+        return `${label}: ${getSwingUiText('저장된 시점 없음', 'no saved time')}`;
+      }
+      const time = Math.min(target.time, target.video.duration || target.time);
+      try {
+        await seekVideoTo(target.video, time);
+        if (generation !== savedAnalysisMotionSeekGeneration
+          || target.sourceIdentity !== videoFileIdentity[target.view]) return null;
+        target.video.pause();
+        return `${label}: ${getSwingUiText('이동 완료', 'moved')}`;
+      } catch (error) {
+        if (generation !== savedAnalysisMotionSeekGeneration) return null;
+        console.error(`Saved ${phase} motion seek failed for video ${label}:`, error);
+        return `${label}: ${getSwingUiText('이동 실패', 'seek failed')}`;
+      }
+    }));
+    if (generation !== savedAnalysisMotionSeekGeneration) return;
+    status.textContent = `${getIntegratedPhaseLabel(phase)} · ${results.filter(Boolean).join(' · ')}`;
+  }
+
+  function seekSelectedFixedEnginePose() {
+    if (!isFixedViewWorkflow()) return;
+    if (unifiedFrameSession?.active) {
+      unifiedFrameSession.phase = UNIFIED_FRAME_PAIRS[selectedSegment][fixedEngineInputView === 'side' ? 1 : 0];
+    }
+    if (seekFixedEnginePose(fixedEngineInputView)) return;
+    moveToCurrentMotion();
   }
 
   function canSelectFixedEnginePoint() {
@@ -5798,6 +5888,12 @@
       selector.value = fixedEngineInputView;
       for (const option of selector.options) {
         option.textContent = getIntegratedPhaseLabel(UNIFIED_FRAME_PAIRS[selectedSegment][option.value === 'side' ? 1 : 0]);
+      }
+    }
+    const motionSelector = document.getElementById('analysisMotionSelect');
+    if (motionSelector) {
+      for (const option of motionSelector.options) {
+        option.textContent = getIntegratedPhaseLabel(option.value);
       }
     }
     const status = document.getElementById('fixedEngineInputStatus');
@@ -13836,12 +13932,15 @@
     if(!Number.isFinite(time)){
       return Promise.resolve();
     }
-    if(Math.abs(video.currentTime - time) < 0.01){
+    if(!video.seeking && Math.abs(video.currentTime - time) < 0.01){
       return Promise.resolve();
     }
     return new Promise((resolve, reject) => {
       let timeoutId;
+      let settled = false;
       const finish = error => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeoutId);
         video.removeEventListener('seeked', onSeeked);
         video.removeEventListener('error', finish);
@@ -13851,9 +13950,9 @@
         else resolve();
       };
       const onSeeked = () => {
-        finish();
+        if (!video.seeking && Math.abs(video.currentTime - time) < 0.01) finish();
       };
-      video.addEventListener('seeked', onSeeked, { once: true });
+      video.addEventListener('seeked', onSeeked);
       video.addEventListener('error', finish, { once: true });
       video.addEventListener('abort', finish, { once: true });
       video.addEventListener('emptied', finish, { once: true });
@@ -14309,8 +14408,19 @@
     if (!request || !video.src) return;
     const searchMode = backswingActive;
     const searchSource = video.src;
+    const searchSegment = selectedSegment;
+    const searchPhase = searchMode ? backswingPhaseSelect.value : null;
+    const searchInputView = fixedEngineInputView;
     const originalTime = video.currentTime;
     const camera = view === 'front' ? getSwingUiText('A 측면', 'A side') : getSwingUiText('B 정면', 'B front');
+    const isCurrentSearch = () => generation === analysisGeneration && video.src === searchSource
+      && backswingActive === searchMode && selectedSegment === searchSegment
+      && (!searchMode || backswingPhaseSelect.value === searchPhase)
+      && (!isFixedViewWorkflow() || fixedEngineInputView === searchInputView)
+      && (() => {
+        const currentRequest = getMotionSearchRequest(view);
+        return currentRequest?.target === request.target && currentRequest?.phase === request.phase;
+      })();
     button.disabled = true;
     status.dataset.kind = 'progress';
     status.textContent = `${camera} · ${translateUiText(request.label)} · ${getSwingUiText('탐색 중', 'Seeking')}`;
@@ -14319,12 +14429,9 @@
       const samples = approximate ? null : await scanVideoPoses(video, percent => {
         if (generation !== analysisGeneration) return;
         status.textContent = `${camera} · ${translateUiText(request.label)} · ${percent}%`;
-      }, generation, () => video.src === searchSource && backswingActive === searchMode
-        && getMotionSearchRequest(view)?.target === request.target);
+      }, generation, isCurrentSearch);
       assertAnalysisGeneration(generation);
-      const currentRequest = getMotionSearchRequest(view);
-      if (video.src !== searchSource || backswingActive !== searchMode
-        || currentRequest?.target !== request.target) {
+      if (!isCurrentSearch()) {
         throw new Error(uiLanguage === 'en'
           ? 'The video or selected phase changed during the search. Run the search again.'
           : '탐색 중 영상 또는 분석 모드·자세가 변경되었습니다. 시점 찾기를 다시 실행하세요.');
@@ -14341,6 +14448,11 @@
         : searchSamples[findPoseTargetIndex(searchSamples, request.target, addressIndex)].time;
       await seekVideoTo(video, targetTime);
       assertAnalysisGeneration(generation);
+      if (!isCurrentSearch()) {
+        throw new Error(uiLanguage === 'en'
+          ? 'The video or selected phase changed during the seek. Run the search again.'
+          : '시점 이동 중 영상 또는 분석 모드·자세가 변경되었습니다. 시점 찾기를 다시 실행하세요.');
+      }
       video.pause();
       status.dataset.kind = 'success';
       status.textContent = `${camera} · ${translateUiText(request.label)} · `
@@ -14349,6 +14461,10 @@
             : getSwingUiText('대략 위치', 'Approximate position'));
     } catch (error) {
       if (generation !== analysisGeneration) return;
+      if (!isCurrentSearch()) {
+        if (status.dataset.kind === 'progress') status.dataset.kind = '';
+        return;
+      }
       console.error('Automatic swing-position search failed:', error);
       if (video.src === searchSource) {
         try {
@@ -16256,6 +16372,31 @@
   if (analysisSegmentSelect) {
     analysisSegmentSelect.addEventListener('change', (e) => {
       cancelPointer();
+      if (isFixedViewWorkflow() && !unifiedFrameSession) {
+        if (backswingActive) setBackswingMode(false);
+        if (swingCompareActive) toggleSwingCompareMode();
+        if (motionAnalysisFrame !== null) {
+          cancelAnimationFrame(motionAnalysisFrame);
+          motionAnalysisFrame = null;
+        }
+        selectedSegment = e.target.value;
+        if (['frame1', 'frame2', 'frame3', 'frame4'].includes(selectedSegment)) lastDistanceSegment = selectedSegment;
+        else if (['frame5', 'frame6'].includes(selectedSegment)) lastConsistencySegment = selectedSegment;
+        const savedFront = frameStateHistory.front[selectedSegment];
+        const savedSide = frameStateHistory.side[selectedSegment];
+        frontPoints = copyProjectValue(savedFront?.points || []);
+        frontLines = copyProjectValue(savedFront?.lines || []);
+        sidePoints = copyProjectValue(savedSide?.points || []);
+        sideLines = copyProjectValue(savedSide?.lines || []);
+        frameEditMode = !!(savedFront || savedSide);
+        if (frameEditMode) {
+          seekSelectedFixedEnginePose();
+          showGuide();
+        } else beginIntegratedEnginePose(fixedEngineInputView);
+        drawOverlay(frontCtx, frontPoints, frontLines, frontCanvas, frontVideo, frontZoom);
+        drawOverlay(sideCtx, sidePoints, sideLines, sideCanvas, sideVideo, sideZoom);
+        return;
+      }
       if (isFixedViewWorkflow() && unifiedFrameSession) {
         selectedSegment = e.target.value;
         if (unifiedFrameSession.active) beginIntegratedEnginePose(fixedEngineInputView);
@@ -16265,7 +16406,7 @@
           sidePoints = copyProjectValue(frameStateHistory.side[selectedSegment]?.points || []);
           if (unifiedFrameSession.completed) performAnalysis(false);
           showGuide();
-          moveToCurrentMotion();
+          seekSelectedFixedEnginePose();
         }
         return;
       }
@@ -16325,6 +16466,7 @@
         const phase = applySavedBackswingMotion(selectedSegment, 'side');
         if (phase) restoredBackswingMotions.push(`B ${phase}`);
       }
+      if (isFixedViewWorkflow()) seekSelectedFixedEnginePose();
       const frontReuse = reuseSharedFramePoints(selectedSegment, 'front');
       const sideReuse = reuseSharedFramePoints(selectedSegment, 'side');
       const reuseCount = frontReuse.count + sideReuse.count;
@@ -18090,6 +18232,7 @@
       sideLines = copyProjectValue(sideFrame.lines);
       if (!fixed && Number.isFinite(sideFrame.videoTime) && sideVideo.src) sideVideo.currentTime = Math.min(sideFrame.videoTime, sideVideo.duration || sideFrame.videoTime);
     }
+    if (fixed && !unifiedFrameSession?.active) seekSelectedFixedEnginePose();
     backswingClassificationCacheKey = null;
     backswingFrames = copyProjectValue(state.backswingFrames || {});
     backswingSourceIdentity = state.backswingSourceIdentity || null;
@@ -19806,9 +19949,18 @@
     cancelPointer();
     fixedEngineInputView = event.target.value;
     if (backswingActive) setBackswingMode(false);
-    setGuideState(fixedEngineInputView);
-    if (unifiedFrameSession?.completed) moveToCurrentMotion();
+    if (isFixedViewWorkflow()) {
+      guideView = fixedEngineInputView;
+      showGuide();
+      seekSelectedFixedEnginePose();
+    } else {
+      setGuideState(fixedEngineInputView);
+      if (unifiedFrameSession?.completed) moveToCurrentMotion();
+    }
     drawOverlay(sideCtx, sidePoints, sideLines, sideCanvas, sideVideo, sideZoom);
+  });
+  document.getElementById('analysisMotionSelect').addEventListener('change', event => {
+    if (isFixedViewWorkflow()) seekSavedAnalysisMotion(event.target.value);
   });
   document.getElementById('engineVideoWorkflow').addEventListener('change', event => {
     const next = event.target.value;

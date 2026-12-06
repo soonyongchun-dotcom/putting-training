@@ -307,3 +307,76 @@ test('switching stages cancels unfinished stance selection and clears its stale 
   assert.equal(c.stanceReferencePendingPoints.length, 0);
   assert.equal(c.statusSpan.textContent, '');
 });
+
+test('saved motion selector includes every analysis phase and seeks each video to its own saved time', async () => {
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const options = html.match(/<select id="analysisMotionSelect"[^>]*>([\s\S]*?)<\/select>/)?.[1] || '';
+  assert.deepEqual([...options.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]), phases);
+
+  const makeVideo = () => ({
+    src: 'blob:video', currentTime: 0, duration: 10, paused: false,
+    pause() { this.paused = true; },
+  });
+  const status = { textContent: '' };
+  const c = vm.createContext({
+    console, Number, Math,
+    UNIFIED_FRAME_PHASES: phases,
+    UNIFIED_FRAME_PAIRS: {
+      frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
+      frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+      frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'],
+    },
+    videoFileIdentity: { front: 'A-source', side: 'B-source' },
+    unifiedFrameSession: { poses: {
+      front: { top: { sourceIdentity: 'A-source', videoTime: 2.25 } },
+      side: { top: { sourceIdentity: 'B-source', videoTime: 5.75 } },
+    } },
+    pathPoses: {},
+    backswingSourceIdentity: null, backswingFrames: {},
+    frameStateHistory: { front: {}, side: {} },
+    frontVideo: makeVideo(), sideVideo: makeVideo(),
+    document: { getElementById: () => status },
+    getSwingUiText: (_ko, en) => en,
+    getIntegratedPhaseLabel: phase => phase,
+    seekVideoTo: async (video, time) => { video.currentTime = time; },
+  });
+  const start = html.indexOf('  function getSavedAnalysisMotionTime(');
+  const end = html.indexOf('\n  function seekSelectedFixedEnginePose()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInContext(html.slice(start, end), c);
+
+  await c.seekSavedAnalysisMotion('top');
+  assert.equal(c.frontVideo.currentTime, 2.25);
+  assert.equal(c.sideVideo.currentTime, 5.75);
+  assert.equal(c.frontVideo.paused, true);
+  assert.equal(c.sideVideo.paused, true);
+  assert.equal(status.textContent, 'top · A: moved · B: moved');
+});
+
+test('saved motion lookup uses only matching video identities and legacy saved poses', () => {
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const c = vm.createContext({
+    Number,
+    UNIFIED_FRAME_PHASES: phases,
+    UNIFIED_FRAME_PAIRS: {
+      frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
+      frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+      frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'],
+    },
+    videoFileIdentity: { front: 'A-source', side: 'B-source' },
+    unifiedFrameSession: null,
+    backswingSourceIdentity: 'A-source',
+    backswingFrames: { address: { time: 0.4 } },
+    frameStateHistory: {
+      front: {},
+      side: { frame2: { sourceIdentity: 'B-source', videoTime: 3.8 } },
+    },
+  });
+  const start = html.indexOf('  function getSavedAnalysisMotionTime(');
+  const end = html.indexOf('\n  let savedAnalysisMotionSeekGeneration', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInContext(html.slice(start, end), c);
+  assert.equal(c.getSavedAnalysisMotionTime('front', 'address'), 0.4);
+  assert.equal(c.getSavedAnalysisMotionTime('side', 'downWaist'), 3.8);
+  assert.equal(c.getSavedAnalysisMotionTime('front', 'impact'), null);
+});

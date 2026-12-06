@@ -224,6 +224,7 @@ test('P phases and F frame A/B requests stay on their intended side of the top',
 function pairedFinderContext() {
   const c = vm.createContext({
     console, uiLanguage: 'en', backswingActive: false, analysisGeneration: 0,
+    selectedSegment: 'frame1', fixedEngineInputView: 'front',
     frameStateHistory: { front: {}, side: {} }, videoFileIdentity: { front: null, side: null },
     backswingFrames: {}, backswingSourceIdentity: null,
     isFixedViewWorkflow: () => true,
@@ -331,6 +332,20 @@ test('queued position searches are discarded after analysis reset', async () => 
   assert.equal(scanCount, 1, 'a stale queued search must not restart after reset');
 });
 
+test('motion scan is invalidated when the selected frame changes even if the pose target is the same', async () => {
+  const c = pairedFinderContext();
+  c.getUnifiedNextPoint = () => 'c7';
+  c.getApproximateMotionSearchTime = () => null;
+  c.scanVideoPoses = async (_video, _progress, _generation, isCurrent) => {
+    c.selectedSegment = 'frame4';
+    assert.equal(isCurrent(), false);
+    return [{ time: 7 }];
+  };
+  await c.findVideoPosition('front', { advance: false });
+  assert.notEqual(c.frontFindPositionStatus.dataset.kind, 'success');
+  assert.equal(c.frontVideo.currentTime, 0, 'a stale scan must not seek to its former frame');
+});
+
 test('automatic scan stops when the requested motion changes and restores the previous position', async () => {
   let current = true, detections = 0;
   const c = vm.createContext({
@@ -373,4 +388,76 @@ test('motion search window starts at address and matches the shorter remaining v
   assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 10 },
     'the longer video adopts the shorter remaining span after address');
   assert.deepEqual({ ...c.getMotionSearchWindow('side') }, { start: 1, end: 9 });
+});
+
+test('seek completion ignores stale seeked events while the requested seek is still pending', async () => {
+  const c = vm.createContext({ setTimeout, clearTimeout, Number, Math });
+  const seekStart = html.indexOf('  function seekVideoTo(');
+  const seekEnd = html.indexOf('\n  let poseLandmarkerPromise', seekStart);
+  assert.ok(seekStart >= 0 && seekEnd > seekStart);
+  vm.runInContext(html.slice(seekStart, seekEnd), c);
+
+  const listeners = new Map();
+  let time = 2;
+  const video = {
+    seeking: true,
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(listener);
+    },
+    removeEventListener(type, listener) { listeners.get(type)?.delete(listener); },
+    dispatch(type) {
+      for (const listener of [...(listeners.get(type) || [])]) listener({ type });
+    },
+    get currentTime() { return time; },
+    set currentTime(value) { time = value; },
+  };
+  let settled = false;
+  const seek = c.seekVideoTo(video, 2).then(() => { settled = true; });
+  video.dispatch('seeked');
+  await Promise.resolve();
+  assert.equal(settled, false, 'a stale event must not complete an active seek');
+  video.seeking = false;
+  video.dispatch('seeked');
+  await seek;
+  assert.equal(settled, true);
+});
+
+test('fixed-engine frame selection seeks the selected reference/comparison time in physical B', () => {
+  let paused = false;
+  let automaticSearches = 0;
+  const c = vm.createContext({
+    isFixedViewWorkflow: () => true,
+    selectedSegment: 'frame2',
+    fixedEngineInputView: 'side',
+    videoFileIdentity: { side: 'physical-b' },
+    sideVideo: { src: 'blob:b', currentTime: 0, duration: 12, pause() { paused = true; } },
+    unifiedFrameSession: null,
+    UNIFIED_FRAME_PAIRS: { frame2: ['address', 'downWaist'] },
+    moveToCurrentMotion: () => { automaticSearches++; },
+    frameStateHistory: {
+      front: { frame2: { points: [{ type: 'c7' }], sourceIdentity: 'physical-b', videoTime: 2 } },
+      side: { frame2: { points: [{ type: 'c7' }], sourceIdentity: 'physical-b', videoTime: 7 } },
+    },
+    getBackswingPhaseForAnalysisFrame: () => null,
+  });
+  const start = html.indexOf('  function seekFixedEnginePose(');
+  const end = html.indexOf('\n  function canSelectFixedEnginePoint()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInContext(html.slice(start, end), c);
+
+  c.fixedEngineInputView = 'front';
+  c.seekSelectedFixedEnginePose();
+  assert.equal(paused, true);
+  assert.equal(c.sideVideo.currentTime, 2);
+  c.fixedEngineInputView = 'side';
+  c.seekSelectedFixedEnginePose();
+  assert.equal(c.sideVideo.currentTime, 7);
+  c.unifiedFrameSession = { active: true };
+  c.seekSelectedFixedEnginePose();
+  assert.equal(c.unifiedFrameSession.phase, 'downWaist');
+  assert.equal(c.sideVideo.currentTime, 7);
+  delete c.frameStateHistory.side.frame2;
+  c.seekSelectedFixedEnginePose();
+  assert.equal(automaticSearches, 1, 'automatic detection is used only when no saved pose time exists');
 });
