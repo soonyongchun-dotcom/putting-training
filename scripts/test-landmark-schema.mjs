@@ -538,6 +538,19 @@ test('metric view selection uses side projection without moving front coordinate
   assert.match(fallback.frameMetrics.metricSources.laggingAngleDeg.reason, /fallback/);
 });
 
+test('unified F1 shaft scoring uses B/front while spine angle keeps the A/DTL projection', () => {
+  const { c } = unifiedFixture(['applyUnifiedMetricViews']);
+  const a = { frameMetrics: { spineAngleDeg: 12, topShaftAngleDeg: -59 } };
+  const b = { frameMetrics: { spineAngleDeg: 24, topShaftAngleDeg: 2.9 } };
+
+  c.applyUnifiedMetricViews(a, b, 'frame1');
+
+  assert.equal(b.frameMetrics.topShaftAngleDeg, 2.9);
+  assert.equal(b.frameMetrics.metricSources.topShaftAngleDeg.view, 'B/front');
+  assert.equal(b.frameMetrics.spineAngleDeg, a.frameMetrics.spineAngleDeg);
+  assert.equal(b.frameMetrics.metricSources.spineAngleDeg.view, 'A/DTL');
+});
+
 test('unified project round trips preserve independent camera times and reject source and point conflicts', () => {
   const { c } = unifiedFixture();
   const state = clone(c.unifiedFrameSession);

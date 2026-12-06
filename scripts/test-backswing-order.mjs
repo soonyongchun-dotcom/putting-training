@@ -113,7 +113,7 @@ function sandbox() {
     html.indexOf('  function getReusableFrameGroup')), context);
   for (const name of [
     'clamp', 'hasMetric', 'smoothstep01', 'bandScore', 'rampScore', 'roundToStep',
-    'getAnalysisAspect', 'classifyBackswing', 'getBackswingProfileCode',
+    'getAnalysisAspect', 'getShaftAngleIfReliable', 'classifyBackswing', 'getBackswingProfileCode',
     'renderBackswingClassification',
     'decideBackswingClassification',
     'computeBackswingDeliveryObservations', 'createBackswingDeliveryCard',
@@ -906,6 +906,23 @@ test('shoulder-height checkpoints refine both paths without changing legacy clas
   assert.equal(c.getBackswingHandPathPoints(c.loadBackswingClassificationCache(c.videoFileIdentity, c.frameStateHistory).frames).length, 11);
   frames.downShoulder.time = 6.5;
   assert.match(c.classifyBackswing(frames).error, /shoulder-height/);
+});
+
+test('short P4 shaft spans are withheld and do not dominate an available P5-to-P6 angle', () => {
+  const c = sandbox();
+  const frames = checkpoints();
+  frames.p4.points = [{ x: 0.42, y: 0.2 }, { x: 0.425, y: 0.2 }];
+  const result = c.classifyBackswing(frames);
+  assert.equal(result.error, undefined);
+  assert.equal(result.p4Angle, null);
+  assert.equal(result.p4ToP5ShallowDelta, null);
+  assert.ok(Number.isFinite(result.p5ToP6ShallowDelta));
+  assert.equal(c.getShaftAngleIfReliable(frames.p4.points, 16 / 9), null);
+  assert.ok(Number.isFinite(c.getShaftAngleIfReliable(
+    [{ x: 0.42, y: 0.2 }, { x: 0.45, y: 0.2 }], 16 / 9)));
+  c.backswingClassification = result;
+  c.renderBackswingClassification();
+  assert.match(c.backswingResult.children[0].children[1].textContent, /Shaft angles P4\/P5\/P6: withheld/);
 });
 
 test('hand selection advances through both shoulder-height phases in chronological order', () => {

@@ -2617,7 +2617,7 @@
           <div class="analysis-metric" id="analysisDeltaCardF1XFactor"
                data-tooltip="어드레스→백스윙 탑 어깨 회전각 (X-Factor, 측면 카메라 기준)&#10;산출 방식: B프레임 xFactorDeg − A프레임 xFactorDeg&#10;  회전 증가 → 오른어깨 x 증가 → 값이 음수로 커짐&#10;◎ ≤-150°: 만점 (충분한 상체 코일)&#10;◎ -150°~-60°: 선형 보간&#10;◎ ≥-60°: 0점 (회전 부족 또는 역회전)">X-Factor(어깨회전): -</div>
           <div class="analysis-metric" id="analysisDeltaCardF1TopShaft"
-            data-tooltip="백스윙 탑 클럽 샤프트 각도 (영상 수평 = 0° 기준)&#10;산출: 양손 중심(그립)→클럽헤드 벡터의 수평 편각&#10;◎ 드라이버 만점: -3°~+5° (−20° 이하 / +20° 이상 0점)&#10;◎ 아이언 만점: 0°~+18° (−10° 이하 / +35° 이상 0점)&#10;음수는 화면상 오버스윙 주의, 양수는 수평에 못 미치는 컴팩트 탑입니다. 범위 밖은 S자 감점합니다.&#10;잠정 2D 기준이며 촬영 각도·카메라 기울기에 영향을 받습니다. 축 안정성, 실제 스윙 평면이나 정타율을 이 각도만으로 판정하지 않습니다.">샤프트 수평(탑): -</div>
+            data-tooltip="백스윙 탑 클럽 샤프트 각도 (영상 수평 = 0° 기준)&#10;산출: 양손 중심(그립)→클럽헤드 벡터의 수평 편각&#10;고정 뷰 F1 점수는 B/정면 투영을 사용합니다.&#10;◎ 드라이버 만점: -3°~+5° (−20° 이하 / +20° 이상 0점)&#10;◎ 아이언 만점: 0°~+18° (−10° 이하 / +35° 이상 0점)&#10;음수는 화면상 오버스윙 주의, 양수는 수평에 못 미치는 컴팩트 탑입니다. 범위 밖은 S자 감점합니다.&#10;잠정 2D 기준이며 촬영 각도·카메라 기울기에 영향을 받습니다. 축 안정성, 실제 스윙 평면이나 정타율을 이 각도만으로 판정하지 않습니다.">샤프트 수평(탑): -</div>
           <div class="analysis-metric" id="analysisDeltaCardF1C7XY"
                data-tooltip="어드레스→백스윙 탑 C7 좌우(X)/상하(Y) 변위 — 기준선 길이 대비 %&#10;같은 파일 A/B는 A 기준선을 공통 사용하고, 다른 파일은 A/B 각 기준선을 적용합니다. 기준선은 크기만 보정하며 영상 구도·원점은 자동 정렬하지 않습니다.&#10;◎ 각 축 변위 2% 미만: 만점&#10;◎ 1% 증가마다 완만한 감점(12%에서 0점)">C7 변위(X/Y): -</div>
         </div>
@@ -3729,6 +3729,7 @@
     '◎ 1% 증가마다 완만한 감점(12%에서 0점)': '◎ Gradual deduction for each 1% increase (0 at 12%)',
     '백스윙 탑 클럽 샤프트 각도 (지면 수평 = 0° 기준)': 'Club-shaft angle at the top (0° = level with the ground)',
     '산출: 양손 중심(그립)→클럽헤드 벡터의 수평 편각': 'Calculation: horizontal angle of the vector from hand center (grip) to clubhead',
+    '고정 뷰 F1 점수는 B/정면 투영을 사용합니다.': 'Fixed-view F1 scoring uses the B/front projection.',
     '백스윙 탑 클럽 샤프트 각도 (영상 수평 = 0° 기준)': 'Club-shaft angle at the top (0° = horizontal in the image)',
     '◎ 드라이버 만점: -3°~+5° (−20° 이하 / +20° 이상 0점)': '◎ Driver full credit: -3° to +5° (zero at −20° or below / +20° or above)',
     '◎ 아이언 만점: 0°~+18° (−10° 이하 / +35° 이상 0점)': '◎ Iron full credit: 0° to +18° (zero at −10° or below / +35° or above)',
@@ -4730,7 +4731,7 @@
     impact: ['c7', 'pelvis', 'handCenter', 'clubHead', 'leftShoulder', 'leftWrist'],
   };
   const UNIFIED_SIDE_METRICS = {
-    frame1: ['spineAngleDeg', 'topShaftAngleDeg'], frame2: ['laggingAngleDeg'],
+    frame1: ['spineAngleDeg'], frame2: ['laggingAngleDeg'],
     frame3: ['kneeExtensionDeg'], frame4: ['armShaftAngleDeg'],
     frame5: ['shaftAngleDeg', 'lagAngleDeg5'], frame6: [],
   };
@@ -8865,7 +8866,7 @@
           : '어깨회전: 데이터 부족';
       if (analysisDeltaCardF1TopShaft) analysisDeltaCardF1TopShaft.textContent =
         fm.topShaftAngleDeg != null
-          ? `${getSwingUiText('샤프트 수평(탑)', 'Top shaft angle')}: ${formatDelta(fm.topShaftAngleDeg)}° (${getSwingUiText('만점 범위', 'full-score range')} ${getSelectedAnalysisClubType() === 'driver' ? '-3°~+5°' : '0°~+18°'})${getSelectedAnalysisClubType() === 'iron' && fm.topShaftAngleDeg < 0 ? getSwingUiText(' · 화면상 오버스윙 주의', ' · Apparent overswing: review') : ''}`
+          ? `${getSwingUiText('샤프트 수평(탑)', 'Top shaft angle')}: ${formatDelta(fm.topShaftAngleDeg)}°${isFixedViewWorkflow() ? ` (${getSwingUiText('점수 기준: B/정면', 'score source: B/front')})` : ''} (${getSwingUiText('만점 범위', 'full-score range')} ${getSelectedAnalysisClubType() === 'driver' ? '-3°~+5°' : '0°~+18°'})${getSelectedAnalysisClubType() === 'iron' && fm.topShaftAngleDeg < 0 ? getSwingUiText(' · 화면상 오버스윙 주의', ' · Apparent overswing: review') : ''}`
           : '샤프트 수평(탑): 데이터 부족(6단계 그립/클럽헤드 필요)';
       if (analysisDeltaCardF1C7XY) analysisDeltaCardF1C7XY.textContent =
         (fm.c7XPercent != null && fm.c7YPercent != null)
@@ -11979,7 +11980,7 @@
     if (Math.abs(p3[0].y - transition[0].y) / torso > 0.35) {
       return { error: 'P5 프레임의 손 높이가 백스윙 P3와 다릅니다. 리드팔이 지면과 평행해지는 프레임을 선택하세요.' };
     }
-    const shaftAngle = points => Math.atan2(Math.abs(points[1].y - points[0].y), Math.abs(points[1].x - points[0].x) * backswingAspect) * 180 / Math.PI;
+    const shaftAngle = points => getShaftAngleIfReliable(points, backswingAspect);
     const addressFrontDirection = Math.sign(ball.x - elbow.x) || Math.sign(ball.x - addressHand.x);
     if (!addressFrontDirection) return { error: '어드레스 공과 손/팔꿈치의 좌우 방향을 구분할 수 없습니다. 어드레스 기준점을 다시 선택하세요.' };
     const torsoAspect = Math.hypot((topC7.x - ball.x) * backswingAspect, topC7.y - ball.y);
@@ -12024,14 +12025,21 @@
     const uprightRatio = (addressHand.y - top[1].y) / torso;
     const uprightThreshold = 0.45;
     const upright = uprightRatio > uprightThreshold;
-    const p4ToP5ShallowDelta = shaftAngle(p4) - shaftAngle(transition);
+    const p4Angle = shaftAngle(p4);
     const p5Angle = shaftAngle(transition);
     const p6Angle = shaftAngle(downP6);
-    const p5ToP6ShallowDelta = p5Angle - p6Angle;
-    const shallowFit = (
-      clamp(p4ToP5ShallowDelta / 12, 0, 1)
-      + clamp(p5ToP6ShallowDelta / 30, 0, 1)
-    ) / 2;
+    const p4ToP5ShallowDelta = hasMetric(p4Angle) && hasMetric(p5Angle) ? p4Angle - p5Angle : null;
+    const p5ToP6ShallowDelta = hasMetric(p5Angle) && hasMetric(p6Angle) ? p5Angle - p6Angle : null;
+    const shallowEvidence = [
+      hasMetric(p4ToP5ShallowDelta) ? clamp(p4ToP5ShallowDelta / 12, 0, 1) : null,
+      hasMetric(p5ToP6ShallowDelta) ? clamp(p5ToP6ShallowDelta / 30, 0, 1) : null,
+    ].filter(hasMetric);
+    if (!shallowEvidence.length) {
+      return { error: getSwingUiText(
+        'P4–P6 샤프트 점 간격이 너무 짧아 각도 판정을 보류합니다. 각 자세에서 손과 클럽헤드가 분리된 프레임을 선택하세요.',
+        'Shaft-angle classification is unavailable because the P4–P6 point spans are too short. Choose frames where the hands and clubhead are distinguishable.') };
+    }
+    const shallowFit = shallowEvidence.reduce((sum, value) => sum + value, 0) / shallowEvidence.length;
     const shallow = shallowFit >= 0.5;
     const p5ToP6HandPathAngle = Math.atan2(downP6[0].y - transition[0].y, (downP6[0].x - transition[0].x) * backswingAspect) * 180 / Math.PI;
     const p5ToP6ClubPathAngle = Math.atan2(downP6[1].y - transition[1].y, (downP6[1].x - transition[1].x) * backswingAspect) * 180 / Math.PI;
@@ -12067,8 +12075,18 @@
       nearMatch = true;
       nearestScore = Math.round(bestCandidate.fit * 100);
     }
-    return { type, profileCode, nearMatch, nearestScore, candidateGap, bestCandidateFit: bestCandidate.fit, outside, outsideRatio, p1Takeaway, p1ForwardOutlier, p1HeadOffsetRatio, plane, upright, shallow, p3ReturnDistance, p3ReturnScore, elbowAngle, lowerAngle, upperAngle, planeChecks, p4Angle: shaftAngle(p4), p5Angle, p6Angle, p4ToP5ShallowDelta, p5ToP6ShallowDelta, p5ToP6HandPathAngle, p5ToP6ClubPathAngle,
+    return { type, profileCode, nearMatch, nearestScore, candidateGap, bestCandidateFit: bestCandidate.fit, outside, outsideRatio, p1Takeaway, p1ForwardOutlier, p1HeadOffsetRatio, plane, upright, shallow, p3ReturnDistance, p3ReturnScore, elbowAngle, lowerAngle, upperAngle, planeChecks, p4Angle, p5Angle, p6Angle, p4ToP5ShallowDelta, p5ToP6ShallowDelta, p5ToP6HandPathAngle, p5ToP6ClubPathAngle,
       ...computeBackswingDeliveryObservations(frames, backswingAspect) };
+  }
+
+  function getShaftAngleIfReliable(points, aspect) {
+    if (!Array.isArray(points) || points.length < 2
+      || ![points[0]?.x, points[0]?.y, points[1]?.x, points[1]?.y, aspect].every(Number.isFinite)
+      || aspect <= 0) return null;
+    const dx = Math.abs(points[1].x - points[0].x) * aspect;
+    const dy = Math.abs(points[1].y - points[0].y);
+    if (Math.hypot(dx, dy) < 0.02) return null;
+    return Math.atan2(dy, dx) * 180 / Math.PI;
   }
 
   function computeBackswingDeliveryObservations(frames, aspect) {
@@ -12930,9 +12948,11 @@
     const classificationNote = result.nearMatch
       ? uiLanguage === 'en' ? `Closest pattern: ${translateUiText(result.type)} (${result.nearestScore}% fit). ` : `가장 가까운 유형에 근접 판정: ${result.type} (기준 적합도 ${result.nearestScore}%). `
       : result.type ? '' : uiLanguage === 'en' ? 'The video does not match any of the five defined patterns. ' : '다섯 패턴의 영상상 조건에 부합하지 않습니다. ';
+    const formatShaftAngle = angle => hasMetric(angle) ? `${angle.toFixed(1)}°`
+      : getSwingUiText('보류(점 간격 부족)', 'withheld (points too close)');
     detail.textContent = uiLanguage === 'en'
-      ? `${classificationNote}On-Plane Corridor ${result.plane ? 'passed all phases' : 'has deviations'} (${translatedCorridor}) · P1 clubhead path relative to ball: ${p1TakeawayText} (${(result.p1HeadOffsetRatio * 100).toFixed(1)}% torso; straight tolerance ±${(BACKSWING_P1_PATH_THRESHOLD * 100).toFixed(0)}%)${p1ForwardNote} · Clubhead forward of the hands at P2: ${result.outside ? 'yes' : 'no'} (${(result.outsideRatio * 100).toFixed(1)}% torso; threshold ${(BACKSWING_OUTSIDE_THRESHOLD * 100).toFixed(0)}%) · Shaft angles P4/P5/P6: ${result.p4Angle.toFixed(1)}° / ${result.p5Angle.toFixed(1)}° / ${result.p6Angle.toFixed(1)}°; P5→P6 shallowing: ${result.p5ToP6ShallowDelta.toFixed(1)}° · P5→P6 hand/clubhead path angles: ${result.p5ToP6HandPathAngle.toFixed(1)}° / ${result.p5ToP6ClubPathAngle.toFixed(1)}° · Address reference-line lower angle ${result.lowerAngle.toFixed(1)}° / elbow ${result.elbowAngle.toFixed(1)}° / upper angle ${result.upperAngle.toFixed(1)}° · Top hand height: ${result.upright ? 'high' : 'typical'} · P3 hand return consistency: ${(result.p3ReturnScore * 100).toFixed(1)}% (${result.p3ReturnDistance.toFixed(3)} torso lengths).`
-      : `${classificationNote}On-Plane Corridor ${result.plane ? '전 구간 통과' : '구간 이탈'} (${translatedCorridor}) · P1 공 기준 클럽헤드 경로: ${p1TakeawayText} (몸통 길이 대비 ${(result.p1HeadOffsetRatio * 100).toFixed(1)}%, 일직선 허용폭 ±${(BACKSWING_P1_PATH_THRESHOLD * 100).toFixed(0)}%)${p1ForwardNote} · P2 클럽헤드 전방 위치 ${result.outside ? '해당' : '미해당'} (손 대비 ${(result.outsideRatio * 100).toFixed(1)}% 몸통 길이, 판정 기준 ${(BACKSWING_OUTSIDE_THRESHOLD * 100).toFixed(0)}%) · P4/P5/P6 샤프트 각 ${result.p4Angle.toFixed(1)}° / ${result.p5Angle.toFixed(1)}° / ${result.p6Angle.toFixed(1)}°, P5→P6 샬로잉 변화 ${result.p5ToP6ShallowDelta.toFixed(1)}° · P5→P6 손/클럽헤드 이동 경로각 ${result.p5ToP6HandPathAngle.toFixed(1)}° / ${result.p5ToP6ClubPathAngle.toFixed(1)}° · 어드레스 기준선 각도 하한 ${result.lowerAngle.toFixed(1)}° / 엘보 ${result.elbowAngle.toFixed(1)}° / 상한 ${result.upperAngle.toFixed(1)}° · 탑 손 높이 ${result.upright ? '높음' : '일반'} · P3 손 복귀 일치도 ${(result.p3ReturnScore * 100).toFixed(1)}% (몸통 길이 대비 편차 ${result.p3ReturnDistance.toFixed(3)}).`;
+      ? `${classificationNote}On-Plane Corridor ${result.plane ? 'passed all phases' : 'has deviations'} (${translatedCorridor}) · P1 clubhead path relative to ball: ${p1TakeawayText} (${(result.p1HeadOffsetRatio * 100).toFixed(1)}% torso; straight tolerance ±${(BACKSWING_P1_PATH_THRESHOLD * 100).toFixed(0)}%)${p1ForwardNote} · Clubhead forward of the hands at P2: ${result.outside ? 'yes' : 'no'} (${(result.outsideRatio * 100).toFixed(1)}% torso; threshold ${(BACKSWING_OUTSIDE_THRESHOLD * 100).toFixed(0)}%) · Shaft angles P4/P5/P6: ${formatShaftAngle(result.p4Angle)} / ${formatShaftAngle(result.p5Angle)} / ${formatShaftAngle(result.p6Angle)}; P5→P6 shallowing: ${formatShaftAngle(result.p5ToP6ShallowDelta)} · P5→P6 hand/clubhead path angles: ${result.p5ToP6HandPathAngle.toFixed(1)}° / ${result.p5ToP6ClubPathAngle.toFixed(1)}° · Address reference-line lower angle ${result.lowerAngle.toFixed(1)}° / elbow ${result.elbowAngle.toFixed(1)}° / upper angle ${result.upperAngle.toFixed(1)}° · Top hand height: ${result.upright ? 'high' : 'typical'} · P3 hand return consistency: ${(result.p3ReturnScore * 100).toFixed(1)}% (${result.p3ReturnDistance.toFixed(3)} torso lengths).`
+      : `${classificationNote}On-Plane Corridor ${result.plane ? '전 구간 통과' : '구간 이탈'} (${translatedCorridor}) · P1 공 기준 클럽헤드 경로: ${p1TakeawayText} (몸통 길이 대비 ${(result.p1HeadOffsetRatio * 100).toFixed(1)}%, 일직선 허용폭 ±${(BACKSWING_P1_PATH_THRESHOLD * 100).toFixed(0)}%)${p1ForwardNote} · P2 클럽헤드 전방 위치 ${result.outside ? '해당' : '미해당'} (손 대비 ${(result.outsideRatio * 100).toFixed(1)}% 몸통 길이, 판정 기준 ${(BACKSWING_OUTSIDE_THRESHOLD * 100).toFixed(0)}%) · P4/P5/P6 샤프트 각 ${formatShaftAngle(result.p4Angle)} / ${formatShaftAngle(result.p5Angle)} / ${formatShaftAngle(result.p6Angle)}, P5→P6 샬로잉 변화 ${formatShaftAngle(result.p5ToP6ShallowDelta)} · P5→P6 손/클럽헤드 이동 경로각 ${result.p5ToP6HandPathAngle.toFixed(1)}° / ${result.p5ToP6ClubPathAngle.toFixed(1)}° · 어드레스 기준선 각도 하한 ${result.lowerAngle.toFixed(1)}° / 엘보 ${result.elbowAngle.toFixed(1)}° / 상한 ${result.upperAngle.toFixed(1)}° · 탑 손 높이 ${result.upright ? '높음' : '일반'} · P3 손 복귀 일치도 ${(result.p3ReturnScore * 100).toFixed(1)}% (몸통 길이 대비 편차 ${result.p3ReturnDistance.toFixed(3)}).`;
     disclosure.append(title, detail);
     backswingResult.replaceChildren(disclosure, createBackswingDeliveryCard(result));
   }
