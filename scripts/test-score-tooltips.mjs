@@ -37,7 +37,7 @@ function setup() {
     getDistanceMotionSummary: () => ({ score: 8.5, c7HandExtension: { available: true, changePoints: 6.2, score: 10 } }),
     formatDistanceMotionSummary: () => 'detail',
   });
-  for (const name of ['setScoreExplanation', 'updateSwingBalanceDisplay', 'updateSegmentScoresDisplay']) {
+  for (const name of ['getFrameMotionExplanation', 'setScoreExplanation', 'updateSwingBalanceDisplay', 'updateSegmentScoresDisplay']) {
     const source = html.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }`));
     assert.ok(source, name);
     vm.runInContext(source[0], c);
@@ -46,13 +46,38 @@ function setup() {
 }
 
 test('score triggers support hover and keyboard focus', () => {
-  for (const id of ['analysisSegmentAverage', 'analysisModernSwingProximity']) {
+  for (const id of ['analysisSegmentAverage', 'analysisModernSwingProximity',
+    ...Array.from({ length: 6 }, (_, index) => `analysisSegmentScoreF${index + 1}`),
+    'analysisDeltaCardF5Score', 'analysisDeltaCardF6Score']) {
     const tag = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`))?.[0];
     assert.match(tag, /analysis-score-hover/);
     assert.match(tag, /tabindex="0"/);
   }
   assert.match(html, /analysis-score-hover\[data-tooltip\]:hover::before/);
   assert.match(html, /analysis-score-hover\[data-tooltip\]:focus::before/);
+  for (let frame = 1; frame <= 4; frame++) {
+    const tag = html.match(new RegExp(`<[^>]*id="analysisDeltaCardF${frame}Score"[^>]*>`))?.[0];
+    assert.match(tag, /tabindex="0"/);
+  }
+  assert.match(html, /analysis-metric\[data-tooltip\]:focus::before/);
+});
+
+test('frame motion explanations vary with the score and avoid scoring criteria', () => {
+  const { c } = setup();
+  for (let frame = 1; frame <= 6; frame++) {
+    const high = c.getFrameMotionExplanation(`frame${frame}`, 9.5);
+    const low = c.getFrameMotionExplanation(`frame${frame}`, 5);
+    assert.notEqual(high, low);
+    assert.match(high, /동작에 가까운 편/);
+    assert.match(low, /스윙 자세를 다시 확인/);
+    assert.doesNotMatch(high, /가중치|만점 기준|%|[0-9]+점/);
+    assert.equal(c.getFrameMotionExplanation(`frame${frame}`, null), '');
+  }
+  assert.match(c.getFrameMotionExplanation('frame1', 9), /백스윙 탑/);
+  assert.match(c.getFrameMotionExplanation('frame6', 9), /임팩트/);
+  assert.match(c.getFrameMotionExplanation('frame1', 8.96), /동작에 가까운 편/);
+  c.getSwingUiText = (ko, en) => en;
+  assert.match(c.getFrameMotionExplanation('frame2', 8), /transition/);
 });
 
 test('proximity contribution is attached to the score rather than displayed as a note', () => {
@@ -92,6 +117,7 @@ test('F6 display remains observation-only even with a legacy corrected score', (
   c.getActive2dCorrectionOverride = () => ({ scores: { frame6: 0.8 } });
   c.updateSegmentScoresDisplay();
   assert.equal(c.analysisSegmentScoreF6.textContent, 'F6: 관측 전용');
+  assert.equal(c.analysisSegmentScoreF6.attributes['data-tooltip'], undefined);
 });
 
 test('an active 2D correction override replaces mapped displays and marks them', () => {
@@ -107,6 +133,7 @@ test('an active 2D correction override replaces mapped displays and marks them',
   });
   c.updateSegmentScoresDisplay();
   assert.equal(c.analysisSegmentScoreF1.textContent, 'F1: 8.4(2D보정)');
+  assert.match(c.analysisSegmentScoreF1.attributes['data-tooltip'], /대체로 가까우나/);
   assert.match(c.analysisSegmentAverage.textContent, /7\.7 \/ 10\(2D보정\)/);
   assert.match(c.analysisSegmentAverage.attributes['data-tooltip'], /\+3\.1%p \(2\.8\/10\)는 참고 관측/);
   assert.match(ids.analysisBonusReference.textContent, /^2D 왜곡 보정 적용/);
@@ -118,7 +145,23 @@ test('an active 2D correction override replaces mapped displays and marks them',
   c.getActive2dCorrectionOverride = () => null;
   c.updateSegmentScoresDisplay();
   assert.equal(c.analysisSegmentScoreF1.textContent, 'F1: 측정 불가');
+  assert.equal(c.analysisSegmentScoreF1.attributes['data-tooltip'], undefined);
   assert.match(c.analysisSegmentAverage.textContent, /8\.5 \/ 10$/);
   c.updateSwingBalanceDisplay();
   assert.equal(ids.analysisModernSwingProximity.textContent, '90.0%');
+});
+
+test('frame summaries use their displayed score and clear stale tooltips', () => {
+  const { c } = setup();
+  c.analysisSegmentScoreF2 = element();
+  c.analysisSegmentScoreF6 = element();
+  c.unifiedFrameSession = { completed: true };
+  c.getStoredSegmentScore = frame => ({ frame2: 6.5, frame6: 9.5 })[frame] ?? null;
+  c.updateSegmentScoresDisplay();
+  assert.match(c.analysisSegmentScoreF2.attributes['data-tooltip'], /자세를 다시 확인/);
+  assert.match(c.analysisSegmentScoreF6.attributes['data-tooltip'], /동작에 가까운 편/);
+  c.getStoredSegmentScore = () => null;
+  c.updateSegmentScoresDisplay();
+  assert.equal(c.analysisSegmentScoreF2.attributes['data-tooltip'], undefined);
+  assert.equal(c.analysisSegmentScoreF6.attributes['data-tooltip'], undefined);
 });
