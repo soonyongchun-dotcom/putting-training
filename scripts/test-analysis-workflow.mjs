@@ -350,7 +350,7 @@ test('saved motion selector includes every analysis phase and seeks each video t
   assert.equal(c.sideVideo.currentTime, 5.75);
   assert.equal(c.frontVideo.paused, true);
   assert.equal(c.sideVideo.paused, true);
-  assert.equal(status.textContent, 'top · A: moved · B: moved');
+  assert.equal(status.textContent, 'A: moved · B: moved');
 });
 
 test('saved motion lookup uses only matching video identities and legacy saved poses', () => {

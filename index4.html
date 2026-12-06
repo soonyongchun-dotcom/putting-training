@@ -2472,10 +2472,10 @@
             <option value="impact">임팩트(P7)</option>
           </select>
         </label>
-        <label>입력 역할
+        <label>포인트 입력 시점
           <select id="fixedEngineInputView">
-            <option value="front">① 기준 모션</option>
-            <option value="side">② 비교 모션</option>
+            <option value="front">① 기준 시점</option>
+            <option value="side">② 비교 시점</option>
           </select>
         </label>
         <span id="analysisMotionPlaybackStatus" role="status" aria-live="polite"></span>
@@ -5844,7 +5844,7 @@
       }
     }));
     if (generation !== savedAnalysisMotionSeekGeneration) return;
-    status.textContent = `${getIntegratedPhaseLabel(phase)} · ${results.filter(Boolean).join(' · ')}`;
+    status.textContent = results.filter(Boolean).join(' · ');
   }
 
   function seekSelectedFixedEnginePose() {
@@ -5880,6 +5880,8 @@
   function updateFixedEngineControls() {
     const fixed = isFixedViewWorkflow();
     document.body.dataset.videoWorkflow = fixed ? 'fixed-views' : 'legacy-pair';
+    const sectionTitle = document.getElementById('analysisFrontSectionTitle');
+    if (sectionTitle) sectionTitle.hidden = fixed;
     const controls = document.getElementById('fixedEngineControls');
     if (controls) controls.hidden = !fixed || backswingActive || swingCompareActive;
     const captureControls = document.getElementById('landmarkCaptureControls');
@@ -5887,9 +5889,6 @@
     const selector = document.getElementById('fixedEngineInputView');
     if (selector) {
       selector.value = fixedEngineInputView;
-      for (const option of selector.options) {
-        option.textContent = getIntegratedPhaseLabel(UNIFIED_FRAME_PAIRS[selectedSegment][option.value === 'side' ? 1 : 0]);
-      }
     }
     const motionSelector = document.getElementById('analysisMotionSelect');
     if (motionSelector) {
@@ -6048,7 +6047,7 @@
       const nextStep = complete ? getNextIntegratedEngineStep() : null;
       const message = getUnifiedInputGuide('front') + '\n' + getUnifiedInputGuide('side');
       analysisGuide.textContent = message;
-      analysisGuideStep.textContent = getIntegratedPhaseLabel(unifiedFrameSession.phase);
+      analysisGuideStep.textContent = '';
       analysisGuideNextBtn.textContent = !complete
         ? getSwingUiText('누락점 확인·관측 불가', 'Review missing / unobservable')
         : nextStep ? getSwingUiText('다음 모션', 'Next motion') : getSwingUiText('결과 계산', 'Calculate results');
@@ -16457,6 +16456,7 @@
           motionAnalysisFrame = null;
         }
         selectedSegment = e.target.value;
+        updateFixedEngineControls();
         if (['frame1', 'frame2', 'frame3', 'frame4'].includes(selectedSegment)) lastDistanceSegment = selectedSegment;
         else if (['frame5', 'frame6'].includes(selectedSegment)) lastConsistencySegment = selectedSegment;
         const savedFront = frameStateHistory.front[selectedSegment];
@@ -16476,6 +16476,7 @@
       }
       if (isFixedViewWorkflow() && unifiedFrameSession) {
         selectedSegment = e.target.value;
+        updateFixedEngineControls();
         if (unifiedFrameSession.active) beginIntegratedEnginePose(fixedEngineInputView);
         else {
           unifiedFrameSession.phase = UNIFIED_FRAME_PAIRS[selectedSegment][fixedEngineInputView === 'side' ? 1 : 0];

@@ -195,6 +195,40 @@ test('fixed guides name physical B, the motion, temporal role and actual next jo
   assert.match(c.getFixedEngineGuideMessage(), /numeric observations.*release-shape score/);
 });
 
+test('fixed engine status refreshes as soon as the selected frame changes', () => {
+  const listener = html.match(
+    /if \(analysisSegmentSelect\) \{\s*analysisSegmentSelect\.addEventListener\('change', \(e\) => \{([\s\S]*?)\n    \}\);/
+  );
+  assert.ok(listener);
+  const calls = [];
+  const c = vm.createContext({
+    cancelPointer() {},
+    isFixedViewWorkflow: () => true,
+    unifiedFrameSession: null,
+    backswingActive: false,
+    swingCompareActive: false,
+    motionAnalysisFrame: null,
+    selectedSegment: 'frame1',
+    fixedEngineInputView: 'front',
+    lastDistanceSegment: 'frame1',
+    lastConsistencySegment: 'frame5',
+    frameStateHistory: { front: {}, side: {} },
+    frontPoints: [], frontLines: [], sidePoints: [], sideLines: [],
+    frameEditMode: false,
+    copyProjectValue: value => value,
+    updateFixedEngineControls() { calls.push(['refresh', c.selectedSegment]); },
+    beginIntegratedEnginePose() { calls.push(['begin', c.selectedSegment]); },
+    drawOverlay() {},
+    frontCtx: {}, frontCanvas: {}, frontVideo: {}, frontZoom: 1,
+    sideCtx: {}, sideCanvas: {}, sideVideo: {}, sideZoom: 1,
+  });
+  const onChange = vm.runInContext(`(e) => {${listener[1]}}`, c);
+
+  onChange({ target: { value: 'frame2' } });
+
+  assert.deepEqual(calls, [['refresh', 'frame2'], ['begin', 'frame2']]);
+});
+
 test('B click and long-press route to the selected reference slot, never A or the inactive slot', () => {
   const { c } = setup(['onCanvasClick', 'startPointer', 'canSelectFixedEnginePoint', 'getVideoMetrics']);
   c.engineVideoWorkflow = 'fixed-views';
@@ -650,14 +684,19 @@ test('paired guides name the next point, completed pose and next actual motion w
     style: {}, classList: { add() {} },
   };
   controls.fixedEngineControls = {};
+  controls.analysisFrontSectionTitle = {};
   controls.landmarkCaptureControls = {};
   controls.fixedEngineInputStatus = {};
-  controls.fixedEngineInputView = { options: [{ value: 'front' }, { value: 'side' }] };
+  controls.fixedEngineInputView = { options: [
+    { value: 'front', textContent: '① 기준 시점' },
+    { value: 'side', textContent: '② 비교 시점' },
+  ] };
   c.document.body = { dataset: {} };
   c.document.querySelector = () => null;
   c.unifiedFrameSession = { integrated: true, active: true, phase: 'address',
     poses: { front: {}, side: {} } };
   c.renderUnifiedFrameInput();
+  assert.equal(c.analysisGuideStep.textContent, '');
   assert.equal(controls.frontGuideBubble.textContent, 'A side · F1 address · C7 (neck base) (1/7)');
   assert.equal(c.analysisGuide.textContent.split('\n').length, 2);
   c.unifiedFrameSession.poses.front.address = {
@@ -672,13 +711,18 @@ test('paired guides name the next point, completed pose and next actual motion w
     };
   }
   c.renderUnifiedFrameInput();
+  assert.equal(c.analysisGuideStep.textContent, '');
   assert.equal(controls.sideGuideBubble.textContent, 'B front · F1 address · Complete');
   assert.equal(c.analysisGuide.textContent.split('\n').length, 2);
   assert.equal(c.analysisGuideNextBtn.textContent, 'Next motion');
   c.updateFixedEngineControls();
+  assert.equal(controls.analysisFrontSectionTitle.hidden, true);
   assert.equal(controls.landmarkCaptureControls.hidden, true);
   assert.equal(controls.fixedEngineInputStatus.hidden, true);
-  assert.deepEqual(controls.fixedEngineInputView.options.map(option => option.textContent), ['address', 'top']);
+  assert.deepEqual(controls.fixedEngineInputView.options.map(option => option.textContent), ['① 기준 시점', '② 비교 시점']);
+  c.engineVideoWorkflow = 'legacy-pair';
+  c.updateFixedEngineControls();
+  assert.equal(controls.analysisFrontSectionTitle.hidden, false);
   c.unifiedFrameSession.active = false;
   c.unifiedFrameSession.completed = true;
   c.renderUnifiedFrameInput();
