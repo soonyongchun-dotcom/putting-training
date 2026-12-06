@@ -356,6 +356,17 @@
     border-radius: 8px;
     touch-action: none; /* allow drawing on mobile without the browser intercepting gestures */
   }
+  .video-magnifier {
+    display: none;
+    width: 144px;
+    height: 144px;
+    border: 2px solid #ffd54a;
+    border-radius: 6px;
+    box-sizing: border-box;
+    background: #000;
+    pointer-events: none;
+    z-index: 6;
+  }
   .video-guide-bubble {
     position: absolute;
     top: 8px;
@@ -2241,6 +2252,7 @@
     <div class="video-stage">
       <video id="frontVideo" playsinline></video>
       <canvas id="frontCanvas"></canvas>
+      <canvas class="video-magnifier" id="frontMagnifier" aria-hidden="true"></canvas>
       <div class="video-guide-bubble" id="frontGuideBubble"></div>
     </div>
     <div class="video-controls">
@@ -2276,6 +2288,7 @@
     <div class="video-stage">
       <video id="sideVideo" playsinline></video>
       <canvas id="sideCanvas"></canvas>
+      <canvas class="video-magnifier" id="sideMagnifier" aria-hidden="true"></canvas>
       <div class="video-guide-bubble" id="sideGuideBubble"></div>
     </div>
     <div class="video-controls">
@@ -15001,6 +15014,78 @@
 
     return { x, y };
   }
+
+  function setupVideoMagnifier(canvas, video, magnifier, zoomGetter, zoomControl) {
+    const ctx = magnifier.getContext('2d');
+    let timer = null;
+    let visible = false;
+    function hide() {
+      clearTimeout(timer);
+      timer = null;
+      visible = false;
+      magnifier.style.display = 'none';
+    }
+    function draw(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const pos = getNormalizedCoords({ clientX, clientY }, canvas, video, zoomGetter());
+      const size = Math.min(144, rect.width - 8, rect.height - 8);
+      if (!video.paused || video.seeking || video.readyState < 2 || !pos || size < 60
+        || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+        hide();
+        return;
+      }
+      const stageRect = canvas.parentElement.getBoundingClientRect();
+      const x = clientX - stageRect.left;
+      const y = clientY - stageRect.top;
+      const left = x + 20 + size <= stageRect.width ? x + 20 : x - size - 20;
+      const top = y - size - 20 >= 0 ? y - size - 20 : y + 20;
+      magnifier.style.width = `${size}px`;
+      magnifier.style.height = `${size}px`;
+      magnifier.style.left = `${Math.max(0, Math.min(stageRect.width - size, left))}px`;
+      magnifier.style.top = `${Math.max(0, Math.min(stageRect.height - size, top))}px`;
+      magnifier.width = Math.round(size * 2);
+      magnifier.height = Math.round(size * 2);
+      const metrics = getVideoMetrics(video, rect.width, rect.height, zoomGetter());
+      const scale = 3;
+      ctx.setTransform(magnifier.width / size, 0, 0, magnifier.height / size, 0, 0);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(video, size / 2 - pos.x * metrics.drawWidth * scale,
+        size / 2 - pos.y * metrics.drawHeight * scale,
+        metrics.drawWidth * scale, metrics.drawHeight * scale);
+      ctx.strokeStyle = '#ffd54a';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(size / 2 - 10, size / 2);
+      ctx.lineTo(size / 2 + 10, size / 2);
+      ctx.moveTo(size / 2, size / 2 - 10);
+      ctx.lineTo(size / 2, size / 2 + 10);
+      ctx.stroke();
+      magnifier.style.display = 'block';
+      visible = true;
+    }
+    canvas.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse') return;
+      if (visible) {
+        draw(event.clientX, event.clientY);
+      } else {
+        clearTimeout(timer);
+        if (event.buttons || !video.paused || video.seeking || video.readyState < 2
+          || !getNormalizedCoords(event, canvas, video, zoomGetter())) return;
+        const { clientX, clientY } = event;
+        timer = setTimeout(() => draw(clientX, clientY), 400);
+      }
+    });
+    canvas.addEventListener('pointerleave', hide);
+    canvas.addEventListener('wheel', hide);
+    ['play', 'seeking', 'emptied'].forEach(event => video.addEventListener(event, hide));
+    zoomControl.addEventListener('input', hide);
+    window.addEventListener('resize', hide);
+    window.addEventListener('scroll', hide, true);
+  }
+
+  setupVideoMagnifier(frontCanvas, frontVideo, document.getElementById('frontMagnifier'), () => frontZoom, frontZoomRange);
+  setupVideoMagnifier(sideCanvas, sideVideo, document.getElementById('sideMagnifier'), () => sideZoom, sideZoomRange);
 
   function findNearestPointIndex(points, pos, drawWidth, drawHeight, radius = 12) {
     let nearest = -1;
