@@ -391,7 +391,7 @@ function validateCrossCorrectionData(data) {
   const frameLabels = [
     ['백스윙 탑 (P4)', 'Top of backswing (P4)'],
     ['다운스윙 중기 — 양손 허리 높이', 'Mid-downswing — hands at waist'],
-    ['임팩트 직전 (다운스윙 4/5)', 'Just before impact (late downswing)'],
+    ['임팩트 (P7)', 'Impact (P7)'],
     ['임팩트 (P7)', 'Impact (P7)'],
     ['다운스윙 중기 — 양손 허리 높이 (일관성)', 'Mid-downswing — hands at waist (consistency)'],
     ['임팩트 (P7, P6→P7 시퀀스)', 'Impact (P7, P6→P7 sequence)'],

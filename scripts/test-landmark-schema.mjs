@@ -536,9 +536,9 @@ function unifiedFixture(functions = []) {
 
 test('unified phases select each physical point once and remap all six front frame pairs', () => {
   const { c } = unifiedFixture();
-  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'preImpact', 'impact'];
+  const phases = ['address', 'top', 'downWaist', 'downP6', 'lateDown', 'impact'];
   assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('front', p).length, 0), 32);
-  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('side', p).length, 0), 44);
+  assert.equal(phases.reduce((n, p) => n + c.getUnifiedPointIds('side', p).length, 0), 40);
   assert.equal(c.getUnifiedPointIds('side', 'address').filter(id => id === 'c7').length, 1);
   for (const frame of frameIds) {
     for (const slot of ['front', 'side']) {
@@ -549,6 +549,27 @@ test('unified phases select each physical point once and remap all six front fra
   const addr1 = c.getUnifiedFramePoints('side', 'frame1', 'front').find(p => p.type === 'wrist');
   const addr4 = c.getUnifiedFramePoints('side', 'frame4', 'front').find(p => p.type === 'wrist');
   assert.deepEqual(clone(addr1), clone(addr4));
+});
+
+test('legacy F3 pre-impact leg landmarks remain readable after F3 switches to impact', () => {
+  const { c } = unifiedFixture(['validateUnifiedFrameSession', 'validateIntegratedPathPoses']);
+  const session = c.unifiedFrameSession;
+  session.version = 2;
+  session.integrated = true;
+  session.pathPoses = { front: {}, side: {} };
+  c.BACKSWING_PHASES = [];
+  for (const view of ['front', 'side']) {
+    const impact = session.poses[view].impact;
+    const preImpact = session.poses[view].preImpact;
+    for (const [index, id] of ['leftHip', 'leftKnee', 'leftAnkle'].entries()) {
+      impact.points = impact.points.filter(point => point.type !== id);
+      const point = preImpact.points.find(item => item.type === id);
+      point.x = 0.1 + index * 0.1;
+    }
+    const frame3 = c.getUnifiedFramePoints(view, 'frame3', 'side');
+    assert.deepEqual(clone(frame3.slice(0, 3).map(point => point.x)), [0.1, 0.2, 0.30000000000000004]);
+  }
+  assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity), true);
 });
 
 test('metric view selection uses side projection without moving front coordinates or choosing the best score', () => {
@@ -583,6 +604,41 @@ test('unified F1 shaft scoring uses B/front while spine angle keeps the A/DTL pr
   assert.equal(b.frameMetrics.metricSources.topShaftAngleDeg.view, 'B/front');
   assert.equal(b.frameMetrics.spineAngleDeg, a.frameMetrics.spineAngleDeg);
   assert.equal(b.frameMetrics.metricSources.spineAngleDeg.view, 'A/DTL');
+});
+
+test('unified F3 extension compares B/front late downswing and impact instead of A/DTL', () => {
+  const { c } = unifiedFixture(['applyUnifiedMetricViews']);
+  const coordinates = {
+    front: {
+      lateDown: [[0.2, 0.35], [0.5, 0.55], [0.5, 0.95]],
+      impact: [[0.4, 0.2], [0.5, 0.55], [0.5, 0.95]],
+    },
+    side: {
+      lateDown: [[0.2, 0.35], [0.5, 0.55], [0.55, 0.95]],
+      impact: [[0.45, 0.2], [0.5, 0.55], [0.5, 0.95]],
+    },
+  };
+  for (const [view, phases] of Object.entries(coordinates)) {
+    for (const [phase, points] of Object.entries(phases)) {
+      ['leftHip', 'leftKnee', 'leftAnkle'].forEach((id, index) => {
+        const point = c.unifiedFrameSession.poses[view][phase].points.find(item => item.type === id);
+        [point.x, point.y] = points[index];
+      });
+    }
+  }
+  const expectedA = c.getUnifiedCameraMetrics('side', 'frame3', 'front').kneeExtensionDeg;
+  const expectedB = c.getUnifiedCameraMetrics('side', 'frame3', 'side').kneeExtensionDeg;
+  const oldCameraA = c.getUnifiedCameraMetrics('front', 'frame3', 'front').kneeExtensionDeg;
+  const a = { frameMetrics: {} }, b = { frameMetrics: {} };
+
+  c.applyUnifiedMetricViews(a, b, 'frame3');
+
+  assert.equal(a.frameMetrics.kneeExtensionDeg, expectedA);
+  assert.equal(b.frameMetrics.kneeExtensionDeg, expectedB);
+  assert.notEqual(a.frameMetrics.kneeExtensionDeg, oldCameraA);
+  assert.equal(b.frameMetrics.metricSources.kneeExtensionDeg.view, 'B/front');
+  assert.equal(b.frameMetrics.metricSources.kneeExtensionDeg.sourceIdentity, c.videoFileIdentity.side);
+  assert.deepEqual([...b.frameMetrics.metricSources.kneeExtensionDeg.times], [15, 17]);
 });
 
 test('unified project round trips preserve independent camera times and reject source and point conflicts', () => {

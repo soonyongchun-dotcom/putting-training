@@ -562,7 +562,7 @@ test('real scoring pipeline recalculates available frames while preserving offic
   assert.equal(c.crossCorrectionContext, null);
 });
 
-test('integrated engine advances past completed or skipped points to the next incomplete phase', () => {
+test('integrated engine advances to the shared impact phase after the late-downswing pose', () => {
   const c = setup(); loadCalculators(c);
   c.unifiedFrameSession = { phase: 'lateDown', poses: { front: {}, side: {} } };
   c.selectedSegment = 'frame3';
@@ -576,16 +576,11 @@ test('integrated engine advances past completed or skipped points to the next in
       };
     }
   }
-  const preImpact = c.unifiedFrameSession.poses.side.preImpact;
-  const missing = preImpact.points.pop();
-  const skipped = preImpact.points.pop();
-  preImpact.skipped.push(skipped.type);
   const impact = c.unifiedFrameSession.poses.side.impact;
-  impact.points.pop();
-  assert.equal(c.getUnifiedNextPoint('side', 'preImpact'), missing.type);
-  assert.equal(c.getNextIntegratedEngineStep().phase, 'preImpact');
-  preImpact.skipped.push(missing.type);
-  assert.equal(c.getUnifiedNextPoint('side', 'preImpact'), undefined);
+  const missing = impact.points.pop();
+  const skipped = impact.points.pop();
+  impact.skipped.push(skipped.type);
+  assert.equal(c.getUnifiedNextPoint('side', 'impact'), missing.type);
   assert.equal(c.getNextIntegratedEngineStep().phase, 'impact');
 });
 
@@ -720,7 +715,7 @@ test('unified completion calculates all frames while graphs keep B coordinates a
     for (const [slot, index] of [['front', 0], ['side', 1]]) {
       assert.equal(c.frameStateHistory[slot][frame].sourceIdentity, 'front-video');
       const pair = { frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
-        frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+        frame3: ['lateDown', 'impact'], frame4: ['address', 'impact'],
         frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'] }[frame];
       assert.equal(c.frameStateHistory[slot][frame].videoTime, 11 + phases.indexOf(pair[index]));
     }
@@ -826,8 +821,8 @@ for (const sideOnly of [false, true]) test(sideOnly
   let engineClicks = 0;
   for (let step = 0; step < 14 && !c.unifiedFrameSession.completed; step++) {
     const phase = c.unifiedFrameSession.phase;
-    if (phase === 'downWaist' || phase === 'lateDown' || phase === 'preImpact') {
-      const time = phase === 'downWaist' ? 7.5 : phase === 'lateDown' ? 9.4 : 9.8;
+    if (phase === 'downWaist' || phase === 'lateDown') {
+      const time = phase === 'downWaist' ? 7.5 : 9.4;
       c.frontVideo.currentTime = time;
       c.sideVideo.currentTime = time + 20;
     }
@@ -836,12 +831,12 @@ for (const sideOnly of [false, true]) test(sideOnly
       while (c.unifiedFrameSession.phase === phase && (id = c.getUnifiedNextPoint(view))) {
         const [x, y] = positions[id];
         c.addUnifiedFramePoint(view, { x, y });
-        assert.ok(++engineClicks <= 59, c.statusSpan.textContent);
+        assert.ok(++engineClicks <= 55, c.statusSpan.textContent);
       }
     }
   }
-  assert.equal(engineClicks, 59);
-  assert.deepEqual(c.automaticPoses.slice(-7), ['address', 'top', 'downWaist', 'lateDown', 'preImpact', 'impact', 'downP6']);
+  assert.equal(engineClicks, 55);
+  assert.deepEqual(c.automaticPoses.slice(-6), ['address', 'top', 'downWaist', 'lateDown', 'impact', 'downP6']);
   assert.equal(c.unifiedFrameSession.completed, true, c.statusSpan.textContent);
   assert.equal(JSON.stringify(c.backswingClassification), decision, 'engine points never change the backswing classifier geometry');
   assert.equal(c.unifiedFrameSession.poses.side.top.points.find(p => p.type === 'handCenter'), savedHands);
@@ -851,7 +846,7 @@ for (const sideOnly of [false, true]) test(sideOnly
   c.setGuideState('front');
   assert.equal(c.unifiedFrameSession.completed, true, 'restoring or browsing the guide never reopens a completed input');
   const frontPath = c.getEngineHandPathData();
-  assert.equal(frontPath.points.length, 14, 'eleven genuine checkpoints plus waist/late/pre-impact measurements');
+  assert.equal(frontPath.points.length, 13, 'eleven genuine checkpoints plus waist/late-downswing measurements');
   assert.ok(frontPath.points.every(p => p.time >= 20), 'A timestamps never enter the B graph');
   assert.equal(c.frameStateHistory.front.frame6.videoTime, 29);
   assert.equal(c.frameStateHistory.side.frame6.videoTime, 30);
@@ -906,7 +901,7 @@ test('correction selector names the target motion and directs side alignment to 
   assert.equal(options.length, 6);
   assert.match(options[0].textContent, /백스윙 탑/);
   assert.match(options[1].textContent, /양손 허리 높이/);
-  assert.match(options[2].textContent, /임팩트 직전/);
+  assert.match(options[2].textContent, /임팩트/);
   assert.match(options[3].textContent, /임팩트/);
   assert.match(options[4].textContent, /양손 허리 높이/);
   assert.match(options[5].textContent, /임팩트/);
@@ -1348,7 +1343,7 @@ test('only old A-time pairs are reset; custom motion pairs, calibration and anal
   assert.equal(element('crossCorrectionFrontVideo').currentTime, 15.4, 'manual matched time takes priority over B');
 });
 
-test('every side motion uses its exact same-source checkpoint and never interpolates F3', () => {
+test('F3 B and impact frames use the exact same-source impact checkpoint', () => {
   const { c, element, fire, files } = setupEditor();
   files.side = { id: 'independent-side-source' };
   c.crossViewCorrectionData.entries = {};
@@ -1358,12 +1353,11 @@ test('every side motion uses its exact same-source checkpoint and never interpol
   };
   element('crossCorrectionSetup').open = true;
   fire('Setup', 'toggle');
-  const expected = [2, 3, 3, 4, 3, 4];
+  const expected = [2, 3, 4, 4, 3, 4];
   for (const [index, frame] of frames.entries()) {
     element('crossCorrectionFrame').value = frame;
     fire('Frame', 'change');
     assert.equal(element('crossCorrectionSideVideo').currentTime, expected[index], frame);
-    if (frame === 'frame3') assert.match(element('crossCorrectionStatus').textContent, /같은 원본의 저장 동작 없음/);
   }
 });
 

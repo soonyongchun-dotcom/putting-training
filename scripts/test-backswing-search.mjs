@@ -83,6 +83,14 @@ test('motion search anchors to the selected address frame instead of an earlier 
     'a matching saved backswing address can anchor the same source');
 });
 
+test('motion targets earlier than the previous selected checkpoint are rejected', () => {
+  const input = samples([...address, ...rise, ...fall]);
+  const targetIndex = context.findPoseTargetIndex(input, 'backswing25');
+  assert.equal(context.findPoseTargetIndex(input, 'backswing25', null, targetIndex), targetIndex);
+  assert.throws(() => context.findPoseTargetIndex(input, 'backswing25', null, targetIndex + 1),
+    /after the previously selected frame/);
+});
+
 test('shoulder-height search finds separate rising and falling wrist crossings', () => {
   const input = samples([...address, ...rise, ...fall]);
   input.forEach(sample => { sample.handShoulderHeight = sample.handHeight - 0.6; });
@@ -199,7 +207,7 @@ test('P phases and F frame A/B requests stay on their intended side of the top',
     const expected = {
       frame1: ['address', 'top'],
       frame2: ['address', 'downswing62'],
-      frame3: ['downswing78', 'preImpact'],
+      frame3: ['downswing78', 'impact'],
       frame4: ['address', 'impact'],
       frame5: ['address', 'downswing62'],
       frame6: ['downswing78', 'impact'],
@@ -299,7 +307,7 @@ test('overlapping requests for one camera are serialized', async () => {
     maximum = Math.max(maximum, ++active);
     await new Promise(resolve => setTimeout(resolve, 5));
     active--;
-    return [{ time: 7 }];
+    return [{ time: 7 }, { time: 7.1 }, { time: 7.2 }, { time: 7.3 }];
   };
   c.findPoseTargetIndex = () => 0;
   await Promise.all([c.findVideoPosition('front'), c.findVideoPosition('front')]);
@@ -368,6 +376,40 @@ test('automatic scan stops when the requested motion changes and restores the pr
   assert.equal(c.poseSampleCache.has(video), false);
 });
 
+test('pose scan samples only the address-to-shorter-remaining-video interval', async () => {
+  const seekTimes = [];
+  let detections = 0;
+  const c = vm.createContext({
+    DOMException, setTimeout, analysisGeneration: 0,
+    POSE_SAMPLE_LIMIT: 1200, POSE_SAMPLE_INTERVAL: 0.12,
+    poseSampleCache: new WeakMap(),
+    assertAnalysisGeneration() {}, async ensureVideoReady() {},
+    async getPoseLandmarker() {
+      return { detect() { detections++; return { landmarks: [[]] }; } };
+    },
+    getPoseMotionFeatures: () => ({ handX: 0, handHeight: 1 }),
+    async seekVideoTo(video, time) { seekTimes.push(time); video.currentTime = time; },
+  });
+  const scanStart = html.indexOf('  async function scanVideoPoses(');
+  vm.runInContext(html.slice(scanStart, html.indexOf('  function getPosePathIndex(', scanStart)), c);
+  const video = { src: 'a', duration: 10, currentTime: 6, pause() {} };
+  const window = { start: 2, end: 2.48 };
+
+  const firstScan = await c.scanVideoPoses(video, () => {}, 0, () => true, window);
+  assert.equal(firstScan.length, 5);
+  assert.ok(seekTimes.every(time => time >= window.start && time <= window.end));
+  assert.equal(seekTimes[0], window.start);
+  assert.ok(Math.abs(seekTimes[seekTimes.length - 1] - window.end) < 1e-9);
+  await c.scanVideoPoses(video, () => {}, 0, () => true, window);
+  assert.equal(detections, 5, 'the same bounded interval reuses its pose samples');
+
+  const nextWindow = { start: 3, end: 3.36 };
+  const nextScan = await c.scanVideoPoses(video, () => {}, 0, () => true, nextWindow);
+  assert.equal(nextScan.length, 4);
+  assert.ok(seekTimes.slice(5).every(time => time >= nextWindow.start && time <= nextWindow.end));
+  assert.equal(detections, 9, 'a different interval does not reuse out-of-window samples');
+});
+
 test('motion search window starts at address and matches the shorter remaining video span', () => {
   const c = vm.createContext({
     hasMetric: value => typeof value === 'number' && Number.isFinite(value),
@@ -381,13 +423,29 @@ test('motion search window starts at address and matches the shorter remaining v
     vm.runInContext(html.match(new RegExp(`  function ${name}\\(([\\s\\S]*?)\\n  }`))[0], c);
   }
   assert.equal(c.getMotionSearchWindow('side'), null, 'no address anchor keeps the full scan');
-  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 20 },
+  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 19.98 },
     'a single anchored video is limited only by its own remaining length');
   c.backswingSourceIdentity = 'b';
   c.backswingFrames.address = { time: 1 };
-  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 10 },
+  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 9.98 },
     'the longer video adopts the shorter remaining span after address');
-  assert.deepEqual({ ...c.getMotionSearchWindow('side') }, { start: 1, end: 9 });
+  assert.deepEqual({ ...c.getMotionSearchWindow('side') }, { start: 1, end: 8.98 });
+  c.sideVideo.src = '';
+  c.frontVideo.duration = 2;
+  assert.deepEqual({ ...c.getMotionSearchWindow('front') }, { start: 2, end: 2 },
+    'a saved address at the end of the video must not fall back to a full-video scan');
+});
+
+test('integrated position search starts after the latest compatible prior checkpoint', () => {
+  const c = pairedFinderContext();
+  c.unifiedFrameSession.integrated = true;
+  c.getUnifiedPose = (view, phase) => phase === 'top'
+    ? { points: [{}], videoTime: view === 'front' ? 6 : 46, aspectRatio: 1 }
+    : null;
+  assert.equal(c.getMotionSearchStartTime('front', 'downP6'), 6);
+  assert.equal(c.getMotionSearchStartTime('side', 'downP6'), 46);
+  assert.equal(c.getMotionSearchStartTime('front', 'top'), null,
+    'address fallback is unavailable when no address time was saved');
 });
 
 test('seek completion ignores stale seeked events while the requested seek is still pending', async () => {

@@ -323,7 +323,7 @@ test('saved motion selector includes every analysis phase and seeks each video t
     UNIFIED_FRAME_PHASES: phases,
     UNIFIED_FRAME_PAIRS: {
       frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
-      frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+      frame3: ['lateDown', 'impact'], frame4: ['address', 'impact'],
       frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'],
     },
     videoFileIdentity: { front: 'A-source', side: 'B-source' },
@@ -360,7 +360,7 @@ test('saved motion lookup uses only matching video identities and legacy saved p
     UNIFIED_FRAME_PHASES: phases,
     UNIFIED_FRAME_PAIRS: {
       frame1: ['address', 'top'], frame2: ['address', 'downWaist'],
-      frame3: ['lateDown', 'preImpact'], frame4: ['address', 'impact'],
+      frame3: ['lateDown', 'impact'], frame4: ['address', 'impact'],
       frame5: ['address', 'downWaist'], frame6: ['downP6', 'impact'],
     },
     videoFileIdentity: { front: 'A-source', side: 'B-source' },

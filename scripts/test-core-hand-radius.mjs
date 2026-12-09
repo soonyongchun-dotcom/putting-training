@@ -9,6 +9,7 @@ const html = readFileSync(new URL('../index4.html', import.meta.url), 'utf8');
 const context = vm.createContext({
   uiLanguage: 'en',
   frameEditMode: false,
+  selectedSegment: 'frame1',
   ANALYSIS_FRAME_IDS: ['frame1', 'frame2', 'frame3', 'frame4', 'frame5', 'frame6'],
   areVideoSourcesSame: () => false,
   frontVideo: { videoWidth: 1, videoHeight: 1 },
@@ -23,7 +24,12 @@ const context = vm.createContext({
   frameStateHistory: { front: {}, side: {} },
   crossCorrectionContext: null,
   videoFileIdentity: { front: 'front-id', side: 'side-id' },
-  document: { getElementById: () => null },
+  document: { getElementById: () => ({ value: '', checked: false }) },
+  confirm: () => true,
+  getFrameAnalysisVideo: view => view === 'front' ? context.frontVideo : context.sideVideo,
+  getFrameAnalysisSource: view => context.videoFileIdentity[view],
+  refreshFrameInputAnalysis() {},
+  update2dCorrectionDiagnostics() {},
   recordFramePointUndo() {},
   updateFramePointUndoButton() {},
   updateSegmentComparisonCard: () => {},
@@ -75,7 +81,8 @@ for (const name of [
   'getReferenceLineLengthNorm', 'computeHeightPercentDisplacement',
   'getSelectedAnalysisClubType', 'getSwingAxisEvidence', 'scoreImpactAlignment',
   'computeBackswingDeliveryObservations', 'areFrameAnalysisSourcesSame',
-  'createFrameInputState', 'isFrameInputContextCurrent', 'getF6DownswingSideEvidence',
+  'createFrameInputState', 'isFrameInputContextCurrent', 'prepareFrameInputForCurrentVideoTime',
+  'getF6DownswingSideEvidence',
 ]) loadFunction(name);
 const typeStart = html.indexOf('  const FRAME_POINT_TYPES =');
 const typeEnd = html.indexOf('  function getReusableFrameGroup(', typeStart);
@@ -1904,6 +1911,7 @@ test('reset invalidates pending pose scans before they can repopulate cache or r
   const sandbox = vm.createContext({
     analysisGeneration: 1, DOMException, Number, Math,
     uiLanguage: 'en', poseSampleCache: new WeakMap(),
+    POSE_SAMPLE_LIMIT: 1200, POSE_SAMPLE_INTERVAL: 0.12,
     ensureVideoReady: () => ready,
     getPoseLandmarker: async () => ({ detect: () => { throw new Error('stale scan must not detect'); } }),
     seekVideoTo: async () => { seeks++; },

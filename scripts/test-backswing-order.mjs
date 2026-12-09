@@ -155,6 +155,7 @@ test('analysis frames reuse only exact same-source backswing checkpoints', () =>
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame1', 'front'), 'address');
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame2', 'side'), 'downP6');
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame3', 'front'), null);
+  assert.equal(c.getBackswingPhaseForAnalysisFrame('frame3', 'side'), 'impact');
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame4', 'side'), 'impact');
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame5', 'side'), 'downP6');
   assert.equal(c.getBackswingPhaseForAnalysisFrame('frame6', 'front'), 'downP6');
