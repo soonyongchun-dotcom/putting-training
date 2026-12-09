@@ -4984,17 +4984,16 @@
     if (phase !== 'impact' || !['leftHip', 'leftKnee', 'leftAnkle'].includes(id)) return false;
     const impact = session.poses?.[view]?.impact;
     const preImpact = session.poses?.[view]?.preImpact;
-    return !impact?.skipped?.includes(id) && !!preImpact?.points?.some(point => point.type === id);
+    if (impact?.skipped?.includes(id)) return false;
+    return !!preImpact?.points?.some(point => point.type === id) || !!preImpact?.skipped?.includes(id)
+      || session.version == null && session.pathPoses == null;
   }
   function getUnifiedFramePoints(view, frame, slot) {
     const phase = UNIFIED_FRAME_PAIRS[frame][slot === 'side' ? 1 : 0];
     const entry = getUnifiedPose(view, phase);
-    const legacyPreImpact = frame === 'frame3' && slot === 'side'
-      ? getUnifiedPose(view, 'preImpact') : null;
     const types = getFramePointTypesForView(frame, slot);
     return FRAME_POINT_SEMANTICS[slot][frame].flatMap((id, index) => {
-      const point = entry?.points.find(p => p.type === id)
-        || (!entry?.skipped.includes(id) ? legacyPreImpact?.points.find(p => p.type === id) : null);
+      const point = entry?.points.find(p => p.type === id);
       return point ? [{ ...point, type: types[index] }] : [];
     });
   }
@@ -5027,7 +5026,13 @@
         sources[key] = { view: metricViewLabel, sourceIdentity: pb.sourceIdentity,
           times: [pa.videoTime, pb.videoTime], reason: 'preferred-projection' };
       } else {
-        sources[key] = { view: 'B/front', reason: 'side-unavailable; front-projected-fallback' };
+        if (frame === 'frame3') {
+          a.frameMetrics[key] = sideA?.[key] ?? null;
+          b.frameMetrics[key] = sideB?.[key] ?? null;
+          sources[key] = { view: metricViewLabel, reason: 'landmarks-unavailable' };
+        } else {
+          sources[key] = { view: 'B/front', reason: 'side-unavailable; front-projected-fallback' };
+        }
       }
     }
     b.frameMetrics.metricSources = sources;
@@ -5076,39 +5081,60 @@
     }
     return missing([...new Set(failures)].join(', '));
   }
-  function validateUnifiedFrameSession(session, media) {
-    if (session == null) return true;
-    if (![1, 2].includes(session.version) || typeof session.completed !== 'boolean'
+  function validateUnifiedFrameSession(session, media, explain = false) {
+    const success = () => explain ? null : true;
+    const failure = reason => explain ? reason : false;
+    if (session == null) return success();
+    const legacyUnversioned = session.version == null && session.pathPoses == null;
+    const version = legacyUnversioned ? (session.integrated ? 2 : 1) : session.version;
+    if (![1, 2].includes(version) || typeof session.completed !== 'boolean'
       || typeof session.active !== 'boolean' || !(UNIFIED_FRAME_PHASES.includes(session.phase)
-        || session.version === 2 && BACKSWING_PHASES.includes(session.phase))
+        || version === 2 && BACKSWING_PHASES.includes(session.phase))
       || session.active && session.completed
-      || !session.poses || Object.keys(session.poses).some(v => !['front', 'side'].includes(v))) return false;
-    return ['front', 'side'].every(view => {
+      || !session.poses || Object.keys(session.poses).some(v => !['front', 'side'].includes(v))) {
+      return failure('session metadata/version');
+    }
+    for (const view of ['front', 'side']) {
       const poses = session.poses[view];
-      if (!poses || Object.keys(poses).some(p => !UNIFIED_FRAME_PHASES.includes(p))) return false;
+      if (!poses || Object.keys(poses).some(p => !UNIFIED_FRAME_PHASES.includes(p))) {
+        return failure(`poses.${view} missing or has an unsupported phase`);
+      }
       let previous = -1;
-      return UNIFIED_FRAME_PHASES.every(phase => {
+      for (const phase of UNIFIED_FRAME_PHASES) {
         const entry = poses[phase];
-        if (!entry) return true;
+        if (!entry) continue;
         const ids = getUnifiedPointIds(view, phase);
         // 구버전 세션 호환: v2 어드레스의 rightElbow, downP6에 저장됐던 F2/F5용 rightShoulder 허용
-        const allowed = session.version === 2 && view === 'front' && phase === 'address' ? [...ids, 'rightElbow']
+        const allowed = version === 2 && view === 'front' && phase === 'address' ? [...ids, 'rightElbow']
           : phase === 'downP6' ? [...ids, 'rightShoulder'] : ids;
-        if (entry.sourceIdentity !== media[view] || !hasMetric(entry.videoTime)
-          || entry.videoTime < 0 || entry.videoTime <= previous
-          || !hasMetric(entry.aspectRatio) || entry.aspectRatio <= 0
-          || !Array.isArray(entry.points) || !Array.isArray(entry.skipped)
-          || entry.points.some(p => !allowed.includes(p.type) || !isProjectCoordinate(p)
-            || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)
-          || entry.skipped.some(id => !ids.includes(id))
-          || new Set([...entry.points.map(p => p.type), ...entry.skipped]).size !== entry.points.length + entry.skipped.length
-          || session.completed && ids.some(id => !entry.points.some(p => p.type === id)
-            && !entry.skipped.includes(id) && !isLegacyPreImpactLandmark(session, view, phase, id))) return false;
+        const path = `poses.${view}.${phase}`;
+        if (entry.sourceIdentity !== media[view]) return failure(`${path}.sourceIdentity`);
+        if (!hasMetric(entry.videoTime) || entry.videoTime < 0 || entry.videoTime <= previous) {
+          return failure(`${path}.videoTime`);
+        }
+        if (!hasMetric(entry.aspectRatio) || entry.aspectRatio <= 0) return failure(`${path}.aspectRatio`);
+        if (!Array.isArray(entry.points) || !Array.isArray(entry.skipped)) return failure(`${path}.points/skipped`);
+        if (entry.points.some(p => !p || !allowed.includes(p.type) || !isProjectCoordinate(p)
+          || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) return failure(`${path}.points`);
+        if (entry.skipped.some(id => !ids.includes(id))) return failure(`${path}.skipped`);
+        if (new Set([...entry.points.map(p => p.type), ...entry.skipped]).size !== entry.points.length + entry.skipped.length) {
+          return failure(`${path} has duplicate points`);
+        }
+        const missing = session.completed ? ids.filter(id => !entry.points.some(p => p.type === id)
+          && !entry.skipped.includes(id) && !isLegacyPreImpactLandmark(session, view, phase, id)) : [];
+        if (missing.length) return failure(`${path} missing ${missing.join(', ')}`);
         previous = entry.videoTime;
-        return true;
-      }) && (!session.completed || UNIFIED_FRAME_PHASES.every(p => poses[p]
-        || session.integrated && p === 'preImpact' || p === 'downWaist' && poses.downP6));
-    }) && (session.version === 1 || session.integrated === true && validateIntegratedPathPoses(session, media));
+      }
+      if (session.completed) {
+        const missingPhase = UNIFIED_FRAME_PHASES.find(p => !poses[p]
+          && !(session.integrated && p === 'preImpact') && !(p === 'downWaist' && poses.downP6));
+        if (missingPhase) return failure(`poses.${view}.${missingPhase} missing`);
+      }
+    }
+    if (legacyUnversioned || version === 1) return success();
+    if (session.integrated !== true) return failure('integrated flag');
+    if (!validateIntegratedPathPoses(session, media)) return failure('pathPoses');
+    return success();
   }
   function validateIntegratedPathPoses(session, media) {
     if (!session.pathPoses || Object.keys(session.pathPoses).some(v => !['front', 'side'].includes(v))) return false;
@@ -18087,10 +18113,11 @@
       throw new Error(r10Text('분석 프로젝트 파일 형식 또는 버전이 올바르지 않습니다.', 'The analysis project format or version is not supported.'));
     }
     const state = project.analysis;
-    if (!validateUnifiedFrameSession(state.unifiedFrameSession, project.media)
-      || state.unifiedFrameSession && state.videoWorkflow !== 'fixed-views') {
+    const unifiedSessionError = validateUnifiedFrameSession(state.unifiedFrameSession, project.media, true);
+    if (unifiedSessionError || state.unifiedFrameSession && state.videoWorkflow !== 'fixed-views') {
       throw new Error(r10Text('통합 모션 입력의 원본·시각·포인트 또는 버전이 올바르지 않습니다.',
-        'Unified pose input has invalid sources, times, points or version.'));
+        'Unified pose input has invalid sources, times, points or version.')
+        + ` [${unifiedSessionError || 'analysis.videoWorkflow'}]`);
     }
     if (state.landmarkSchemaVersion != null
       && (state.landmarkSchemaVersion !== FRAME_LANDMARK_SCHEMA_VERSION
@@ -18327,6 +18354,12 @@
     fixedEngineInputView = state.fixedEngineInputView || 'front';
     resetAll({ skipConfirm: true });
     unifiedFrameSession = state.unifiedFrameSession ? copyProjectValue(state.unifiedFrameSession) : null;
+    if (unifiedFrameSession && unifiedFrameSession.version == null) {
+      unifiedFrameSession.version = unifiedFrameSession.integrated ? 2 : 1;
+      if (unifiedFrameSession.integrated && unifiedFrameSession.pathPoses == null) {
+        unifiedFrameSession.pathPoses = { front: {}, side: {} };
+      }
+    }
     if (unifiedFrameSession?.integrated) {
       for (const view of ['front', 'side']) for (const phase of BACKSWING_PHASES) {
         if (unifiedFrameSession.poses[view][phase] && unifiedFrameSession.pathPoses[view][phase]) {
@@ -18620,9 +18653,17 @@
           'Replace the current analysis with the saved project?'
         ))) return;
         const recalculated = restoreAnalysisProject(project);
-        alert(recalculated
+        const needsImpactLandmarks = unifiedFrameSession && ['front', 'side'].some(view =>
+          ['leftHip', 'leftKnee', 'leftAnkle'].some(id =>
+            !unifiedFrameSession.poses[view]?.impact?.points.some(point => point.type === id)));
+        const impactNotice = needsImpactLandmarks ? '\n' + r10Text(
+          '임팩트의 다리 선택점이 부족합니다. F3 B(임팩트)에서 분석 버튼을 눌러 고관절·무릎·발목을 추가 선택하세요. 수직신전은 임팩트 직전 좌표로 대체하지 않습니다.',
+          'Impact leg landmarks are missing. Select F3 B (impact), press Analyze, and add hip, knee and ankle points. Pre-impact coordinates are not used as impact measurements.'
+        ) : '';
+        alert((recalculated
           ? r10Text('분석 프로젝트를 복원하고 저장된 프레임 입력에서 지표와 점수를 다시 계산했습니다.', 'Analysis project restored; metrics and scores were recalculated from the saved frame inputs.')
-          : r10Text('분석 프로젝트를 복원했습니다. 프레임 입력이 없어 동작 지표와 점수는 다시 계산되지 않았습니다.', 'Analysis project restored. Motion metrics and scores were not recalculated because the project contains no frame inputs.'));
+          : r10Text('분석 프로젝트를 복원했습니다. 프레임 입력이 없어 동작 지표와 점수는 다시 계산되지 않았습니다.', 'Analysis project restored. Motion metrics and scores were not recalculated because the project contains no frame inputs.'))
+          + impactNotice);
       } catch (error) {
         console.error('분석 프로젝트 불러오기 실패', error);
         alert(error instanceof SyntaxError

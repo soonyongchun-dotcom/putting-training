@@ -551,8 +551,8 @@ test('unified phases select each physical point once and remap all six front fra
   assert.deepEqual(clone(addr1), clone(addr4));
 });
 
-test('legacy F3 pre-impact leg landmarks remain readable after F3 switches to impact', () => {
-  const { c } = unifiedFixture(['validateUnifiedFrameSession', 'validateIntegratedPathPoses']);
+test('legacy F3 projects load without using pre-impact coordinates as impact measurements', () => {
+  const { c } = unifiedFixture(['validateUnifiedFrameSession', 'validateIntegratedPathPoses', 'getUnifiedNextPoint']);
   const session = c.unifiedFrameSession;
   session.version = 2;
   session.integrated = true;
@@ -567,9 +567,72 @@ test('legacy F3 pre-impact leg landmarks remain readable after F3 switches to im
       point.x = 0.1 + index * 0.1;
     }
     const frame3 = c.getUnifiedFramePoints(view, 'frame3', 'side');
-    assert.deepEqual(clone(frame3.slice(0, 3).map(point => point.x)), [0.1, 0.2, 0.30000000000000004]);
+    assert.equal(frame3.length, c.getFramePointTypesForView('frame3', 'side').length - 3);
+    assert.equal(c.getUnifiedCameraMetrics(view, 'frame3', 'side').kneeExtensionDeg, null,
+      'pre-impact leg coordinates must not be relabelled as impact measurements');
   }
   assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity), true);
+
+  for (const view of ['front', 'side']) {
+    const preImpact = session.poses[view].preImpact;
+    preImpact.points = preImpact.points.filter(p => p.type !== 'leftHip');
+    preImpact.skipped.push('leftHip');
+  }
+  assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity, true), null,
+    'legacy pre-impact unobservable landmarks do not block project loading');
+  const saved = clone(session);
+  assert.equal(c.validateUnifiedFrameSession(saved, c.videoFileIdentity), true,
+    'compatibility survives saving the restored session again');
+  assert.equal(c.getUnifiedNextPoint('front', 'impact'), 'leftHip',
+    'missing impact landmarks remain selectable at the actual impact frame');
+  const a = { frameMetrics: { kneeExtensionDeg: 130 } };
+  const b = { frameMetrics: { kneeExtensionDeg: 170 } };
+  c.applyUnifiedMetricViews(a, b, 'frame3');
+  assert.equal(b.frameMetrics.kneeExtensionDeg, null,
+    'a saved pre-impact measurement cannot survive as an impact fallback');
+  assert.equal(b.frameMetrics.metricSources.kneeExtensionDeg.reason, 'landmarks-unavailable');
+  for (const view of ['front', 'side']) {
+    const impact = session.poses[view].impact;
+    impact.points.push(point('leftHip', 0.5, 0.2), point('leftKnee', 0.5, 0.5),
+      point('leftAnkle', 0.5, 0.8));
+    assert.equal(c.getUnifiedCameraMetrics(view, 'frame3', 'side').kneeExtensionDeg, 180,
+      're-entered impact landmarks provide the measurement');
+  }
+  assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity), true);
+});
+
+test('unversioned pre-integrated projects without path poses remain loadable', () => {
+  const { c } = unifiedFixture(['validateUnifiedFrameSession']);
+  const session = c.unifiedFrameSession;
+  delete session.version;
+  delete session.integrated;
+  delete session.pathPoses;
+  for (const view of ['front', 'side']) {
+    session.poses[view].impact.points =
+      session.poses[view].impact.points.filter(point => !['leftHip', 'leftKnee', 'leftAnkle'].includes(point.type));
+  }
+  assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity), true);
+  assert.equal(c.validateUnifiedFrameSession(session, c.videoFileIdentity, true), null);
+  const legacyIntegrated = clone(session);
+  legacyIntegrated.integrated = true;
+  assert.equal(c.validateUnifiedFrameSession(legacyIntegrated, c.videoFileIdentity), true,
+    'legacy integrated sessions without a pathPoses map remain loadable');
+  assert.equal(c.validateUnifiedFrameSession(legacyIntegrated, c.videoFileIdentity, true), null);
+
+  const legacyWithoutPreImpact = clone(legacyIntegrated);
+  for (const view of ['front', 'side']) {
+    delete legacyWithoutPreImpact.poses[view].preImpact;
+    legacyWithoutPreImpact.poses[view].impact.points =
+      legacyWithoutPreImpact.poses[view].impact.points.filter(point =>
+        !['leftHip', 'leftKnee', 'leftAnkle'].includes(point.type));
+  }
+  assert.equal(c.validateUnifiedFrameSession(legacyWithoutPreImpact, c.videoFileIdentity), true,
+    'legacy integrated sessions without impact leg points remain loadable');
+
+  const versionedWithoutPreImpact = clone(legacyWithoutPreImpact);
+  versionedWithoutPreImpact.version = 2;
+  assert.equal(c.validateUnifiedFrameSession(versionedWithoutPreImpact, c.videoFileIdentity), false,
+    'versioned sessions still require impact leg points or a pre-impact fallback');
 });
 
 test('metric view selection uses side projection without moving front coordinates or choosing the best score', () => {
@@ -663,6 +726,8 @@ test('unified project round trips preserve independent camera times and reject s
   const wrongSource = clone(state);
   wrongSource.poses.front.downP6.sourceIdentity = 'front-clip';
   assert.equal(c.validateUnifiedFrameSession(wrongSource, c.videoFileIdentity), false);
+  assert.equal(c.validateUnifiedFrameSession(wrongSource, c.videoFileIdentity, true),
+    'poses.front.downP6.sourceIdentity');
   const wrongTime = clone(state);
   wrongTime.poses.side.impact.videoTime = 11;
   assert.equal(c.validateUnifiedFrameSession(wrongTime, c.videoFileIdentity), false);
