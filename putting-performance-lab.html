@@ -121,7 +121,10 @@
     <div class="bg-white p-2 rounded-3xl shadow-sm border border-slate-200/90 space-y-2">
       <div class="flex items-center justify-between px-2 pt-0.5">
         <span class="text-[11px] font-black text-slate-500 tracking-wider uppercase">SY PUTTING PERFORMANCE LAB • 훈련 모듈 선택</span>
-        <span id="shared-player-badge" class="text-[11px] font-extrabold text-sky-800 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">선수: 김도현</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="language-toggle" onclick="toggleLanguage()" aria-label="Switch language" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">English</button>
+          <span id="shared-player-badge" class="text-[11px] font-extrabold text-sky-800 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">선수: 김도현</span>
+        </div>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="mode-btn-distance" onclick="switchTrainingMode('distance')"
@@ -835,6 +838,603 @@
       </div>
     </div>
   </div>
+
+  <script>
+    const I18N_EN = {
+      'SY_Putting Performance Lab | 퍼팅 거리감각 & 라이결정 통합 훈련 시스템': 'SY Putting Performance Lab | Integrated Putting Distance & Green Reading Training',
+      '알림': 'Notice',
+      'SY PUTTING PERFORMANCE LAB • 훈련 모듈 선택': 'SY PUTTING PERFORMANCE LAB • Select a Training Module',
+      '선수:': 'Player:',
+      '퍼팅 거리감각 훈련': 'Putting Distance Control Training',
+      '퍼팅 라이결정 훈련': 'Putting Green Reading Training',
+      '퍼팅 거리감각 훈련 (Lag Putting Lab)': 'Putting Distance Control Training (Lag Putting Lab)',
+      '실측 편차 기반 개인별 롱퍼팅 거리감 스트로크 기준 시스템': 'A personalized long-putt stroke standard based on measured distance deviation',
+      '2박자 리듬 (1:백 · 2:임팩트)': 'Two-beat rhythm (1: backswing · 2: impact)',
+      '▶ 시작': '▶ Start',
+      '■ 정지': '■ Stop',
+      '템포 속도': 'Tempo',
+      '박자 음량': 'Beat volume',
+      '⚡ 샘플입력': '⚡ Load sample',
+      '↺ 초기화': '↺ Reset',
+      '📤 저장/공유': '📤 Save / Share',
+      '정확한 개인 거리감 기준 도출을 위한 4대 측정 수칙': 'Four measurement rules for establishing an accurate personal distance standard',
+      '아래 환경과 선수 정보를 먼저 확인한 뒤, 안내에 따라 단계별로 측정을 진행하세요.': 'Check the environment and player details below, then follow the steps to complete the measurements.',
+      '선수명 (Player)': 'Player name',
+      '측정 일자': 'Measurement date',
+      '기준 그린스피드 (m)': 'Green speed (m)',
+      '고정 템포 (BPM)': 'Set tempo (BPM)',
+      "홀컵 없는 '목표 기준선' 세팅": 'Set a target reference line without a hole',
+      '홀컵을 보고 치면 무의식적으로 스피드를 조작하게 됩니다. 각 단계별': 'Aiming at a hole can unconsciously change your speed. For each step, place a tee or tape measure at the',
+      '목표 거리(10m·14m·18m·22m)': 'target distance (10m, 14m, 18m, or 22m)',
+      '에 티(Tee)나 줄자를 두고': 'and record only the',
+      '목표선 대비 발생한 편차(cm)': 'deviation (cm) from the target line',
+      '만 기록하세요.': '.',
+      '5구 스트로크 및 자동 이상치 보정': 'Five putts with automatic outlier correction',
+      '각 단계마다': 'At each step, hit',
+      '총 5구를 스트로크': 'a total of five putts',
+      '하고 0cm 기준 10cm 단위로 편차를 선택합니다. 돌발 미스샷(최대·최소)을 자동 걸러내고 편차(CV) 5% 초과 시 재측정을 안내합니다.': 'and select deviations in 10 cm increments from 0 cm. The largest and smallest outliers are excluded automatically; repeat the measurement if the coefficient of variation (CV) exceeds 5%.',
+      '메트로놈 2박자 & 대칭 피니시 고정': 'Use a two-beat metronome and a balanced finish',
+      '상단': 'Turn on the',
+      '템포 메트로놈(▶ 시작)': 'tempo metronome (▶ Start)',
+      '을 켜고': ', then maintain the',
+      '[1박자: 백스윙 탑 — 2박자: 임팩트]': '[Beat 1: backswing top — Beat 2: impact]',
+      '리듬을 고정하세요. 백스윙 크기만큼 피니시 위치도 대칭으로 멈춰야 감속·급가속을 막을 수 있습니다.': 'rhythm. Match the finish position to the backswing length to avoid deceleration or sudden acceleration.',
+      '평지 → 오르막 → 내리막 개별 검증': 'Test flat, uphill, and downhill lies separately',
+      '평지(0%) 기준표를 먼저 확립한 뒤, 오르막과 내리막 경사를 각각 선택해 측정 완료하면 지형별 맞춤 스트로크 기준이 즉시 도출됩니다.': 'Establish your flat-ground standard first, then measure uphill and downhill slopes separately to generate customized stroke standards for each lie.',
+      '준비 완료 → STEP 1. 평지 측정 시작': 'Ready → STEP 1: Start flat-ground measurement',
+      'STEP 1 • 평지 기준 측정 (경사 0%)': 'STEP 1 • Flat-ground measurement (0% slope)',
+      '1단계: 평지 목표 거리별 5구 편차 스크롤 선택': 'Step 1: Select five-putt deviations for each flat-ground target distance',
+      '각 단계의': 'For each step,',
+      '목표 거리(m) 대비 5구 편차를 0cm 기준 10cm 단위로 위아래 스크롤': 'scroll up or down to select the five-putt deviation from the target distance (m), in 10 cm increments from 0 cm',
+      '하여 선택하세요.': '.',
+      '💡 편차(CV) 5% 초과 시': '💡 If CV exceeds 5%,',
+      '재측정 경보': 'a remeasurement alert',
+      '표시': 'appears',
+      '■ 평지(0%) 측정 완료 및 개별 수행 결과 확인': '■ Complete flat-ground (0%) measurement and review your results',
+      '평지 4단계 입력을 마친 뒤 완료 버튼을 누르면 평지 수행 결과를 즉시 확인할 수 있습니다.': 'Enter all four flat-ground levels and select Complete to view your results.',
+      '✓ 평지 측정 완료 · 결과 보기': '✓ Complete flat-ground measurement · View results',
+      '← 이전 (가이드)': '← Back (Guide)',
+      '다음 → 경사 측정': 'Next → Slope measurement',
+      'STEP 2 • 오르막 & 내리막 경사 측정': 'STEP 2 • Uphill & downhill slope measurement',
+      '2단계: 오르막 · 내리막 항목 선택 및 개별 수행 결과': 'Step 2: Select uphill or downhill and review each result',
+      '측정할 지형(': 'Select the terrain to measure (',
+      '오르막 / 내리막 / 전체': 'uphill / downhill / all',
+      ')을 선택해 5구 편차를 입력하고': '), enter the five-putt deviations, and select',
+      '완료': 'Complete',
+      '를 누르면 지형별 수행 결과를 바로 확인할 수 있습니다.': 'to view the results for each terrain.',
+      '전체 보기': 'Show all',
+      '오르막만 선택': 'Uphill only',
+      '내리막만 선택': 'Downhill only',
+      '← 이전 (평지 측정)': '← Back (Flat-ground measurement)',
+      '다음 → 실전 검증': 'Next → On-course validation',
+      'STEP 3 • ZERO 3-PUTT 실전 검증': 'STEP 3 • ZERO 3-PUTT on-course validation',
+      '3단계: 도출된 스트로크 기준 실전 검증 (반경 1.2m 이내)': 'Step 3: Validate your stroke standard in practice (within a 1.2 m radius)',
+      '분석된 스트로크 기준대로 평지·오르막·내리막 5개 미션을 수행한 후 홀컵 잔여 거리(m)를 입력하세요.': 'Complete five flat, uphill, and downhill drills using your analyzed stroke standard, then enter the distance remaining to the hole (m).',
+      '1.2m 안전존 통과율': '1.2 m safety-zone success rate',
+      '(평균 오차 0.72m)': '(average error: 0.72 m)',
+      '← 이전 (경사 측정)': '← Back (Slope measurement)',
+      '완료 → 기준표 보기': 'Complete → View standards',
+      '선수 맞춤형 롱퍼팅 거리감 스트로크 기준표': 'Personalized long-putt distance-control stroke standard',
+      '복잡한 계산 없이 아래': 'No complicated calculations—simply use the',
+      '[스탠스 기준점 + 스트로크 크기 + 메트로놈 템포]': '[stance reference point + stroke length + metronome tempo]',
+      '만 그대로 실행하세요.': 'shown below.',
+      '📤 기준표 PDF 저장/공유': '📤 Save / Share standards PDF',
+      '① 고정 리듬 템포': '① Set rhythm tempo',
+      'BPM (1:1 대칭)': 'BPM (1:1 symmetry)',
+      '백스윙 크기만큼 피니시 끝점 고정': 'Match the finish endpoint to the backswing length',
+      '② 오르막 경사 대응 기준': '② Uphill adjustment',
+      '평지보다 +18% 길게 스트로크': 'Stroke 18% longer than on flat ground',
+      '때리지 말고 한 단계 큰 스탠스 기준점 선택': 'Do not hit harder; use the next larger stance reference point',
+      '③ 내리막 경사 대응 기준': '③ Downhill adjustment',
+      '평지보다 -25% 짧게 스트로크': 'Stroke 25% shorter than on flat ground',
+      '감속 금지 · 한 단계 작은 기준점으로 동일 템포': 'Do not decelerate · Keep the same tempo with the next smaller reference point',
+      '목표 거리': 'Target distance',
+      '평지 (0%) 기준': 'Flat-ground standard (0%)',
+      '오르막 경사 기준': 'Uphill standard',
+      '내리막 경사 기준': 'Downhill standard',
+      '🎯 실측 데이터 기반 스트로크 속도 & 일관성 처방': '🎯 Data-based stroke speed & consistency recommendations',
+      '코치 최종 확인 메모 (PDF 리포트 포함)': 'Coach notes (included in the PDF report)',
+      '← 이전 (실전 검증)': '← Back (On-course validation)',
+      '측정 데이터 수정': 'Edit measurement data',
+      '퍼팅 라이결정 훈련 (SY_Green Reading Lab)': 'Putting Green Reading Training (SY Green Reading Lab)',
+      '홀인·미스 원인 피드백 기반 개인 리딩 알고리즘 교정': 'Personalized green-reading algorithm calibration based on make/miss feedback',
+      '📤 리포트 저장': '📤 Save report',
+      '1단계 • 기본 설정 및 계측 방식': 'STEP 1 • Setup & measurement method',
+      '선수 정보와 경사 계측 방식을 선택하세요': 'Enter player information and choose a slope measurement method',
+      '선수명 (거리감 훈련 연동)': 'Player name (shared with distance training)',
+      '훈련 일자': 'Training date',
+      '그린 스피드 (m)': 'Green speed (m)',
+      '홀 통과 스피드': 'Speed past the hole',
+      '다잉 스피드 (+30cm)': 'Dying speed (+30 cm)',
+      '펌 스트로크 (+55cm)': 'Firm stroke (+55 cm)',
+      '경사 계측 방식 선택': 'Choose a slope measurement method',
+      '👟 발바닥 압력 센서': '👟 Foot-pressure sensor',
+      '선택됨': 'Selected',
+      '발날에 실리는 체중 쏠림으로 경사 Grade(1~4)를 감지합니다.': 'Detects slope grade (1–4) from weight distribution along the edge of the foot.',
+      '🏌️ 퍼터 진자 방식': '🏌️ Putter-pendulum method',
+      '선택': 'Select',
+      '수직으로 늘어뜨린 샤프트와 지면 수직선 간격(헤드 폭)으로 계측합니다.': 'Measures the gap (in putter-head widths) between a vertically suspended shaft and a plumb line.',
+      '🧠 SY 그린 리딩 초기 공식 (훈련으로 보완)': '🧠 SY initial green-reading formula (refined through training)',
+      '현재 계수: 3.0cm': 'Current coefficient: 3.0 cm',
+      '초기 에임 폭(cm) = 거리(m) × 경사 Grade ×': 'Initial aim offset (cm) = distance (m) × slope grade ×',
+      '실전에서 공을 굴린 뒤': 'After each practice putt, record',
+      '홀인 여부': 'whether the putt was holed',
+      '와 미스 원인(': 'and the cause of a miss (',
+      '스피드 미스 vs 라이 덜 봄/더 봄': 'speed error vs. under-/over-reading the break',
+      ')을 입력하면, 선수 개인에게 딱 맞는 계수와 경사 보정률로 자동 진화합니다.': ') to automatically adapt the coefficient and slope adjustment to the player.',
+      '다음: 실전 퍼팅 & 결과 기록 시작 →': 'Next: Start practice putts & record results →',
+      '2단계 • 실전 스트로크 & 결과 기록 (': 'STEP 2 • Practice strokes & record results (',
+      '⚡ 샘플 기록 채우기': '⚡ Load sample results',
+      '← 이전 미션': '← Previous drill',
+      '다음 미션 →': 'Next drill →',
+      '3단계 • 실전 피드백 알고리즘 보완': 'STEP 3 • Refine the feedback algorithm',
+      '선수 업데이트된 리딩 공식': 'Updated green-reading formula',
+      '실전 홀인율': 'Practice make rate',
+      '🎯 홀인 성공': '🎯 Holed',
+      '📐 라이 미스': '📐 Break-reading miss',
+      '⏱️ 스피드 미스': '⏱️ Speed miss',
+      '🧠 실전 결과로 보완된 내 암산 공식': '🧠 My formula refined with practice results',
+      '계수 보정됨': 'Coefficient adjusted',
+      '① 보정 에임 공식': '① Adjusted aim formula',
+      '거리(m) × Grade × 3.3cm': 'Distance (m) × grade × 3.3 cm',
+      '② 라이 편향 보완': '② Break-bias adjustment',
+      '라이 덜 봄 → 공식값 +10% 추가': 'Under-read break → add 10% to the formula',
+      '③ 스피드 제어 주의': '③ Speed-control reminder',
+      '홀 지나가는 터치 유지': 'Maintain enough pace to roll past the hole',
+      '🎯 실전 미스 원인 분석 및 보완 가이드': '🎯 Practice miss analysis & recommendations',
+      '미션 상황': 'Drill scenario',
+      '설치 티': 'Aim tee',
+      '실제 결과': 'Actual result',
+      '수정 에임': 'Adjusted aim',
+      '코치 메모 (PDF 저장 시 포함)': 'Coach notes (included in the PDF)',
+      '← 실전 기록 수정': '← Edit practice results',
+      '📤 보완 공식 저장': '📤 Save refined formula',
+      '선수 개인별 지형(평지·오르막·내리막) 롱퍼팅 스트로크 기준표': 'Personalized long-putt stroke standards by terrain (flat, uphill, downhill)',
+      '고정 리듬 템포': 'Set rhythm tempo',
+      '1.2m 안전존 80% 통과': '80% within the 1.2 m safety zone',
+      '선수명': 'Player',
+      '기준 그린스피드': 'Green speed',
+      '측정 방식': 'Measurement method',
+      '목표거리 기준 5구 편차 분석': 'Five-putt deviation analysis by target distance',
+      '■ 거리별 · 지형별 맞춤 스트로크 기준표 (10m ~ 26m)': '■ Personalized stroke standards by distance and terrain (10–26 m)',
+      '평지 (0%) 스트로크 기준': 'Flat-ground (0%) stroke standard',
+      '오르막 경사 스트로크 기준': 'Uphill stroke standard',
+      '내리막 경사 스트로크 기준': 'Downhill stroke standard',
+      '■ 스트로크 속도 및 일관성 핵심 가이드': '■ Key stroke-speed & consistency guidance',
+      '■ 코치 최종 확인 메모': '■ Coach notes',
+      '특이사항 없음': 'No additional notes',
+      '실전 홀인·미스 피드백 기반 개인 리딩 알고리즘 리포트': 'Personal green-reading algorithm report based on practice make/miss feedback',
+      '실전 홀인 성공률': 'Practice make rate',
+      '보정 계수 3.3cm': 'Adjusted coefficient: 3.3 cm',
+      '계측 방식': 'Measurement method',
+      '그린 스피드': 'Green speed',
+      '통과 스피드': 'Pace past the hole',
+      '■ 실전 미션별 에임 티 & 결과 피드백': '■ Aim tee & result feedback by practice drill',
+      '설치 에임 티': 'Aim tee setting',
+      '실전 결과': 'Practice result',
+      '보완 에임 제안': 'Suggested aim adjustment',
+      '■ 보완된 개인 암산 공식 & 교정 가이드': '■ Refined personal formula & correction guide',
+      '■ 코치 메모': '■ Coach notes',
+      '라이 과소 리딩 보완:': 'Under-read break adjustment:',
+      '라이 과대 리딩 보완:': 'Over-read break adjustment:',
+      '라이 판단 정확도 우수:': 'Accurate break reading:',
+      '내리막 브레이크 주의:': 'Downhill break reminder:',
+      '스피드 미스 분리 관리:': 'Manage speed misses separately:',
+      '공 1~2개 폭(5~10cm)을 추가': 'Add one to two ball widths (5–10 cm)',
+      '해 에임하세요.': ' when aiming.',
+      '실제 라인보다 낮게 빠지는 미스가': 'Misses below the actual line:',
+      '미스가': 'misses:',
+      '에임 티를 바꾸지 말고 홀컵 뒤': 'Keep the aim tee unchanged and roll',
+      '를 지나가는 일관된 터치로 재검증하세요.': ' past the hole using a consistent touch to verify.',
+      '스피드 미스(': 'Speed miss (',
+      ')는 리딩 공식 오류가 아닙니다.': ') are not a green-reading formula error.',
+      '라이 덜 봄(': 'Under-read break (',
+      '라이 더 봄(': 'Over-read break (',
+      ' will be increased and applied starting next round.': ' will be increased and applied starting next round.',
+      '공 1~2개 폭(5~10cm)을 추가': 'one to two ball widths (5–10 cm)',
+      '계수 +': 'Coefficient +',
+      'cm 보정': ' cm adjustment',
+      '기본 계수 유지': 'Keep the base coefficient',
+      '내리막 경사에서 라이를 덜 본 기록이 있습니다.': 'You under-read the break on downhill putts.',
+      '내리막에서는 기본 공식값에': 'For downhill putts, add',
+      '개인 리딩 계수를': ' Your personal reading coefficient',
+      '로 상향 조정하여 다음 라운드부터 자동 반영합니다.': ' will be increased and applied starting next round.',
+      '로 하향 조정했습니다.': 'has been decreased.',
+      '선수가 시합에서 적용할 핵심 보완 포인트를 기록하세요.': 'Record the key adjustments the player should apply during competition.',
+      '오르막 슬라이스 (좌→우)': 'Uphill slice (left to right)',
+      '오르막 훅 라이 (우→좌)': 'Uphill hook break (right to left)',
+      '평지 슬라이스 (좌→우)': 'Flat-ground slice (left to right)',
+      '평지 훅 라이 (우→좌)': 'Flat-ground hook break (right to left)',
+      '내리막 슬라이스 (좌→우)': 'Downhill slice (left to right)',
+      '내리막 훅 라이 (우→좌)': 'Downhill hook break (right to left)',
+      '슬라이스': 'slice',
+      '훅 라이': 'hook break',
+      '좌→우': 'left to right',
+      '우→좌': 'right to left',
+      '현재 계수:': 'Current coefficient:',
+      '계수 보정': 'Coefficient adjustment',
+      '계수 상향': 'increase the coefficient',
+      '계수 하향': 'decrease the coefficient',
+      '공 1개 더 열기': 'open the face one ball-width more',
+      '공 1개 닫기': 'close the face one ball-width',
+      '라이 균형 양호 (현재 공식 유지)': 'Break balanced (keep the current formula)',
+      '스피드 미스': 'Speed miss',
+      '회)': ' times)',
+      '분명한 한쪽 체중 쏠림': 'clear weight shift to one side',
+      '미세 발날 압력': 'subtle pressure along the foot edge',
+      '강한 측면 경사': 'strong lateral slope',
+      '급경사 한계치': 'steep-slope threshold',
+      '샤프트 수직선 기준 헤드 ½폭': 'half a putter-head width from the shaft plumb line',
+      '샤프트 수직선 기준 헤드 1폭': 'one putter-head width from the shaft plumb line',
+      '샤프트 수직선 기준 헤드 1.5폭': '1.5 putter-head widths from the shaft plumb line',
+      '샤프트 수직선 기준 헤드 2폭 이상': 'at least two putter-head widths from the shaft plumb line',
+      '실제 라인보다 낮게 빠지는 미스가': 'Misses below the actual line:',
+      '개인 리딩 계수를': 'your personal reading coefficient',
+      '로 상향 조정하여 다음 라운드부터 자동 반영합니다.': 'will be increased and applied starting next round.',
+      '로 하향 조정했습니다.': 'has been decreased.',
+      '내리막 경사에서 라이를 덜 본 기록이 있습니다.': 'You under-read the break on downhill putts.',
+      '내리막에서는 기본 공식값에': 'For downhill putts, add',
+      '공 1~2개 폭(5~10cm)을 추가해 에임하세요.': 'one to two ball widths (5–10 cm) to the baseline formula when aiming.',
+      '는 리딩 공식 오류가 아닙니다.': 'are not a green-reading formula error.',
+      '에임 티를 바꾸지 말고 홀컵 뒤': 'Keep the aim tee unchanged and roll',
+      '를 지나가는 일관된 터치로 재검증하세요.': 'past the hole with a consistent touch to verify.',
+      '선수가 시합에서 적용할 핵심 보완 포인트를 기록하세요.': 'Record the key adjustments the player should apply during competition.',
+      '선수가 시합 중 기억해야 할 핵심 스탠스 기준점과 템포 포인트를 기록하세요.': 'Record the key stance reference point and tempo cues the player should remember during competition.',
+      '오른발 안쪽 기준': 'inside of the right foot',
+      '오른발 중앙 기준': 'center of the right foot',
+      '오른발 바깥쪽 기준': 'outside of the right foot',
+      '오른발 바깥 +8cm': '8 cm outside the right foot',
+      '1단계 (단거리)': 'Level 1 (short distance)',
+      '2단계 (중거리)': 'Level 2 (medium distance)',
+      '3단계 (장거리)': 'Level 3 (long distance)',
+      '4단계 (초장거리)': 'Level 4 (extra-long distance)',
+      '오르막 경사 측정 (Uphill +2% 내외)': 'Uphill slope measurement (about +2%)',
+      '내리막 경사 측정 (Downhill -2% 내외)': 'Downhill slope measurement (about -2%)',
+      '평지 [2단계: 오른발 중앙] 크기로 기준 거리(14m)를 향해 5구를 굴린 뒤, 0cm 기준 10cm 단위 스크롤로 편차를 선택하세요.': 'Using the Level 2 center-of-right-foot stroke, hit five putts toward the 14 m reference distance, then select the deviation in 10 cm increments from 0 cm.',
+      '평지 [1단계: 오른발 안쪽] 크기로 기준 거리(10m)를 향해 5구를 굴린 뒤, 0cm 기준 10cm 단위 스크롤로 편차를 선택하세요.': 'Using the Level 1 inside-of-right-foot stroke, hit five putts toward the 10 m reference distance, then select the deviation in 10 cm increments from 0 cm.',
+      '평지보다 +': 'Than on flat ground, +',
+      '평지보다 -': 'Than on flat ground, −',
+      '길게 스트로크': ' longer stroke',
+      '짧게 스트로크': ' shorter stroke',
+      '실측 반영:': 'Measured result:',
+      '① 스탠스 기준점 (Anchor Point)': '① Stance reference point',
+      '② 백스윙 크기': '② Backswing length',
+      '③ 목표 기준거리': '③ Target reference distance',
+      '④ 목표 거리(': '④ Five-putt deviation from target distance (',
+      'm) 대비 5구 편차 스크롤 선택 (10cm 단위)': 'm): Select deviation in 10 cm increments',
+      '평지(': 'Flat ground (',
+      ') 대비': ') vs.',
+      '기준 거리(': 'Reference distance (',
+      'm) 대비 경사 5구 편차 스크롤 선택 (10cm 단위)': 'm): Select five-putt slope deviations in 10 cm increments',
+      '측정이 완료되었습니다.': 'measurement is complete.',
+      '5구': 'five putts',
+      '일관성 CV ': 'Consistency CV ',
+      '동일 스윙 대비 거리 변화율': 'Distance change with the same swing',
+      '1단계~4단계 모두': 'Levels 1–4 all',
+      '거리가 늘어나도': 'Even as distance increases,',
+      '다운스윙 속도가 일정하게 유지되어': 'the downswing speed stays consistent,',
+      '백스윙 크기만으로 정밀한 거리 조절이 가능합니다.': 'allowing precise distance control through backswing length alone.',
+      '[기준점 위치]': '[reference point position]',
+      '로 연습 스윙을 2 times 실시하고,': 'Do two practice swings at this position, then use the',
+      '76 BPM (1:백 - 2:임팩트)': '76 BPM (1: backswing – 2: impact)',
+      '리듬으로 스트로크하세요.': 'rhythm for your stroke.',
+      '1:백 - 2:임팩트': '1: backswing – 2: impact',
+      '로 stroke': 'stroke',
+      '감속하지 않고 반드시': 'without decelerating; use',
+      '작은 standard점으로 stroke할 것.': 'the next smaller reference point.',
+      '고정 시 전 구간': 'is set, the entire range achieves',
+      '100% 달성.': '100%.',
+      '1단계: 오른발 안쪽 기준점': 'Level 1: inside of the right foot',
+      '2단계: 오른발 중앙 기준점': 'Level 2: center of the right foot',
+      '3단계: 오른발 바깥쪽 기준점': 'Level 3: outside of the right foot',
+      '4단계: 오른발 바깥 +8cm': 'Level 4: 8 cm outside the right foot',
+      ' (경사 0%)': ' (0% slope)',
+      '단계': 'Level',
+      '백': 'backswing',
+      '임팩트': 'impact',
+      '보다': 'than',
+      '길게': 'longer',
+      '짧게': 'shorter',
+      '목표 거리(m) 대비 경사 5구 편차 스크롤 선택 (10cm 단위)': 'Select five-putt slope deviations from the target distance (m), in 10 cm increments',
+      '경사 수행 결과 리포트': 'slope performance report',
+      '수행 결과를 바로 확인할 수 있습니다.': 'to review the performance results.',
+      '✓': '✓',
+      '템포 일정 유지': 'keep a steady tempo',
+      '스피드 일관성 매우 우수': 'Excellent speed consistency',
+      '일정한 스트로크 템포 유지': 'Maintain a consistent stroke tempo',
+      '전 구간 일관성 합격': 'Consistency passed at every distance',
+      '일관성 주의 구간:': 'Consistency warning:',
+      '구간에서 거리 편차(CV 5% 초과)가 발생했습니다. 임팩트 시 손목 개입을 줄이고 팔로우스루 끝점을 고정하세요.': ' shows excessive distance variation (CV above 5%). Reduce wrist action at impact and keep the follow-through endpoint fixed.',
+      '변동계수(CV) 5% 이내로 스트로크 재현성이 매우 뛰어납니다.': 'has a coefficient of variation (CV) within 5%, indicating excellent stroke repeatability.',
+      '장거리 가속 성향 감지:': 'Long-distance acceleration detected:',
+      '일정한 스트로크 템포 유지:': 'Consistent stroke tempo:',
+      '실전 적용 루틴:': 'Practice routine:',
+      '목표 거리와 경사를 확인한 뒤 표에 제시된': 'After checking the target distance and slope, use the',
+      '로 연습 스윙을 2회 실시하고,': 'shown in the table for two practice swings, then putt with the',
+      '리듬으로 스트로크하세요.': 'rhythm.',
+      '정위치': 'on target',
+      '더 크게': 'larger',
+      '작게': 'smaller',
+      '↑': '↑',
+      '↓': '↓',
+      '발바닥 센서 Grade': 'Foot-pressure sensor grade',
+      '퍼터 진자 Grade': 'Putter pendulum grade',
+      '현재 공식 유지': 'keep the current formula',
+      '초기 공식 제안:': 'Initial formula suggestion:',
+      '이 감각이 개인 공식에 그대로 누적 반영됩니다.': 'This feel is incorporated into your personal formula.',
+      '미스 원인': 'miss cause',
+      '에임 티': 'aim tee',
+      '적당했으나 브레이크를 덜 보았습니다.': 'was appropriate, but you under-read the break.',
+      '다음 시도에서는': 'For the next attempt,',
+      '홀 위쪽으로 빠졌습니다.': 'and missed high.',
+      '스피드는 적당했으나': 'Speed was appropriate, but',
+      '볼 속도가 너무 빨라': 'The ball was moving too fast and',
+      '라이를 뚫고 직진했습니다.': 'ran straight through the break.',
+      '설정한': 'Your selected',
+      '에임 티 ': 'Aim tee ',
+      '로 다시 굴리기': ' and putt again',
+      '다시 굴려 라이를 검증하세요.': 'putt again to verify the read.',
+      '미션 상황': 'Drill scenario',
+      '설치 티': 'Aim tee',
+      '실제 결과': 'Actual result',
+      '수정 에임': 'Adjusted aim',
+      '에임 유지 (스피드 교정)': 'Keep aim (adjust speed)',
+      '유지': 'Keep',
+      '개': 'ball-widths',
+      '기본 공식값': 'baseline formula',
+      '거리(m)': 'Distance (m)',
+      '그린 리딩': 'green reading',
+      '개인 리딩': 'personal green-reading',
+      '발생했습니다.': 'occurred.',
+      '상향 조정': 'increased',
+      '하향 조정': 'decreased',
+      '더 봄': 'over-read',
+      '덜 봄': 'under-read',
+      '교정': 'adjustment',
+      '시합': 'competition',
+      '자동 반영': 'applied automatically',
+      '거리감각 훈련': 'Distance-control training',
+      '라이결정': 'Green reading',
+      '훈련': 'training',
+      '측정': 'measurement',
+      '완료': 'Complete',
+      '결과': 'result',
+      '기준': 'standard',
+      '평지': 'flat',
+      '오르막': 'uphill',
+      '내리막': 'downhill',
+      '선수': 'player',
+      '거리': 'distance',
+      '편차': 'deviation',
+      '경사': 'slope',
+      '스트로크': 'stroke',
+      '템포': 'tempo',
+      '홀컵': 'hole',
+      '에임': 'aim',
+      '라이': 'break',
+      '스피드': 'speed',
+      '계수': 'coefficient',
+      '보정': 'adjustment',
+      '선택': 'select',
+      '기록': 'record',
+      '미션': 'drill',
+      '회': 'times',
+      '유지': 'maintain',
+      '정위치': 'on target',
+      '더 크게': 'larger',
+      '작게': 'smaller',
+      '추가': 'add',
+      '발생': 'occurred',
+      '완료되었습니다.': 'is complete.',
+      '결과 보기': 'View results',
+      '결과 업데이트': 'Update results',
+      '수행 결과': 'performance results',
+      '수행 결과를 확인하세요.': 'review the performance results.',
+      '실측 도달': 'Measured distance',
+      '실측 평균': 'Measured average',
+      '평지 대비': 'vs. flat ground',
+      '도달': 'reached',
+      '일관성 합격': 'Consistency passed',
+      '편차 과다': 'Excessive deviation',
+      '재측정': 'Remeasure',
+      '안정적': 'Consistent',
+      '편차 주의': 'Check deviation',
+      '측정이 완료되어 수행 결과가 표시됩니다.': 'measurement is complete. Performance results are displayed.',
+      '5구 편차 선택 후 완료 버튼을 눌러': 'Select the five-putt deviations, then select Complete to review',
+      '완료 · 수행 결과 보기': 'Complete · View results',
+      '결과 요약': 'Results summary',
+      '권장 스트로크': 'Recommended stroke',
+      '일관성 CV': 'Consistency CV',
+      '동일 스윙 대비 거리 변화율': 'Distance change with the same swing',
+      '목표 거리': 'Target distance',
+      '위아래 스크롤로 0cm 기준 선택': 'Scroll up or down to select from 0 cm',
+      '구': 'putt',
+      '적용 기준': 'Applied standard',
+      '홀컵 잔여 거리 (m)': 'Distance remaining to the hole (m)',
+      '평균 잔여거리': 'Average distance remaining',
+      '홀컵 좌측': 'left of the hole',
+      '홀컵 우측': 'right of the hole',
+      '오르막': 'uphill',
+      '내리막': 'downhill',
+      '평지 0%': 'flat 0%',
+      '완벽한 리딩 & 스피드!': 'Perfect read & speed!',
+      '설정한': 'Your selected',
+      '에임과 스트로크 스피드가 정확히 일치했습니다. 이 감각이 개인 공식에 그대로 누적 반영됩니다.': 'aim and stroke speed were right on target. This feel is now reflected in your personal formula.',
+      '라이 과소 리딩 진단 (Low Miss)': 'Under-read break diagnosis (Low miss)',
+      '스피드는 적당했으나 브레이크를 덜 보았습니다. 다음 시도에서는 에임 티를': 'Speed was appropriate, but you under-read the break. For the next attempt, move the aim tee',
+      '더 높은': 'higher by',
+      '로 옮겨 꽂아보세요.': 'and try again.',
+      '로 수정 후 다시 굴리기': 'and putt again',
+      '라이 과대 리딩 진단 (High Miss)': 'Over-read break diagnosis (High miss)',
+      '라이를 너무 많이 보아 홀 위쪽으로 빠졌습니다. 다음 시도에서는 에임 티를': 'You allowed too much break, and the putt missed high. For the next attempt, move the aim tee',
+      '줄인': 'lower by',
+      '로 좁혀 꽂아보세요.': 'and try again.',
+      '스피드 부족 분리 진단 (리딩 공식 유지)': 'Speed-too-short diagnosis (keep the reading formula)',
+      '공이 짧아서 마지막에 꺾인 경우입니다.': 'The putt came up short and broke away near the end.',
+      '는 바꾸지 말고': '—do not change it—and',
+      '홀 뒤 30cm를 지나가는 스피드로 한 번 더 굴려 확인하세요.': 'try again with enough pace to roll 30 cm past the hole.',
+      '스피드 과다 분리 진단 (리딩 공식 유지)': 'Excessive-speed diagnosis (keep the reading formula)',
+      '볼 속도가 너무 빨라 라이를 뚫고 직진했습니다.': 'The ball was moving too fast and ran straight through the break.',
+      '는 유지한 채': 'unchanged,',
+      '다잉 스피드로 다시 굴려 라이를 검증하세요.': 'use dying speed to verify the read.',
+      '실전 결과 선택': 'Select the actual result',
+      '에임 티(Tee) 설치 폭': 'Aim tee offset',
+      '초기 공식 제안:': 'Initial formula suggestion:',
+      '티 라인으로 스트로크한 실제 결과 선택': 'Select the actual result of the putt along the tee line',
+      '🎯 홀인 성공 (그린 리딩 & 스피드 일치)': '🎯 Holed (green read & speed matched)',
+      '⬇️ 라이 덜 봄 (Low 빠짐)': '⬇️ Under-read break (missed low)',
+      '⬆️ 라이 더 봄 (High 빠짐)': '⬆️ Over-read break (missed high)',
+      '🐢 스피드 짧음 (거리 부족)': '🐢 Too little speed (short)',
+      '🐇 스피드 김 (홀 지나침)': '🐇 Too much speed (past the hole)',
+      '라이 덜 봄': 'Under-read break',
+      '라이 더 봄': 'Over-read break',
+      '거리 부족': 'too short',
+      '홀 지나침': 'past the hole',
+      '퍼터 진자 Grade': 'Putter pendulum grade',
+      '발바닥 센서 Grade': 'Foot-pressure sensor grade',
+      '에임 티가': 'Aim tee',
+      '로 수정되었습니다. 다시 굴려보세요!': ' updated. Give it another putt!',
+      '공식 보완': 'Formula refinement',
+      '기본 설정': 'Setup',
+      '실전 훈련': 'Practice',
+      'STEP': 'STEP',
+      '정확도 우수': 'High accuracy',
+      '미기록': 'Not recorded',
+      '기록 전': 'Not recorded',
+      '홀인': 'Holed',
+      '스피드 짧음': 'Too little speed',
+      '스피드 김': 'Too much speed',
+      '생성 중...': 'Generating...',
+      'PDF 생성 중 오류가 발생했습니다.': 'An error occurred while generating the PDF.',
+      '공유 및 폴더 저장이 완료되었습니다.': 'Sharing and saving to the folder are complete.',
+      '지정한 폴더에 PDF 저장이 완료되었습니다.': 'The PDF was saved to the selected folder.',
+      'PDF 파일이 저장되었습니다.': 'The PDF has been saved.',
+      '거리감각 샘플 데이터가 반영되어 스트로크 기준표가 생성되었습니다.': 'Sample distance-control data loaded. The stroke standards have been generated.',
+      '거리감각 훈련 데이터가 초기화되었습니다.': 'Distance-control training data has been reset.',
+      '라이결정 샘플 데이터가 반영되어 공식이 보완되었습니다.': 'Sample green-reading data loaded. The formula has been refined.',
+      '라이결정 훈련 데이터가 초기화되었습니다.': 'Green-reading training data has been reset.',
+      '준비 가이드': 'Setup guide',
+      '평지 측정': 'Flat-ground measurement',
+      '오르막/내리막': 'Uphill / downhill',
+      '실전 검증': 'On-course validation',
+      '스트로크 기준표': 'Stroke standards',
+      '1. 기본 설정': '1. Setup',
+      '2. 실전 훈련': '2. Practice',
+      '3. 공식 보완': '3. Refine formula',
+      '1.2m 이내 PASS': 'PASS within 1.2 m',
+      '1.2m 초과': 'Over 1.2 m',
+      'PDF Document': 'PDF document',
+      'cm': 'cm',
+      'm': 'm'
+    };
+
+    let appLanguage = 'ko';
+    const SAMPLE_NOTES = {
+      distance: {
+        ko: '76 BPM 메트로놈 템포 고정 시 전 구간 1.2m 안전존 100% 달성. 내리막에서는 감속하지 않고 반드시 1단계 작은 기준점으로 스트로크할 것.',
+        en: 'With the metronome fixed at 76 BPM, achieved 100% within the 1.2 m safety zone at every distance. On downhill putts, do not decelerate; use the next smaller reference point.'
+      },
+      reading: {
+        ko: '7m 이상 및 내리막 라이에서 홀 아래로 빠지는 경향이 있어 개인 리딩 계수를 +0.3cm 상향 보정함.',
+        en: 'Putts of 7 m or longer and downhill breaks tended to miss below the hole, so the personal green-reading coefficient was increased by 0.3 cm.'
+      }
+    };
+    const translatedTextNodes = new WeakMap();
+    const translatedAttributes = new WeakMap();
+    const i18nPairs = Object.entries(I18N_EN).sort((a, b) => b[0].length - a[0].length);
+
+    function translateAppText(value) {
+      if (appLanguage !== 'en' || !value) return value;
+      const trimmed = value.trim();
+      const exact = I18N_EN[trimmed];
+      if (exact) return value.replace(trimmed, exact);
+      let translated = value.replace(/(\d+)회/g, (_, count) => `${count} ${Number(count) === 1 ? 'time' : 'times'}`);
+      for (const [korean, english] of i18nPairs) {
+        if (korean.length < 2) continue;
+        translated = translated.split(korean).join(english);
+      }
+      return translated
+        .replace(/(\d+)구/g, '$1 putt')
+        .replace(/(\d+(?:\.\d+)?)cm(?=[A-Za-z])/g, '$1 cm ');
+    }
+
+    function localizeNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!node.nodeValue.trim()) return;
+        if (!translatedTextNodes.has(node)) translatedTextNodes.set(node, node.nodeValue);
+        const source = translatedTextNodes.get(node);
+        const next = appLanguage === 'ko' ? source : translateAppText(source);
+        if (node.nodeValue !== next) node.nodeValue = next;
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE || ['SCRIPT', 'STYLE'].includes(node.tagName)) return;
+      if (node.id === 'language-toggle') {
+        node.textContent = appLanguage === 'ko' ? 'English' : '한국어';
+        node.setAttribute('aria-label', appLanguage === 'ko' ? '언어 전환' : 'Switch language');
+        return;
+      }
+      ['placeholder', 'title', 'aria-label'].forEach(attr => {
+        if (!node.hasAttribute(attr)) return;
+        let originals = translatedAttributes.get(node);
+        if (!originals) {
+          originals = {};
+          translatedAttributes.set(node, originals);
+        }
+        if (!(attr in originals)) originals[attr] = node.getAttribute(attr);
+        const source = originals[attr];
+        const next = appLanguage === 'ko' ? source : translateAppText(source);
+        if (node.getAttribute(attr) !== next) node.setAttribute(attr, next);
+      });
+      node.childNodes.forEach(localizeNode);
+    }
+
+    function setAppLanguage(language) {
+      appLanguage = language === 'en' ? 'en' : 'ko';
+      document.documentElement.lang = appLanguage;
+      document.title = appLanguage === 'en'
+        ? I18N_EN['SY_Putting Performance Lab | 퍼팅 거리감각 & 라이결정 통합 훈련 시스템']
+        : 'SY_Putting Performance Lab | 퍼팅 거리감각 & 라이결정 통합 훈련 시스템';
+      try {
+        localStorage.setItem('puttingLabLanguage', appLanguage);
+      } catch (error) {
+        console.warn('Could not save language preference.', error);
+      }
+      ['distance', 'reading'].forEach(module => {
+        const notes = document.getElementById(module === 'distance' ? 'dist-meta-notes' : 'read-meta-notes');
+        if (notes && Object.values(SAMPLE_NOTES[module]).includes(notes.value)) {
+          notes.value = SAMPLE_NOTES[module][appLanguage];
+        }
+      });
+      localizeNode(document.body);
+    }
+
+    function toggleLanguage() {
+      setAppLanguage(appLanguage === 'ko' ? 'en' : 'ko');
+    }
+
+    const appLanguageObserver = new MutationObserver(records => {
+      records.forEach(record => {
+        if (record.type === 'childList') record.addedNodes.forEach(localizeNode);
+        else if (record.type === 'characterData') localizeNode(record.target);
+        else if (record.type === 'attributes') localizeNode(record.target);
+      });
+    });
+    appLanguageObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['placeholder', 'title', 'aria-label']
+    });
+
+    let savedAppLanguage = 'ko';
+    try {
+      savedAppLanguage = localStorage.getItem('puttingLabLanguage') || 'ko';
+    } catch (error) {
+      console.warn('Could not read saved language preference.', error);
+    }
+    setAppLanguage(savedAppLanguage);
+  </script>
 
   <script>
     // =========================================================================
@@ -1677,8 +2277,7 @@
         { label: '내리막 15m', terrain: '내리막', dist: 15, residual: 0.9 },
         { label: '평지 24m', terrain: '평지', dist: 24, residual: 1.0 }
       ];
-      document.getElementById('dist-meta-notes').value =
-        '76 BPM 메트로놈 템포 고정 시 전 구간 1.2m 안전존 100% 달성. 내리막에서는 감속하지 않고 반드시 1단계 작은 기준점으로 스트로크할 것.';
+      document.getElementById('dist-meta-notes').value = SAMPLE_NOTES.distance[appLanguage];
       completedTerrains = { flat: true, uphill: true, downhill: true };
       recalculateDistanceAll();
       goToDistStep(4);
@@ -2285,8 +2884,7 @@
         { id: 5, title: '내리막 슬라이스 (좌→우)', dir: 'LtoR', dist: 8, sideSlope: 2.5, vertSlope: -2.0, aimTeeCm: 75, outcome: 'line_low' },
         { id: 6, title: '내리막 훅 라이 (우→좌)', dir: 'RtoL', dist: 9, sideSlope: 2.5, vertSlope: -2.0, aimTeeCm: 90, outcome: 'hole_in' }
       ];
-      document.getElementById('read-meta-notes').value =
-        '7m 이상 및 내리막 라이에서 홀 아래로 빠지는 경향이 있어 개인 리딩 계수를 +0.3cm 상향 보정함.';
+      document.getElementById('read-meta-notes').value = SAMPLE_NOTES.reading[appLanguage];
       recalculateReadingAll();
       goToReadStep(2);
       showToast('라이결정 샘플 데이터가 반영되어 공식이 보완되었습니다.');
