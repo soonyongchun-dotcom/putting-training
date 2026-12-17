@@ -52,6 +52,9 @@ test('language observer settles on startup and after both language changes', () 
   settle();
   assert.equal(text, '한국어');
   assert.equal(attrs['aria-label'], 'Switch language');
+  const scriptText = { nodeType: 3, nodeValue: '1. 기본 설정', parentElement: { tagName: 'SCRIPT' } };
+  observer([{ type: 'childList', addedNodes: [scriptText] }]);
+  assert.equal(scriptText.nodeValue, '1. 기본 설정', 'script source must not be translated');
   vm.runInContext('toggleLanguage()', context);
   settle();
   assert.equal(text, 'English');
