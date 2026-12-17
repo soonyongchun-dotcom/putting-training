@@ -7,6 +7,9 @@ const html = readFileSync(new URL('../putting-performance-lab.html', import.meta
 const helper = html.match(/    async function renderReportPdf\(sheet, filename\) \{[\s\S]*?\n    \}\n\n    async function exportDistPDF/);
 assert.ok(helper, 'PDF rendering helper not found');
 const source = helper[0].slice(0, helper[0].lastIndexOf('\n\n    async function exportDistPDF'));
+const saving = html.match(/    async function requestPdfSaveDestination\(filename\) \{[\s\S]*?\n    \}\n\n    \/\/ ===/);
+assert.ok(saving, 'PDF saving helpers not found');
+const savingSource = saving[0].slice(0, saving[0].lastIndexOf('\n\n    // ==='));
 
 for (const fails of [false, true]) {
   test(`PDF export positions the capture and restores the sheet ${fails ? 'after failure' : 'after success'}`, async () => {
@@ -63,3 +66,36 @@ for (const fails of [false, true]) {
     assert.equal(stage.removed, true);
   });
 }
+
+test('PDF destination receives complete data and incomplete files are rejected', async () => {
+  const messages = [];
+  let written;
+  const destination = {
+    async createWritable() {
+      return {
+        async write(blob) { written = blob; },
+        async close() {}
+      };
+    },
+    async getFile() { return written; }
+  };
+  const context = vm.createContext({
+    Blob,
+    navigator: { userAgent: 'desktop' },
+    window: { async showSaveFilePicker() { return destination; } },
+    showToast(message) { messages.push(message); }
+  });
+  vm.runInContext(savingSource, context);
+
+  assert.equal(await context.requestPdfSaveDestination('test.pdf'), destination);
+  const pdf = new Blob(['%PDF-1.4\nvalid content\n%%EOF']);
+  await context.savePdfBlobUniversal(pdf, 'test.pdf', 'test', destination);
+  assert.equal(await written.text(), await pdf.text());
+  assert.equal(messages.length, 1);
+
+  destination.getFile = async () => new Blob([]);
+  await assert.rejects(context.savePdfBlobUniversal(pdf, 'test.pdf', 'test', destination), /size does not match/);
+  await assert.rejects(context.savePdfBlobUniversal(new Blob([]), 'test.pdf', 'test', destination), /empty or invalid/);
+  await assert.rejects(context.savePdfBlobUniversal(new Blob(['%PDF-1.4\ntruncated']), 'test.pdf', 'test', destination), /empty or invalid/);
+  assert.equal(messages.length, 1, 'failed saves must not report success');
+});
