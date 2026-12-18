@@ -1,0 +1,1199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v6</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+      --ok: #22c55e; --warn: #f59e0b; --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+    header h1 { margin: 0; font-size: 18px; }
+    .layout { display: grid; grid-template-columns: minmax(360px, 1.35fr) minmax(340px, 1fr); gap: 16px; padding: 16px; max-width: 1520px; margin: 0 auto; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    select, input[type="number"], button, label.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; cursor: pointer; }
+    button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+    button.finish { background: #15803d; border-color: #4ade80; font-weight: 700; }
+    button.anim { background: #7c3aed; border-color: #a78bfa; font-weight: 700; }
+    button.active { outline: 2px solid var(--accent); background: #0c4a6e; }
+    button.slot-done { border-color: #22c55e; color: #86efac; }
+    input[type="number"] { width: 68px; cursor: text; }
+
+    .intro-banner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.18), rgba(124, 58, 237, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 9px; padding: 8px 12px; margin-bottom: 10px;
+      font-size: 12.5px; color: #e2e8f0;
+    }
+    .intro-banner b { color: #7dd3fc; }
+    .intro-tag { font-size: 11px; color: #bae6fd; background: rgba(11, 18, 32, 0.7); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; }
+
+    .span-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 8px 11px; margin-bottom: 10px; background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 10px; font-size: 12px;
+    }
+    .span-badge { margin-left: auto; color: #86efac; font-weight: 700; }
+
+    .slot-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+    @media (max-width: 720px) { .slot-grid { grid-template-columns: repeat(3, 1fr); } }
+    .slot-btn { text-align: center; padding: 7px 6px; line-height: 1.25; }
+
+    .guide-banner {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 12px; border-radius: 10px; margin-bottom: 10px;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.45); font-size: 13px;
+    }
+    .guide-banner.done { background: rgba(34, 197, 94, 0.16); border-color: #4ade80; color: #dcfce7; }
+    .warn-box { display: none; margin-bottom: 10px; padding: 9px 12px; border-radius: 9px; background: rgba(245, 158, 11, 0.14); border: 1px solid var(--warn); color: #fde68a; font-size: 12px; line-height: 1.45; }
+    .warn-box.show { display: block; }
+    .step-pill { padding: 3px 9px; border-radius: 999px; font-weight: 700; background: #0284c7; color: #fff; font-size: 12px; }
+    .done .step-pill { background: #16a34a; }
+
+    .zoom-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 6px 10px; margin-bottom: 8px; background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 9px; font-size: 12px; color: #cbd5e1;
+    }
+    .zoom-bar input[type="range"] { width: 105px; accent-color: var(--accent); cursor: pointer; }
+    .zoom-val { color: #7dd3fc; font-weight: 700; min-width: 38px; }
+
+    .stage-wrap {
+      position: relative; background: #000; border-radius: 10px; overflow: hidden;
+      border: 1px solid var(--border); aspect-ratio: 16 / 9; touch-action: none;
+    }
+    video { display: none; }
+    canvas#stage { width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+    .scrubber-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+    .scrubber { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; }
+    .scrubber input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    .frame-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    details.frame-details {
+      margin-top: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 6px 10px;
+    }
+    details.frame-details summary {
+      cursor: pointer; font-size: 12px; color: #cbd5e1; font-weight: 600; list-style: none; display: flex; justify-content: space-between; align-items: center;
+    }
+    details.frame-details summary::-webkit-details-marker { display: none; }
+    .slot-chip-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px;
+    }
+    @media (max-width: 720px) { .slot-chip-grid { grid-template-columns: repeat(3, 1fr); } }
+    .slot-chip {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 4px 6px; font-size: 11.5px;
+    }
+    .slot-chip input[type="number"] { width: 52px; padding: 3px 4px; font-size: 11.5px; text-align: center; }
+    .lock-dot { border: none; background: transparent; padding: 2px 3px; font-size: 12px; cursor: pointer; opacity: 0.7; }
+    .lock-dot.locked { opacity: 1; }
+
+    .complete-box { display: none; margin-bottom: 12px; padding: 12px 14px; border-radius: 10px; background: rgba(34, 197, 94, 0.15); border: 1px solid #22c55e; }
+    .complete-box.show { display: block; }
+    .complete-box .title { font-weight: 800; color: #86efac; font-size: 15px; }
+    .complete-box .meta { color: #dcfce7; font-size: 12px; margin-top: 3px; }
+
+    .bench-card {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(14, 165, 233, 0.14));
+      border: 1px solid rgba(167, 139, 250, 0.45); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .bench-title { font-size: 15px; font-weight: 800; color: #f8fafc; }
+    .bench-score { font-size: 26px; font-weight: 800; color: #e9d5ff; }
+
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+    .kpi .label { font-size: 11px; color: var(--muted); }
+    .kpi .val { font-size: 19px; font-weight: 700; margin-top: 2px; }
+    .kpi .hint { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    .phase-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.5; }
+    .phase-box b { color: #7dd3fc; }
+
+    .chart-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+    .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 720px) { .chart-grid { grid-template-columns: 1fr; } }
+    .chart-grid.single { grid-template-columns: 1fr; }
+    .chart-panel { background: #ffffff; border: 1px solid var(--border); border-radius: 10px; padding: 6px; min-height: 240px; }
+    .chart-panel.hidden { display: none; }
+    canvas.plot { width: 100%; height: 230px; display: block; }
+
+    .table-wrap { max-height: 205px; overflow: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+    th { position: sticky; top: 0; background: var(--panel-2); text-align: center; }
+    .map-list { margin-top: 10px; display: grid; gap: 6px; font-size: 12px; }
+    .map-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .status { color: #7dd3fc; font-size: 12px; margin-bottom: 8px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v6</h1>
+    </div>
+    <div class="controls" style="margin:0;">
+      <label class="btn">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
+      <label class="btn">CSV 불러오기 <input type="file" id="csvFile" accept=".csv,text/csv" hidden /></label>
+      <button id="demoBtn">샘플 실행</button>
+      <select id="fpsSelect" title="원본 프레임 레이트">
+        <option value="60">60 fps</option>
+        <option value="120" selected>120 fps</option>
+        <option value="240">240 fps</option>
+      </select>
+      <button id="exportJson" class="primary">JSON 저장</button>
+      <button id="exportCsv">궤적 CSV 저장</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card">
+      <div class="intro-banner">
+        <span><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
+        <span class="intro-tag">각도+속도 조합 채찍효과점수</span>
+      </div>
+
+      <div class="span-bar">
+        <span>S0(탑): <input type="number" id="spanStartInput" value="0" /></span>
+        <span>S5(임팩후): <input type="number" id="spanEndInput" value="564" /></span>
+        <button type="button" id="setStartFromCurrent">현재F → S0</button>
+        <button type="button" id="setEndFromCurrent">현재F → S5</button>
+        <button type="button" id="applySpanBtn" class="primary">구간 반영 · S0 이동</button>
+        <span class="span-badge" id="spanSummary">ΔF: - | Δt: -</span>
+      </div>
+
+      <div class="slot-grid" id="slotGrid"></div>
+
+      <div class="guide-banner" id="guideBanner">
+        <div>
+          <span class="step-pill" id="stepPill">S0 · 1/3</span>
+          <strong id="guideText" style="margin-left:8px;">백스윙탑에서 P0(어깨)를 선택하세요.</strong>
+        </div>
+        <div id="completeCount" style="font-size:12px; color:#bae6fd;">완료: 0 / 6</div>
+      </div>
+
+      <div class="warn-box" id="warnBox"></div>
+
+      <div class="controls">
+        <button id="animBtn" class="anim">선택 포지션 애니메이션 ▶</button>
+        <button id="markP0" class="active">1. P0 어깨</button>
+        <button id="markP1">2. P1 손목</button>
+        <button id="markP2">3. P2 샤프트</button>
+        <button id="clearPts">초기화</button>
+      </div>
+
+      <div class="controls">
+        <label class="muted" style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+          <input type="checkbox" id="showAllOverlay" checked /> 6포지션 원영상 표시
+        </label>
+        <label class="muted" style="display:flex; align-items:center; gap:5px; cursor:pointer; color:#e9d5ff; font-weight:600;">
+          <input type="checkbox" id="fixedShaftLen" checked /> 샤프트 길이 고정
+        </label>
+        <label class="muted" style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+          <input type="checkbox" id="showTrailPath" /> 연결 궤적선
+        </label>
+        <label class="muted">애니 속도:
+          <select id="animSpeed">
+            <option value="0.35">0.35x</option>
+            <option value="0.7" selected>0.7x</option>
+            <option value="1.0">1.0x</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="zoom-bar">
+        <span>영상 확대</span>
+        <button type="button" id="zoomOutBtn" style="padding:3px 8px;">-</button>
+        <input type="range" id="zoomSlider" min="1.0" max="4.0" step="0.1" value="1.0" />
+        <button type="button" id="zoomInBtn" style="padding:3px 8px;">+</button>
+        <span class="zoom-val" id="zoomVal">1.0x</span>
+        <button type="button" id="zoomResetBtn" style="padding:3px 8px;">초기화</button>
+        <label style="display:flex; align-items:center; gap:4px; margin-left:auto; cursor:pointer; color:#e2e8f0;">
+          <input type="checkbox" id="loupeToggle" checked /> 커서 부분확대(돋보기)
+        </label>
+        <select id="loupeScale" style="padding:3px 6px; font-size:11.5px;">
+          <option value="2.0">2.0x</option>
+          <option value="2.5" selected>2.5x</option>
+          <option value="3.5">3.5x</option>
+        </select>
+      </div>
+
+      <div class="status" id="statusMsg">대기 중: 동영상을 불러오거나 시작(S0)·종료(S5) 프레임을 지정하세요.</div>
+      <div class="stage-wrap">
+        <video id="video" playsinline muted preload="auto"></video>
+        <canvas id="stage" width="1280" height="720"></canvas>
+      </div>
+
+      <div class="scrubber-row">
+        <div class="scrubber">
+          <span class="muted">프레임 이동</span>
+          <input type="range" id="frameSlider" min="0" max="600" value="0" />
+          <span id="frameInfo" class="muted" style="min-width:120px; text-align:right;">F: 0 / 600</span>
+        </div>
+        <div class="frame-btns">
+          <button id="prevFrame">-1F</button>
+          <button id="nextFrame">+1F</button>
+          <button id="updateSlotFrameBtn">현재F 갱신</button>
+        </div>
+      </div>
+
+      <details class="frame-details">
+        <summary>
+          <span>프레임 미세 조정 · 잠금 상태 (<span id="lockedCountLabel">잠금 0</span>)</span>
+          <span style="color:#94a3b8; font-weight:400;">펼치기 / 접기</span>
+        </summary>
+        <div class="slot-chip-grid" id="slotInputs"></div>
+        <div class="controls" style="margin-top:8px; margin-bottom:2px;">
+          <button type="button" id="unlockAllBtn">전체 잠금해제</button>
+          <label class="muted" style="display:flex; align-items:center; gap:5px;">
+            <input type="checkbox" id="useDfGuard" checked /> 참고 각속도 df&lt;4 가드
+          </label>
+        </div>
+      </details>
+
+      <div class="controls" style="margin-top:10px; justify-content:flex-end;">
+        <button id="calcBtn" class="primary">지표 재계산</button>
+        <button id="finishBtn" class="finish">분석 완료(종료)</button>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="complete-box" id="completeBox">
+        <div class="title">분석종료</div>
+        <div class="meta" id="completeMeta">분석이 완료되었습니다.</div>
+      </div>
+
+      <div class="bench-card">
+        <div class="bench-title">채찍효과점수 (각도+속도 조합)</div>
+        <div class="bench-score" id="mBench">- / 10</div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="label">Δθ1_pre (S0→S4)</div><div class="val" id="mD1Pre">-</div><div class="hint">1차 각도 변화</div></div>
+        <div class="kpi"><div class="label">Δθ2_pre (S0→S4)</div><div class="val" id="mD2Pre">-</div><div class="hint">2차 각도 변화</div></div>
+        <div class="kpi"><div class="label">Δθ1_post (S4→S5)</div><div class="val" id="mD1Post">-</div><div class="hint">임팩트 후 1차</div></div>
+        <div class="kpi"><div class="label">Δθ2_post (S4→S5)</div><div class="val" id="mD2Post">-</div><div class="hint">임팩트 후 2차</div></div>
+        <div class="kpi"><div class="label">다운스윙 ΔF / Δt</div><div class="val" id="mSpan">-</div><div class="hint" id="bSpan">2프레임 기준</div></div>
+        <div class="kpi"><div class="label">참고 ω2/ω1 비</div><div class="val" id="mWpeak">-</div><div class="hint">각속도 참고치</div></div>
+      </div>
+
+      <div class="phase-box" id="phaseSummary">
+        <b>임팩트 전·후 각도 요약:</b> 분석 실행 후 S0→S4 및 S4→S5 각도 변화가 표시됩니다.
+      </div>
+
+      <div class="chart-tabs">
+        <button id="tabBoth" class="active">둘 다 보기</button>
+        <button id="tabAngle">각도 추이</button>
+        <button id="tabOmega">각속도 프로파일(참고)</button>
+      </div>
+
+      <div class="chart-grid" id="chartGrid">
+        <div class="chart-panel" id="anglePanel">
+          <canvas id="angleChart" class="plot"></canvas>
+        </div>
+        <div class="chart-panel" id="omegaPanel">
+          <canvas id="omegaChart" class="plot"></canvas>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>포지션</th><th>F</th><th>ΔF</th><th>θ1°(U)</th><th>θ2°</th><th>ω1°/s(참)</th><th>ω2°/s(참)</th></tr></thead>
+          <tbody id="seriesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="map-list" id="mechMap"></div>
+    </aside>
+  </main>
+
+  <script>
+    const SPAN_RATIOS = [0.0, 0.36, 0.45, 0.75, 0.87, 1.0];
+
+    const SLOTS = [
+      { key: "S0", name: "백스윙탑", ratio: 0.0, role: "위치에너지 저장·힌지 구속 시작" },
+      { key: "S1", name: "손-어깨높이", ratio: 0.36, role: "전환기 래그 형성·초기 캐스팅 감시" },
+      { key: "S2", name: "리드팔평행", ratio: 0.45, role: "샤로잉·축 유지로 코킹 보전" },
+      { key: "S3", name: "샤프트평행", ratio: 0.75, role: "주 채찍 방출(Whip Release) 피크" },
+      { key: "S4", name: "임팩직전", ratio: 0.87, role: "1차 회전·제동 전환 및 전달 준비" },
+      { key: "S5", name: "임팩이후", ratio: 1.0, role: "임팩트 통과 관성·비거리 유지" },
+    ];
+
+    const video = document.getElementById("video");
+    const stage = document.getElementById("stage");
+    const ctx = stage.getContext("2d");
+    const offscreen = document.createElement("canvas");
+    offscreen.width = stage.width; offscreen.height = stage.height;
+    const offCtx = offscreen.getContext("2d");
+
+    const angleChart = document.getElementById("angleChart");
+    const actx = angleChart.getContext("2d");
+    const omegaChart = document.getElementById("omegaChart");
+    const octx = omegaChart.getContext("2d");
+    const mapList = document.getElementById("mechMap");
+
+    const state = {
+      fps: 120, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
+      slotData: Array(6).fill(null), lastResult: null, analysisDone: false,
+      slotLocked: [false, false, false, false, false, false],
+      drawRect: { x: 0, y: 0, w: stage.width, h: stage.height },
+      animRunning: false, animRaf: null, animPose: null, chartMode: "both",
+      zoom: 1.0, panX: 0, panY: 0,
+      isDragging: false, dragMoved: false, dragStartX: 0, dragStartY: 0, panStartX: 0, panStartY: 0,
+      pointerX: null, pointerY: null, pointerInside: false,
+    };
+
+    const isComplete = (d) => d && ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(d[k]));
+    const setStatus = (msg) => { statusMsg.textContent = msg; };
+
+    slotGrid.innerHTML = SLOTS.map((s, i) => `<button class="slot-btn" id="slotBtn_${i}"><b>${s.key}</b><br><span style="font-size:11px;">${s.name}</span></button>`).join("");
+    slotInputs.innerHTML = SLOTS.map((s, i) => `
+      <div class="slot-chip">
+        <span><b>${s.key}</b></span>
+        <input type="number" id="slotFrame_${i}" value="0" />
+        <button type="button" class="lock-dot" id="lockBtn_${i}" title="${s.key} 잠금 토글">🔓</button>
+      </div>
+    `).join("");
+
+    // Zoom & Pan helpers
+    function clampPan() {
+      const maxX = Math.max(0, (stage.width * state.zoom - stage.width) / 2);
+      const maxY = Math.max(0, (stage.height * state.zoom - stage.height) / 2);
+      state.panX = Math.max(-maxX, Math.min(maxX, state.panX));
+      state.panY = Math.max(-maxY, Math.min(maxY, state.panY));
+    }
+    function setZoom(z) {
+      state.zoom = Math.max(1.0, Math.min(4.0, Number(z) || 1.0));
+      if (state.zoom <= 1.01) { state.panX = 0; state.panY = 0; }
+      clampPan();
+      zoomSlider.value = state.zoom.toFixed(1);
+      zoomVal.textContent = `${state.zoom.toFixed(1)}x`;
+      renderStage();
+    }
+    zoomSlider.oninput = (e) => setZoom(e.target.value);
+    zoomOutBtn.onclick = () => setZoom(state.zoom - 0.3);
+    zoomInBtn.onclick = () => setZoom(state.zoom + 0.3);
+    zoomResetBtn.onclick = () => setZoom(1.0);
+    loupeToggle.onchange = renderStage;
+    loupeScale.onchange = renderStage;
+
+    // Convert stage canvas coords <-> world (unzoomed 1280x720) coords
+    function stageToWorld(cx, cy) {
+      const midX = stage.width / 2, midY = stage.height / 2;
+      return [
+        (cx - midX - state.panX) / state.zoom + midX,
+        (cy - midY - state.panY) / state.zoom + midY,
+      ];
+    }
+
+    function updateSpanSummary() {
+      const fStart = Math.max(0, Math.round(Number(spanStartInput.value) || 0));
+      const fEnd = Math.max(fStart + 1, Math.round(Number(spanEndInput.value) || fStart + 1));
+      const df = fEnd - fStart;
+      const dt = df / state.fps;
+      spanSummary.textContent = `ΔF: ${df}F | Δt: ${dt.toFixed(3)}s`;
+    }
+
+    function normalizeSpanFrames(rawStart, rawEnd) {
+      let fStart = Math.max(0, Math.min(state.totalFrames, Math.round(Number(rawStart) || 0)));
+      let fEnd = Math.max(0, Math.min(state.totalFrames, Math.round(Number(rawEnd) || 0)));
+      if (fEnd <= fStart) {
+        fEnd = Math.min(state.totalFrames, fStart + Math.max(5, SLOTS.length - 1));
+        if (fEnd <= fStart) fStart = Math.max(0, fEnd - 5);
+      }
+      return [fStart, fEnd];
+    }
+
+    function applyTwoFrameSpan(autoReturnToS0 = true) {
+      const [fStart, fEnd] = normalizeSpanFrames(spanStartInput.value, spanEndInput.value);
+      spanStartInput.value = String(fStart);
+      spanEndInput.value = String(fEnd);
+      const span = Math.max(1, fEnd - fStart);
+      SPAN_RATIOS.forEach((r, i) => {
+        const rawF = Math.round(fStart + span * r);
+        const clampedF = i === 0 ? fStart : (i === 5 ? fEnd : Math.max(fStart + i, Math.min(fEnd - (5 - i), rawF)));
+        syncSlotFrame(i, clampedF);
+      });
+      state.slotLocked = [true, false, false, false, false, true];
+      refreshLockUI();
+      updateSpanSummary();
+      if (autoReturnToS0) {
+        selectSlot(0, true);
+        setStatus(`S0(${fStart}F)~S5(${fEnd}F) 구간 반영 · S1~S4 내부 배치 완료 → S0으로 복귀`);
+      } else {
+        updateGuide();
+        renderStage();
+      }
+    }
+
+    setStartFromCurrent.onclick = () => {
+      const f = state.currentFrame;
+      spanStartInput.value = String(f);
+      syncSlotFrame(0, f);
+      state.slotLocked[0] = true;
+      const curEnd = Number(spanEndInput.value) || 0;
+      if (curEnd <= f) {
+        const nextEnd = Math.min(state.totalFrames, f + 48);
+        spanEndInput.value = String(nextEnd);
+        syncSlotFrame(5, nextEnd);
+      }
+      applyTwoFrameSpan(false);
+      setStatus(`S0(백스윙탑)을 ${f}F로 설정했습니다.`);
+    };
+    setEndFromCurrent.onclick = () => {
+      const f = state.currentFrame;
+      spanEndInput.value = String(f);
+      syncSlotFrame(5, f);
+      state.slotLocked[5] = true;
+      const curStart = Number(spanStartInput.value) || 0;
+      if (curStart >= f) {
+        const prevStart = Math.max(0, f - 48);
+        spanStartInput.value = String(prevStart);
+        syncSlotFrame(0, prevStart);
+      }
+      applyTwoFrameSpan(true);
+      setStatus(`S5(임팩이후)를 ${f}F로 설정하고 S0(${spanStartInput.value}F)으로 복귀했습니다.`);
+    };
+    applySpanBtn.onclick = () => applyTwoFrameSpan(true);
+    spanStartInput.onchange = () => applyTwoFrameSpan(false);
+    spanEndInput.onchange = () => applyTwoFrameSpan(false);
+
+    function refreshLockUI() {
+      let cnt = 0;
+      SLOTS.forEach((s, i) => {
+        const btn = document.getElementById(`lockBtn_${i}`);
+        if (!btn) return;
+        const locked = !!state.slotLocked[i];
+        if (locked) cnt++;
+        btn.classList.toggle("locked", locked);
+        btn.textContent = locked ? "🔒" : "🔓";
+      });
+      lockedCountLabel.textContent = `잠금 ${cnt}`;
+    }
+
+    function lockSlot(i, locked = true) {
+      if (i <= 0) return;
+      state.slotLocked[i] = locked;
+      refreshLockUI();
+    }
+
+    function setChartMode(mode) {
+      state.chartMode = mode;
+      tabBoth.classList.toggle("active", mode === "both");
+      tabAngle.classList.toggle("active", mode === "angle");
+      tabOmega.classList.toggle("active", mode === "omega");
+      chartGrid.classList.toggle("single", mode !== "both");
+      anglePanel.classList.toggle("hidden", mode === "omega");
+      omegaPanel.classList.toggle("hidden", mode === "angle");
+      requestAnimationFrame(() => { if (state.lastResult) drawCharts(state.lastResult.series); });
+    }
+    tabBoth.onclick = () => setChartMode("both");
+    tabAngle.onclick = () => setChartMode("angle");
+    tabOmega.onclick = () => setChartMode("omega");
+
+    function getSlotFrame(i) {
+      const v = Number(document.getElementById(`slotFrame_${i}`).value);
+      return Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+    }
+    function syncSlotFrame(i, frame) {
+      const f = Math.max(0, Math.min(state.totalFrames, Math.round(frame)));
+      document.getElementById(`slotFrame_${i}`).value = String(f);
+      if (!state.slotData[i]) state.slotData[i] = { slot: SLOTS[i].key, name: SLOTS[i].name, frame: f };
+      else state.slotData[i].frame = f;
+      if (i === 0) spanStartInput.value = String(f);
+      if (i === 5) spanEndInput.value = String(f);
+      updateSpanSummary();
+    }
+
+    function getReferenceShaftLength() {
+      const lens = state.slotData.filter(isComplete).map(d => Math.hypot(d.p2_x - d.p1_x, d.p2_y - d.p1_y)).filter(v => v > 1e-4).sort((a, b) => a - b);
+      return lens.length ? lens[Math.floor(lens.length / 2)] : 0.19;
+    }
+    function applyFixedShaft(pose, refLen) {
+      if (!pose || !fixedShaftLen.checked || !["p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(pose[k]))) return pose;
+      const vx = pose.p2_x - pose.p1_x, vy = pose.p2_y - pose.p1_y, d = Math.hypot(vx, vy) || 1e-9;
+      return { ...pose, p2_x: pose.p1_x + (vx / d) * refLen, p2_y: pose.p1_y + (vy / d) * refLen };
+    }
+
+    function initDefaultFrames(total) {
+      state.totalFrames = Math.max(30, total);
+      frameSlider.max = String(state.totalFrames);
+      const fStart = Math.round(state.totalFrames * 0.45);
+      const fEnd = Math.min(state.totalFrames, Math.round(state.totalFrames * 0.94));
+      spanStartInput.value = String(fStart);
+      spanEndInput.value = String(fEnd);
+      SPAN_RATIOS.forEach((r, i) => syncSlotFrame(i, Math.round(fStart + (fEnd - fStart) * r)));
+    }
+    function stopAnimation() {
+      state.animRunning = false; state.animPose = null;
+      if (state.animRaf) cancelAnimationFrame(state.animRaf);
+      state.animRaf = null; animBtn.textContent = "선택 포지션 애니메이션 ▶";
+    }
+    function selectSlot(idx, autoSeek = true) {
+      stopAnimation(); state.activeSlot = idx; state.activePt = "p0";
+      SLOTS.forEach((s, i) => {
+        const btn = document.getElementById(`slotBtn_${i}`);
+        btn.classList.toggle("active", i === idx);
+        btn.classList.toggle("slot-done", isComplete(state.slotData[i]));
+      });
+      if (autoSeek) seekFrame(getSlotFrame(idx));
+      refreshLockUI();
+      updateGuide();
+    }
+
+    SLOTS.forEach((s, i) => {
+      document.getElementById(`slotBtn_${i}`).onclick = () => { selectSlot(i, true); setStatus(`${s.key}(${s.name}) ${getSlotFrame(i)}F로 이동했습니다.`); };
+      document.getElementById(`lockBtn_${i}`).onclick = () => lockSlot(i, !state.slotLocked[i]);
+      document.getElementById(`slotFrame_${i}`).onchange = () => {
+        syncSlotFrame(i, getSlotFrame(i));
+        if (i > 0) lockSlot(i, true);
+        if (state.activeSlot === i) seekFrame(getSlotFrame(i));
+        renderStage();
+      };
+    });
+
+    unlockAllBtn.onclick = () => {
+      state.slotLocked = [false, false, false, false, false, false];
+      refreshLockUI();
+      setStatus("모든 슬롯의 잠금을 해제했습니다.");
+    };
+
+    updateSlotFrameBtn.onclick = () => {
+      const i = state.activeSlot, s = SLOTS[i];
+      syncSlotFrame(i, state.currentFrame);
+      if (i > 0) lockSlot(i, true);
+      state.analysisDone = false; completeBox.classList.remove("show"); renderStage();
+      setStatus(`${s.key}(${s.name}) 프레임을 ${state.currentFrame}F로 갱신했습니다.`);
+    };
+
+    function updateGuide() {
+      const s = SLOTS[state.activeSlot], cur = state.slotData[state.activeSlot], doneCount = state.slotData.filter(isComplete).length;
+      const ptMap = { p0: "1/3 P0(어깨)", p1: "2/3 P1(손목)", p2: "3/3 P2(샤프트)" };
+      guideBanner.classList.toggle("done", state.analysisDone);
+      stepPill.textContent = state.analysisDone ? "완료" : `${s.key} · ${ptMap[state.activePt].slice(0, 3)}`;
+      guideText.textContent = state.analysisDone ? `분석종료 — ${doneCount}/6 포지션 반영 완료` : `${s.key} ${s.name} (F:${state.currentFrame})에서 ${ptMap[state.activePt]}를 선택하세요.`;
+      completeCount.textContent = `완료: ${doneCount} / 6`;
+      const btns = { p0: markP0, p1: markP1, p2: markP2 };
+      Object.entries(btns).forEach(([k, b]) => {
+        const has = cur && Number.isFinite(cur[k + "_x"]) && Number.isFinite(cur[k + "_y"]);
+        b.classList.toggle("active", k === state.activePt);
+        b.textContent = `${k === "p0" ? "1. P0 어깨" : k === "p1" ? "2. P1 손목" : "3. P2 샤프트"}${has ? " ✓" : ""}`;
+      });
+    }
+
+    markP0.onclick = () => { state.activePt = "p0"; updateGuide(); };
+    markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
+    markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
+    fpsSelect.onchange = (e) => { state.fps = Number(e.target.value); updateSpanSummary(); if (state.analysisDone) recalculate(true); };
+
+    videoFile.onchange = (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      state.slotData = Array(6).fill(null); state.analysisDone = false;
+      state.slotLocked = [false, false, false, false, false, false];
+      setZoom(1.0);
+      refreshLockUI(); completeBox.classList.remove("show");
+      setStatus(`영상 로드 중: ${file.name}`);
+    };
+    const frameCache = new Map();
+    const FRAME_CACHE_MAX = 180;
+    let seekQueue = null;
+    let seekInFlight = false;
+
+    function cacheCurrentVideoFrame(frameIdx) {
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      const c = document.createElement("canvas");
+      c.width = stage.width;
+      c.height = stage.height;
+      const cctx = c.getContext("2d");
+      const dr = computeContainRect();
+      cctx.fillStyle = "#0b1220";
+      cctx.fillRect(0, 0, c.width, c.height);
+      cctx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
+      if (frameCache.size >= FRAME_CACHE_MAX) {
+        const oldestKey = frameCache.keys().next().value;
+        frameCache.delete(oldestKey);
+      }
+      frameCache.set(frameIdx, c);
+    }
+
+    async function detectVideoFps(file) {
+      // Best-effort browser metadata/codec check (falls back cleanly to 240/120/60)
+      const name = (file?.name || "").toLowerCase();
+      if (name.includes("240")) return 240;
+      if (name.includes("120")) return 120;
+      if (name.includes("60")) return 60;
+      if (typeof video.requestVideoFrameCallback === "function") {
+        try {
+          const prevTime = video.currentTime;
+          video.currentTime = 0;
+          const samples = [];
+          await new Promise((resolve) => {
+            let count = 0;
+            const timer = setTimeout(resolve, 450);
+            const cb = (_now, meta) => {
+              samples.push(meta.mediaTime);
+              count++;
+              if (count >= 4) {
+                clearTimeout(timer);
+                resolve();
+              } else {
+                video.requestVideoFrameCallback(cb);
+              }
+            };
+            video.requestVideoFrameCallback(cb);
+            video.play().catch(() => { clearTimeout(timer); resolve(); });
+          });
+          video.pause();
+          video.currentTime = prevTime;
+          if (samples.length >= 2) {
+            const deltas = [];
+            for (let i = 1; i < samples.length; i++) {
+              const d = samples[i] - samples[i - 1];
+              if (d > 0.001 && d < 0.1) deltas.push(d);
+            }
+            if (deltas.length) {
+              const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+              const est = Math.round(1 / avg);
+              const candidates = [60, 120, 240];
+              return candidates.reduce((best, c) => Math.abs(c - est) < Math.abs(best - est) ? c : best, 120);
+            }
+          }
+        } catch (_) {}
+      }
+      return state.fps;
+    }
+
+    video.addEventListener("loadedmetadata", async () => {
+      frameCache.clear();
+      seekQueue = null;
+      seekInFlight = false;
+      const detectedFps = await detectVideoFps(videoFile.files?.[0]);
+      state.fps = detectedFps;
+      fpsSelect.value = String(detectedFps);
+      const autoFrames = Number.isFinite(video.duration) && video.duration > 0 ? Math.max(30, Math.round(video.duration * state.fps)) : 600;
+      initDefaultFrames(autoFrames);
+      selectSlot(0, true);
+      setStatus(`자동 FPS 감지: ${state.fps}fps · 총 ${autoFrames}F — S0(탑)·S5(임팩후) 지정 후 [구간 반영]을 누르세요.`);
+    });
+
+    video.addEventListener("seeked", () => {
+      cacheCurrentVideoFrame(state.currentFrame);
+      seekInFlight = false;
+      renderStage();
+      if (seekQueue !== null) {
+        const nextF = seekQueue;
+        seekQueue = null;
+        seekFrame(nextF);
+      }
+    });
+
+    function seekFrame(f) {
+      const target = Math.max(0, Math.min(state.totalFrames, Math.round(f)));
+      state.currentFrame = target;
+      frameSlider.value = String(target);
+      if (frameCache.has(target)) {
+        renderStage();
+      }
+      if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
+        video.pause();
+        const t = Math.min(target / state.fps, Math.max(0, video.duration - 1 / Math.max(1, state.fps)));
+        if (Math.abs((video.currentTime || 0) - t) > 1e-4) {
+          if (seekInFlight) {
+            seekQueue = target;
+          } else {
+            seekInFlight = true;
+            video.currentTime = t;
+          }
+          return;
+        }
+      }
+      renderStage();
+    }
+    frameSlider.oninput = (e) => { stopAnimation(); seekFrame(Number(e.target.value)); };
+    prevFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame - 1); };
+    nextFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame + 1); };
+
+    animBtn.onclick = () => {
+      if (state.animRunning) { stopAnimation(); setStatus("애니메이션 정지."); renderStage(); return; }
+      const valid = SLOTS.map((s, i) => ({ idx: i, ...state.slotData[i], frame: getSlotFrame(i) })).filter(isComplete).sort((a, b) => a.frame - b.frame);
+      if (valid.length < 2) { setStatus("최소 2개 포지션의 3점이 필요합니다."); return; }
+      state.animRunning = true; animBtn.textContent = "애니메이션 정지 ■";
+      let seg = Math.max(0, valid.findIndex(v => v.idx >= state.activeSlot)), t = 0, lastTs = performance.now();
+      const step = (now) => {
+        if (!state.animRunning) return;
+        const dt = (now - lastTs) / 1000; lastTs = now;
+        const speed = Number(animSpeed.value) || 0.7, a = valid[seg % valid.length], b = valid[(seg + 1) % valid.length];
+        t += (dt * speed) / Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
+        if (t >= 1) { t = 0; seg = (seg + 1) % valid.length; }
+        const curA = valid[seg % valid.length], curB = valid[(seg + 1) % valid.length], lerp = (x, y) => x + (y - x) * t;
+        const fInterp = Math.round(lerp(curA.frame, curB.frame));
+        state.currentFrame = fInterp; frameSlider.value = String(fInterp);
+        if (video.readyState >= 1) video.currentTime = Number.isFinite(video.duration) ? Math.min(fInterp / state.fps, Math.max(0, video.duration - 1 / state.fps)) : fInterp / state.fps;
+        state.animPose = { p0_x: lerp(curA.p0_x, curB.p0_x), p0_y: lerp(curA.p0_y, curB.p0_y), p1_x: lerp(curA.p1_x, curB.p1_x), p1_y: lerp(curA.p1_y, curB.p1_y), p2_x: lerp(curA.p2_x, curB.p2_x), p2_y: lerp(curA.p2_y, curB.p2_y), label: `${curA.slot} → ${curB.slot}` };
+        renderStage(); state.animRaf = requestAnimationFrame(step);
+      };
+      state.animRaf = requestAnimationFrame(step);
+    };
+
+    clearPts.onclick = () => {
+      stopAnimation(); state.slotData = Array(6).fill(null); state.lastResult = null; state.analysisDone = false;
+      state.slotLocked = [false, false, false, false, false, false];
+      setZoom(1.0);
+      refreshLockUI(); completeBox.classList.remove("show"); warnBox.classList.remove("show"); renderMetrics(null); initDefaultFrames(state.totalFrames); selectSlot(0, true);
+    };
+
+    function computeContainRect() {
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return { x: 0, y: 0, w: stage.width, h: stage.height };
+      const vr = video.videoWidth / video.videoHeight, cr = stage.width / stage.height;
+      if (vr > cr) { const h = stage.width / vr; return { x: 0, y: (stage.height - h) / 2, w: stage.width, h }; }
+      const w = stage.height * vr; return { x: (stage.width - w) / 2, y: 0, w, h: stage.height };
+    }
+
+    function recordPointAtStageCoords(cx, cy) {
+      const [wx, wy] = stageToWorld(cx, cy);
+      const dr = state.drawRect;
+      const nx = Math.max(0, Math.min(1, (wx - dr.x) / Math.max(1, dr.w)));
+      const ny = Math.max(0, Math.min(1, (wy - dr.y) / Math.max(1, dr.h)));
+      const i = state.activeSlot, s = SLOTS[i];
+      const slotFrame = Number.isFinite(state.slotData[i]?.frame) ? state.slotData[i].frame : getSlotFrame(i);
+      const rec = state.slotData[i] || { slot: s.key, name: s.name, frame: slotFrame };
+      rec.frame = slotFrame;
+      rec[`${state.activePt}_x`] = +nx.toFixed(4);
+      rec[`${state.activePt}_y`] = +ny.toFixed(4);
+      state.slotData[i] = rec;
+      syncSlotFrame(i, slotFrame);
+      state.analysisDone = false;
+      completeBox.classList.remove("show");
+
+      if (state.activePt === "p0") {
+        state.activePt = "p1";
+        setStatus(`${s.key}(${slotFrame}F) P0 기록 → P1 선택`);
+        renderStage();
+      } else if (state.activePt === "p1") {
+        state.activePt = "p2";
+        setStatus(`${s.key}(${slotFrame}F) P1 기록 → P2 선택`);
+        renderStage();
+      } else if (i < SLOTS.length - 1) {
+        lockSlot(i, true);
+        const nextIdx = i + 1;
+        const nextFrame = getSlotFrame(nextIdx);
+        setStatus(`${s.key} 3점 완료 → ${SLOTS[nextIdx].key}(${nextFrame}F) 자동 이동`);
+        selectSlot(nextIdx, true);
+      } else {
+        lockSlot(i, true);
+        selectSlot(i, false);
+        recalculate(true);
+      }
+    }
+
+    // Pointer events for hover loupe + zoomed drag pan + tap/click point selection
+    function getCanvasCoords(e) {
+      const rect = stage.getBoundingClientRect();
+      return [
+        ((e.clientX - rect.left) / rect.width) * stage.width,
+        ((e.clientY - rect.top) / rect.height) * stage.height,
+      ];
+    }
+
+    stage.addEventListener("pointerenter", () => { state.pointerInside = true; });
+    stage.addEventListener("pointerleave", () => { state.pointerInside = false; state.isDragging = false; renderStage(); });
+    stage.addEventListener("pointerdown", (e) => {
+      const [cx, cy] = getCanvasCoords(e);
+      state.pointerX = cx; state.pointerY = cy; state.pointerInside = true;
+      state.isDragging = true; state.dragMoved = false;
+      state.dragStartX = cx; state.dragStartY = cy;
+      state.panStartX = state.panX; state.panStartY = state.panY;
+    });
+    stage.addEventListener("pointermove", (e) => {
+      const [cx, cy] = getCanvasCoords(e);
+      state.pointerX = cx; state.pointerY = cy; state.pointerInside = true;
+      if (state.isDragging && state.zoom > 1.01) {
+        const dx = cx - state.dragStartX, dy = cy - state.dragStartY;
+        if (Math.hypot(dx, dy) > 8) {
+          state.dragMoved = true;
+          state.panX = state.panStartX + dx;
+          state.panY = state.panStartY + dy;
+          clampPan();
+        }
+      }
+      renderStage();
+    });
+    stage.addEventListener("pointerup", (e) => {
+      if (!state.isDragging) return;
+      state.isDragging = false;
+      if (!state.dragMoved && e.button !== 2) {
+        stopAnimation();
+        const [cx, cy] = getCanvasCoords(e);
+        recordPointAtStageCoords(cx, cy);
+      }
+    });
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setZoom(state.zoom + delta);
+    }, { passive: false });
+
+    function drawPoseLinks(targetCtx, rawPose, c1, c2, width, alpha = 1, tag = "") {
+      if (!rawPose) return;
+      const pose = applyFixedShaft(rawPose, getReferenceShaftLength()), dr = state.drawRect, toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
+      targetCtx.save(); targetCtx.globalAlpha = alpha;
+      if (["p0_x","p0_y","p1_x","p1_y"].every(k => Number.isFinite(pose[k]))) {
+        const [x1,y1] = toPx(pose.p0_x,pose.p0_y), [x2,y2] = toPx(pose.p1_x,pose.p1_y);
+        targetCtx.strokeStyle = c1; targetCtx.lineWidth = width; targetCtx.beginPath(); targetCtx.moveTo(x1,y1); targetCtx.lineTo(x2,y2); targetCtx.stroke();
+      }
+      if (["p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(pose[k]))) {
+        const [x1,y1] = toPx(pose.p1_x,pose.p1_y), [x2,y2] = toPx(pose.p2_x,pose.p2_y);
+        targetCtx.strokeStyle = c2; targetCtx.lineWidth = width; targetCtx.beginPath(); targetCtx.moveTo(x1,y1); targetCtx.lineTo(x2,y2); targetCtx.stroke();
+      }
+      for (const [k, col] of [["p0","#38bdf8"],["p1","#f59e0b"],["p2","#22c55e"]]) {
+        if (Number.isFinite(pose[k+"_x"]) && Number.isFinite(pose[k+"_y"])) {
+          const [px,py] = toPx(pose[k+"_x"],pose[k+"_y"]); targetCtx.fillStyle = col; targetCtx.beginPath(); targetCtx.arc(px,py,Math.max(4,width+2),0,Math.PI*2); targetCtx.fill();
+        }
+      }
+      if (tag && Number.isFinite(pose.p0_x) && Number.isFinite(pose.p0_y)) {
+        const [px,py] = toPx(pose.p0_x,pose.p0_y); targetCtx.fillStyle = "#fff"; targetCtx.font = "bold 13px sans-serif"; targetCtx.fillText(tag, px+8, py-8);
+      }
+      targetCtx.restore();
+    }
+
+    function drawLoupeOverlay() {
+      if (!loupeToggle.checked || !state.pointerInside || state.pointerX === null || state.pointerY === null || state.animRunning) return;
+      const radius = 84;
+      const mag = Number(loupeScale.value) || 2.5;
+      const cx = state.pointerX, cy = state.pointerY;
+      // Offset slightly above-right so finger/cursor doesn't block the magnified spot
+      let lx = cx + 110, ly = cy - 95;
+      if (lx + radius > stage.width - 10) lx = cx - 110;
+      if (ly - radius < 10) ly = cy + 95;
+
+      const [wx, wy] = stageToWorld(cx, cy);
+      const srcW = (radius * 2) / (mag * state.zoom);
+      const srcH = (radius * 2) / (mag * state.zoom);
+      const sx = wx - srcW / 2, sy = wy - srcH / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(lx, ly, radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "#0b1220";
+      ctx.fillRect(lx - radius, ly - radius, radius * 2, radius * 2);
+      ctx.drawImage(offscreen, sx, sy, srcW, srcH, lx - radius, ly - radius, radius * 2, radius * 2);
+      // Crosshair in loupe
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(lx - 14, ly); ctx.lineTo(lx + 14, ly); ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly + 14); ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(lx, ly, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "rgba(15,23,42,0.85)";
+      ctx.fillRect(lx - 34, ly + radius - 22, 68, 18);
+      ctx.fillStyle = "#7dd3fc"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(`${mag.toFixed(1)}x · ${state.activePt.toUpperCase()}`, lx, ly + radius - 9);
+      ctx.restore();
+    }
+
+    function renderStage() {
+      // 1) Draw unzoomed world scene onto offscreen canvas
+      offCtx.fillStyle = "#0b1220"; offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+      const dr = computeContainRect(); state.drawRect = dr;
+      const cached = frameCache.get(state.currentFrame);
+      if (cached) {
+        offCtx.drawImage(cached, 0, 0);
+      } else if (video.readyState >= 2) {
+        offCtx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
+      }
+      if (showAllOverlay.checked) {
+        state.slotData.forEach((d, i) => {
+          if (!d) return;
+          const active = i === state.activeSlot;
+          drawPoseLinks(offCtx, d, active ? "#38bdf8" : "#7dd3fc", active ? "#22c55e" : "#86efac", active ? 3.5 : 1.8, active ? 1 : 0.55, SLOTS[i].key);
+        });
+      }
+      if (showTrailPath.checked) {
+        const refLen = getReferenceShaftLength(), toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
+        for (const [k, col] of [["p0","#38bdf8"],["p1","#f59e0b"],["p2","#22c55e"]]) {
+          offCtx.save(); offCtx.setLineDash([6,5]); offCtx.strokeStyle = col; offCtx.lineWidth = 2; offCtx.beginPath();
+          let started = false;
+          for (const raw of state.slotData) {
+            const d = applyFixedShaft(raw, refLen);
+            if (d && Number.isFinite(d[k+"_x"]) && Number.isFinite(d[k+"_y"])) {
+              const [px,py] = toPx(d[k+"_x"],d[k+"_y"]); started ? offCtx.lineTo(px,py) : offCtx.moveTo(px,py); started = true;
+            }
+          }
+          offCtx.stroke(); offCtx.restore();
+        }
+      }
+      if (state.animPose) drawPoseLinks(offCtx, state.animPose, "#c084fc", "#f472b6", 4.5, 0.98, `ANIM ${state.animPose.label}`);
+
+      // 2) Blit zoomed + panned scene onto main canvas
+      ctx.fillStyle = "#0b1220"; ctx.fillRect(0, 0, stage.width, stage.height);
+      const midX = stage.width / 2, midY = stage.height / 2;
+      ctx.save();
+      ctx.translate(midX + state.panX, midY + state.panY);
+      ctx.scale(state.zoom, state.zoom);
+      ctx.drawImage(offscreen, -midX, -midY);
+      ctx.restore();
+
+      // 3) Draw magnified cursor loupe
+      drawLoupeOverlay();
+
+      frameInfo.textContent = `F: ${state.currentFrame} / ${state.totalFrames}`;
+      updateGuide();
+    }
+    showAllOverlay.onchange = renderStage; showTrailPath.onchange = renderStage; fixedShaftLen.onchange = renderStage;
+
+    function unwrapDegrees(degArr) {
+      if (!degArr.length) return [];
+      const out = [degArr[0]];
+      for (let i = 1; i < degArr.length; i++) {
+        let diff = degArr[i] - degArr[i - 1];
+        while (diff > 180) diff -= 360; while (diff < -180) diff += 360;
+        out.push(out[i - 1] + diff);
+      }
+      return out;
+    }
+
+    function recalculate(markDone = false) {
+      const warnings = [];
+      const rows = state.slotData.map((d, i) => ({ ...d, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) })).filter(isComplete);
+      if (rows.length < 4) { state.analysisDone = false; completeBox.classList.remove("show"); renderMetrics(null); updateGuide(); return; }
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i].frame <= rows[i - 1].frame) warnings.push(`⚠ 프레임 역전: ${rows[i - 1].slot}(${rows[i - 1].frame}F) ≥ ${rows[i].slot}(${rows[i].frame}F)`);
+      }
+      const rawT1 = [], theta2Arr = [];
+      for (const r of rows) {
+        const v1x = r.p1_x - r.p0_x, v1y = r.p1_y - r.p0_y, v2x = r.p2_x - r.p1_x, v2y = r.p2_y - r.p1_y;
+        const n1 = Math.hypot(v1x, v1y) || 1e-9, n2 = Math.hypot(v2x, v2y) || 1e-9;
+        rawT1.push(Math.atan2(v1x, v1y) * 180 / Math.PI);
+        theta2Arr.push(Math.acos(Math.max(-1, Math.min(1, (v1x*v2x + v1y*v2y) / (n1 * n2)))) * 180 / Math.PI);
+      }
+      const t1Unw = unwrapDegrees(rawT1), useGuard = useDfGuard.checked;
+      const series = rows.map((r, i) => {
+        if (i === 0) return { slot: r.slot, name: r.name, frame: r.frame, df: 0, df_eff: 0, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: 0, d_theta2: 0, w1_deg_s: 0, w2_deg_s: 0 };
+        const minGuard = state.fps <= 60 ? 2 : 4;
+        const dfRaw = Math.max(1, r.frame - rows[i - 1].frame), dfEff = useGuard ? Math.max(minGuard, dfRaw) : dfRaw;
+        const dtS = dfEff / state.fps, d1 = (t1Unw[i] - t1Unw[i - 1]) / dfEff, d2 = (theta2Arr[i] - theta2Arr[i - 1]) / dfEff;
+        return { slot: r.slot, name: r.name, frame: r.frame, df: dfRaw, df_eff: dfEff, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: d1, d_theta2: d2, w1_deg_s: Math.abs(d1 * dfEff) / dtS, w2_deg_s: Math.abs(d2 * dfEff) / dtS };
+      });
+      if (warnings.length) { warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show"); } else { warnBox.classList.remove("show"); }
+
+      const eps = 1e-3;
+      const maxW1 = Math.max(...series.map(s => s.w1_deg_s), eps), maxW2 = Math.max(...series.map(s => s.w2_deg_s), eps);
+      const W_peak_ratio = maxW2 / maxW1;
+      const span_frames = Math.max(1, series[series.length - 1].frame - series[0].frame);
+      const span_sec = span_frames / state.fps;
+      const d_theta1_pre_unw = (series[4]?.theta1_unwrap ?? t1Unw[t1Unw.length - 1]) - t1Unw[0];
+      const d_theta1_post_unw = series[5] && series[4] ? series[5].theta1_unwrap - series[4].theta1_unwrap : 0;
+      const d_theta2_pre = (series[4]?.theta2 ?? theta2Arr[theta2Arr.length - 1]) - theta2Arr[0];
+      const d_theta2_post = series[5] && series[4] ? series[5].theta2 - series[4].theta2 : 0;
+
+      // V6: Lag-aware angle scoring (separates S0->S2 lag build from S2->S5 whip release)
+      const lagPeakTheta2 = Math.max(
+        theta2Arr[0] ?? 0,
+        theta2Arr[1] ?? 0,
+        theta2Arr[2] ?? 0
+      );
+      const lagBuild = Math.max(0, lagPeakTheta2 - (theta2Arr[0] ?? 0));
+      const releaseDrop = Math.max(0, lagPeakTheta2 - (theta2Arr[theta2Arr.length - 1] ?? 0));
+      const lagBuildNorm = Math.min(1.0, lagBuild / 55.0);
+      const releaseNorm = Math.min(1.0, releaseDrop / 105.0);
+      const postFollowNorm = Math.min(1.0, Math.abs(d_theta2_post) / (Math.abs(d_theta1_post_unw) + 20.0));
+      const angle_score_10 = Math.min(10.0, (lagBuildNorm * 3.5 + releaseNorm * 4.5 + postFollowNorm * 2.0));
+
+      // Velocity / Whip-gain combination using actual S0..S5 frame span & angular velocity ratio
+      const ratioNorm = Math.min(1.0, Math.max(0.0, (W_peak_ratio - 1.0) / 2.2));
+      const spanNorm = Math.min(1.0, Math.max(0.0, 1.0 - Math.abs(span_sec - 0.30) / 0.40));
+      const vel_score_10 = Math.min(10.0, (ratioNorm * 0.70 + spanNorm * 0.30) * 10.0);
+
+      const whip_score_10 = Number((angle_score_10 * 0.70 + vel_score_10 * 0.30).toFixed(1));
+
+      state.lastResult = {
+        version: "26.1218-f-ad-v6",
+        scoring_mode: "v6_lag_aware_angle_70_velocity_30",
+        metrics: {
+          fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
+          whip_score_10,
+          angle_score_10: +angle_score_10.toFixed(2),
+          vel_score_10: +vel_score_10.toFixed(2),
+          lag_peak_theta2: +lagPeakTheta2.toFixed(2),
+          lag_build_deg: +lagBuild.toFixed(2),
+          release_drop_deg: +releaseDrop.toFixed(2),
+          d_theta1_pre_unw: +d_theta1_pre_unw.toFixed(2),
+          d_theta1_post_unw: +d_theta1_post_unw.toFixed(2),
+          d_theta2_pre: +d_theta2_pre.toFixed(2),
+          d_theta2_post: +d_theta2_post.toFixed(2),
+          ref_W_peak_ratio: +W_peak_ratio.toFixed(4),
+          ref_df_guard_applied: useGuard,
+          ref_df_guard_min: state.fps <= 60 ? 2 : 4,
+        },
+        series,
+      };
+      renderMetrics(state.lastResult);
+      if (markDone) {
+        state.analysisDone = true;
+        completeMeta.textContent = `분석종료 · 채찍효과점수 ${whip_score_10}/10 · ΔF ${span_frames}F (${span_sec.toFixed(2)}s)`;
+        completeBox.classList.add("show");
+        setStatus(`분석종료 — ${whip_score_10} / 10`);
+      }
+      updateGuide();
+    }
+
+    function renderMetrics(res) {
+      if (!res) {
+        ["mD1Pre","mD2Pre","mD1Post","mD2Post","mSpan","mWpeak"].forEach(id => { document.getElementById(id).textContent = "-"; });
+        mBench.textContent = "- / 10"; seriesBody.innerHTML = ""; mapList.innerHTML = "";
+        actx.clearRect(0,0,angleChart.width,angleChart.height); octx.clearRect(0,0,omegaChart.width,omegaChart.height); return;
+      }
+      const m = res.metrics;
+      mBench.textContent = `${m.whip_score_10.toFixed(1)} / 10`;
+      mD1Pre.textContent = `${m.d_theta1_pre_unw.toFixed(1)}°`;
+      mD2Pre.textContent = `${m.d_theta2_pre.toFixed(1)}°`;
+      mD1Post.textContent = `${m.d_theta1_post_unw.toFixed(1)}°`;
+      mD2Post.textContent = `${m.d_theta2_post.toFixed(1)}°`;
+      mSpan.textContent = `${m.span_frames}F`;
+      bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
+      mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
+      phaseSummary.innerHTML = `<b>V6 조합(각도 70% + 속도 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; <b>래그 피크(S0~S2):</b> ${m.lag_peak_theta2.toFixed(1)}° (+${m.lag_build_deg.toFixed(1)}°) &nbsp;|&nbsp; <b>방출낙차:</b> -${m.release_drop_deg.toFixed(1)}°`;
+      seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
+      mapList.innerHTML = SLOTS.map((s, i) => `<div class="map-item"><b>${s.key} ${s.name}</b> (${res.series[i] ? res.series[i].frame + "F" : "-"}) — ${s.role}</div>`).join("");
+      requestAnimationFrame(() => drawCharts(res.series));
+    }
+
+    function syncCanvasSize(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(260, Math.round(rect.width || 480));
+      const h = Math.max(180, Math.round(rect.height || 230));
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      }
+      return { w, h, dpr };
+    }
+
+    function drawSinglePlot(c, series, title, yLabel, sA, sB, labelA, labelB) {
+      const ctx2 = c.getContext("2d");
+      const { w, h, dpr } = syncCanvasSize(c);
+      ctx2.save(); ctx2.scale(dpr, dpr);
+      const padL = 48, padR = 14, padT = 34, padB = 28;
+      ctx2.fillStyle = "#ffffff"; ctx2.fillRect(0, 0, w, h);
+
+      const valsA = series.map(s => Number(s[sA]) || 0);
+      const valsB = series.map(s => Number(s[sB]) || 0);
+      const rawMin = Math.min(0, ...valsA, ...valsB), rawMax = Math.max(10, ...valsA, ...valsB);
+      const span = Math.max(10, rawMax - rawMin);
+      const minV = rawMin - span * 0.05, maxV = rawMax + span * 0.05;
+      const mapX = i => padL + (i / Math.max(1, series.length - 1)) * (w - padL - padR);
+      const mapY = v => padT + (1 - (v - minV) / (maxV - minV)) * (h - padT - padB);
+
+      ctx2.strokeStyle = "#e2e8f0"; ctx2.lineWidth = 1;
+      for (let g = 0; g <= 4; g++) {
+        const y = padT + (g / 4) * (h - padT - padB);
+        ctx2.beginPath(); ctx2.moveTo(padL, y); ctx2.lineTo(w - padR, y); ctx2.stroke();
+        const v = maxV - (g / 4) * (maxV - minV);
+        ctx2.fillStyle = "#475569"; ctx2.font = "10px sans-serif"; ctx2.textAlign = "right";
+        ctx2.fillText(Math.round(v), padL - 6, y + 3);
+      }
+      ctx2.fillStyle = "#0f172a"; ctx2.font = "bold 12px sans-serif"; ctx2.textAlign = "center"; ctx2.fillText(title, w / 2, 16);
+      ctx2.fillStyle = "#475569"; ctx2.font = "10px sans-serif"; ctx2.textAlign = "left"; ctx2.fillText(yLabel, 6, 16);
+
+      const drawSeries = (vals, color, marker) => {
+        ctx2.strokeStyle = color; ctx2.lineWidth = 2.2; ctx2.beginPath();
+        vals.forEach((v, i) => { const x = mapX(i), y = mapY(v); i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y); });
+        ctx2.stroke();
+        vals.forEach((v, i) => {
+          const x = mapX(i), y = mapY(v); ctx2.fillStyle = color;
+          if (marker === "circle") { ctx2.beginPath(); ctx2.arc(x, y, 4, 0, Math.PI * 2); ctx2.fill(); }
+          else { ctx2.fillRect(x - 3.5, y - 3.5, 7, 7); }
+        });
+      };
+      drawSeries(valsA, "#38bdf8", "circle"); drawSeries(valsB, "#22c55e", "square");
+
+      ctx2.textAlign = "center"; ctx2.fillStyle = "#0f172a"; ctx2.font = "11px sans-serif";
+      series.forEach((s, i) => ctx2.fillText(s.slot, mapX(i), h - 8));
+
+      ctx2.fillStyle = "rgba(255,255,255,0.94)"; ctx2.strokeStyle = "#cbd5e1";
+      ctx2.fillRect(padL + 6, padT + 4, 156, 36); ctx2.strokeRect(padL + 6, padT + 4, 156, 36);
+      ctx2.textAlign = "left"; ctx2.font = "10px sans-serif";
+      ctx2.fillStyle = "#38bdf8"; ctx2.fillRect(padL + 12, padT + 12, 12, 3); ctx2.fillStyle = "#0f172a"; ctx2.fillText(labelA, padL + 29, padT + 16);
+      ctx2.fillStyle = "#22c55e"; ctx2.fillRect(padL + 12, padT + 26, 12, 3); ctx2.fillStyle = "#0f172a"; ctx2.fillText(labelB, padL + 29, padT + 30);
+      ctx2.restore();
+    }
+
+    function drawCharts(series) {
+      const fStart = series[0]?.frame ?? 206, fEnd = series[series.length - 1]?.frame ?? 252;
+      if (state.chartMode !== "omega") drawSinglePlot(angleChart, series, `6포지션 각도 추이 (${fStart}→${fEnd}F)`, "deg", "theta1_unwrap", "theta2", "theta1_unwrap", "theta2");
+      if (state.chartMode !== "angle") drawSinglePlot(omegaChart, series, `각속도 참고 프로파일 (${state.fps}fps)`, "deg/s", "w1_deg_s", "w2_deg_s", "ω1 (참고)", "ω2 (참고)");
+    }
+
+    demoBtn.onclick = () => {
+      initDefaultFrames(600);
+      const frames = [206, 231, 232, 244, 248, 252];
+      const coords = [
+        [0.4439,0.4500,0.4996,0.3429,0.7686,0.3794],
+        [0.4671,0.4771,0.3558,0.4091,0.5924,0.3647],
+        [0.5135,0.4849,0.2816,0.4692,0.4486,0.3856],
+        [0.5645,0.4509,0.3975,0.5842,0.1100,0.5319],
+        [0.5506,0.4326,0.5042,0.5894,0.2167,0.7096],
+        [0.4996,0.4196,0.6573,0.5607,0.9124,0.6731],
+      ];
+      state.slotData = coords.map((c, i) => { syncSlotFrame(i, frames[i]); return { slot: SLOTS[i].key, name: SLOTS[i].name, frame: frames[i], p0_x:c[0], p0_y:c[1], p1_x:c[2], p1_y:c[3], p2_x:c[4], p2_y:c[5] }; });
+      state.slotLocked = [false, false, false, false, false, false];
+      refreshLockUI(); selectSlot(0, false); renderStage(); recalculate(true);
+    };
+
+    csvFile.onchange = async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      const lines = (await file.text()).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const sep = (lines[0].match(/;/g)?.length || 0) > (lines[0].match(/,/g)?.length || 0) ? ";" : ",";
+      const headers = lines[0].split(sep).map(h => h.replace(/^\uFEFF/, "").trim().toLowerCase());
+      const idx = Object.fromEntries(["frame","p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].map(k => [k, headers.indexOf(k)]));
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const c = lines[i].split(sep).map(Number);
+        const r = { frame: c[idx.frame], p0_x: c[idx.p0_x], p0_y: c[idx.p0_y], p1_x: c[idx.p1_x], p1_y: c[idx.p1_y], p2_x: c[idx.p2_x], p2_y: c[idx.p2_y] };
+        if (isComplete(r)) rows.push(r);
+      }
+      if (rows.length >= 4) {
+        const pick = SLOTS.map((_, i) => rows[Math.min(rows.length - 1, Math.round(i * (rows.length - 1) / (SLOTS.length - 1)))]);
+        state.slotData = pick.map((r, i) => { syncSlotFrame(i, r.frame); return { slot: SLOTS[i].key, name: SLOTS[i].name, ...r }; });
+        renderStage(); recalculate(true);
+      }
+    };
+
+    exportJson.onclick = () => {
+      if (!state.lastResult) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state.lastResult, null, 2)], { type: "application/json" }));
+      a.download = "sy_double_pendulum_6pos_26_1218-f-ad-v6.json"; a.click();
+    };
+    exportCsv.onclick = () => {
+      const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i), ...(d || {}) }));
+      const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+      a.download = "p0_p1_p2_6pos_26_1218-f-ad-v6.csv"; a.click();
+    };
+
+    calcBtn.onclick = () => recalculate(false);
+    finishBtn.onclick = () => recalculate(true);
+    useDfGuard.onchange = () => { if (state.lastResult) recalculate(false); };
+    initDefaultFrames(600);
+    refreshLockUI();
+    updateSpanSummary();
+    selectSlot(0, false);
+  </script>
+</body>
+</html>
