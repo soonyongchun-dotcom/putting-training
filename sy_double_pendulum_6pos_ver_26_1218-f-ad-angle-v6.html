@@ -770,22 +770,62 @@
     nextFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame + 1); };
 
     animBtn.onclick = () => {
-      if (state.animRunning) { stopAnimation(); setStatus("애니메이션 정지."); renderStage(); return; }
+      if (state.animRunning) {
+        const frame = state.currentFrame;
+        stopAnimation(); seekFrame(frame); setStatus("애니메이션 정지."); renderStage(); return;
+      }
       const valid = SLOTS.map((s, i) => ({ idx: i, ...state.slotData[i], frame: getSlotFrame(i) })).filter(isComplete);
-      if (valid.length < 2) { setStatus("최소 2개 포지션의 3점이 필요합니다."); return; }
+      if (valid.length !== SLOTS.length) { setStatus("S0~S5 모든 포지션의 3점을 먼저 선택하세요."); return; }
+      selectSlot(0, false);
       state.animRunning = true; animBtn.textContent = "애니메이션 정지 ■";
-      const startSeg = valid.findIndex(v => v.idx >= state.activeSlot);
-      let seg = startSeg < 0 ? 0 : startSeg, t = 0, lastTs = performance.now();
+      let seg = 0, t = 0, lastTs = performance.now();
+      state.currentFrame = valid[0].frame;
+      frameSlider.value = String(state.currentFrame);
+      const pointKeys = ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"];
+      const segmentDuration = (a, b) => Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
+      const interpolate = (previous, a, b, next, key, amount) => {
+        const duration = segmentDuration(a, b);
+        const tangentA = previous
+          ? ((b[key] - previous[key]) / (segmentDuration(previous, a) + duration)) * duration
+          : b[key] - a[key];
+        const tangentB = next
+          ? ((next[key] - a[key]) / (duration + segmentDuration(b, next))) * duration
+          : b[key] - a[key];
+        const t2 = amount * amount, t3 = t2 * amount;
+        return (2*t3 - 3*t2 + 1) * a[key] + (t3 - 2*t2 + amount) * tangentA +
+          (-2*t3 + 3*t2) * b[key] + (t3 - t2) * tangentB;
+      };
       const step = (now) => {
         if (!state.animRunning) return;
         const dt = (now - lastTs) / 1000; lastTs = now;
-        const speed = Number(animSpeed.value) || 0.7, a = valid[seg % valid.length], b = valid[(seg + 1) % valid.length];
-        t += (dt * speed) / Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
-        if (t >= 1) { t = 0; seg = (seg + 1) % valid.length; }
-        const curA = valid[seg % valid.length], curB = valid[(seg + 1) % valid.length], lerp = (x, y) => x + (y - x) * t;
-        const fInterp = Math.round(lerp(curA.frame, curB.frame));
-        seekFrame(fInterp);
-        state.animPose = { p0_x: lerp(curA.p0_x, curB.p0_x), p0_y: lerp(curA.p0_y, curB.p0_y), p1_x: lerp(curA.p1_x, curB.p1_x), p1_y: lerp(curA.p1_y, curB.p1_y), p2_x: lerp(curA.p2_x, curB.p2_x), p2_y: lerp(curA.p2_y, curB.p2_y), label: `${curA.slot} → ${curB.slot}` };
+        const a = valid[seg], b = valid[seg + 1];
+        const speed = Number(animSpeed.value) || 0.7;
+        t += (dt * speed) / segmentDuration(a, b);
+        if (t >= 1) {
+          if (seg === valid.length - 2) {
+            state.currentFrame = valid[valid.length - 1].frame;
+            frameSlider.value = String(state.currentFrame);
+            state.animPose = Object.fromEntries(pointKeys.map(key => [
+              key, valid[valid.length - 1][key],
+            ]));
+            state.animPose.label = valid[valid.length - 1].slot;
+            seg = 0;
+            t = 0;
+            renderStage(); state.animRaf = requestAnimationFrame(step);
+            return;
+          }
+          seg++;
+          t = 0;
+        }
+        const curA = valid[seg], curB = valid[seg + 1];
+        const previous = seg > 0 ? valid[seg - 1] : null;
+        const next = seg + 2 < valid.length ? valid[seg + 2] : null;
+        const fInterp = Math.round(curA.frame + (curB.frame - curA.frame) * t);
+        state.currentFrame = fInterp; frameSlider.value = String(fInterp);
+        state.animPose = Object.fromEntries(pointKeys.map(key => [
+          key, interpolate(previous, curA, curB, next, key, t),
+        ]));
+        state.animPose.label = `${curA.slot} → ${curB.slot}`;
         renderStage(); state.animRaf = requestAnimationFrame(step);
       };
       state.animRaf = requestAnimationFrame(step);
@@ -889,9 +929,10 @@
       setZoom(state.zoom + delta);
     }, { passive: false });
 
-    function drawPoseLinks(targetCtx, rawPose, c1, c2, width, alpha = 1, tag = "") {
+    function drawPoseLinks(targetCtx, rawPose, c1, c2, width, alpha = 1, tag = "", constrainShaft = true) {
       if (!rawPose) return;
-      const pose = applyFixedShaft(rawPose, getReferenceShaftLength()), dr = state.drawRect, toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
+      const pose = constrainShaft ? applyFixedShaft(rawPose, getReferenceShaftLength()) : rawPose;
+      const dr = state.drawRect, toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
       targetCtx.save(); targetCtx.globalAlpha = alpha;
       if (["p0_x","p0_y","p1_x","p1_y"].every(k => Number.isFinite(pose[k]))) {
         const [x1,y1] = toPx(pose.p0_x,pose.p0_y), [x2,y2] = toPx(pose.p1_x,pose.p1_y);
@@ -953,11 +994,13 @@
       // 1) Draw unzoomed world scene onto offscreen canvas
       offCtx.fillStyle = "#0b1220"; offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
       const dr = computeContainRect(); state.drawRect = dr;
-      const cached = frameCache.get(state.currentFrame);
-      if (cached) {
-        offCtx.drawImage(cached, 0, 0);
-      } else if (video.readyState >= 2) {
-        offCtx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
+      if (!state.animRunning) {
+        const cached = frameCache.get(state.currentFrame);
+        if (cached) {
+          offCtx.drawImage(cached, 0, 0);
+        } else if (video.readyState >= 2) {
+          offCtx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
+        }
       }
       if (showAllOverlay.checked && !state.animRunning) {
         state.slotData.forEach((d, i) => {
@@ -966,7 +1009,7 @@
           drawPoseLinks(offCtx, d, active ? "#38bdf8" : "#7dd3fc", active ? "#22c55e" : "#86efac", active ? 3.5 : 1.8, active ? 1 : 0.55, SLOTS[i].key);
         });
       }
-      if (showTrailPath.checked) {
+      if (showTrailPath.checked && !state.animRunning) {
         const refLen = getReferenceShaftLength(), toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
         for (const [k, col] of [["p0","#38bdf8"],["p1","#f59e0b"],["p2","#22c55e"]]) {
           offCtx.save(); offCtx.setLineDash([6,5]); offCtx.strokeStyle = col; offCtx.lineWidth = 2; offCtx.beginPath();
@@ -980,7 +1023,7 @@
           offCtx.stroke(); offCtx.restore();
         }
       }
-      if (state.animPose) drawPoseLinks(offCtx, state.animPose, "#c084fc", "#f472b6", 4.5, 0.98, `ANIM ${state.animPose.label}`);
+      if (state.animPose) drawPoseLinks(offCtx, state.animPose, "#c084fc", "#f472b6", 4.5, 0.98, `ANIM ${state.animPose.label}`, false);
 
       // 2) Blit zoomed + panned scene onto main canvas
       ctx.fillStyle = "#0b1220"; ctx.fillRect(0, 0, stage.width, stage.height);
