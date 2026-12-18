@@ -145,6 +145,7 @@
     <div class="controls" style="margin:0;">
       <label class="btn">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
       <label class="btn">CSV 불러오기 <input type="file" id="csvFile" accept=".csv,text/csv" hidden /></label>
+      <label class="btn">JSON 결과 불러오기 <input type="file" id="jsonFile" accept=".json,application/json" hidden /></label>
       <button id="demoBtn">샘플 실행</button>
       <select id="fpsSelect" title="원본 프레임 레이트">
         <option value="60">60 fps</option>
@@ -354,6 +355,23 @@
     };
 
     const isComplete = (d) => d && ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(d[k]));
+    function isSavedAnalysisResult(result) {
+      if (!result || typeof result !== "object" || result.version !== "26.1218-f-ad-v6") return false;
+      const metrics = result.metrics;
+      const metricKeys = [
+        "fps","slots_used","span_frames","span_sec","whip_score_10","angle_score_10","vel_score_10",
+        "lag_peak_theta2","lag_build_deg","release_drop_deg","d_theta1_pre_unw","d_theta1_post_unw",
+        "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
+      ];
+      if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
+      if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
+      if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
+      return result.series.every(row =>
+        row && SLOTS.some(slot => slot.key === row.slot) &&
+        Number.isInteger(row.frame) && row.frame >= 0 &&
+        ["df","theta1_unwrap","theta2","w1_deg_s","w2_deg_s"].every(k => Number.isFinite(row[k]))
+      );
+    }
     const setStatus = (msg) => { statusMsg.textContent = msg; };
 
     slotGrid.innerHTML = SLOTS.map((s, i) => `<button class="slot-btn" id="slotBtn_${i}"><b>${s.key}</b><br><span style="font-size:11px;">${s.name}</span></button>`).join("");
@@ -1173,6 +1191,36 @@
       }
     };
 
+    jsonFile.onchange = async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        const result = JSON.parse(await file.text());
+        if (!isSavedAnalysisResult(result)) {
+          setStatus("지원하지 않는 JSON 결과 형식입니다. 분석기에서 저장한 결과 파일을 선택하세요.");
+          return;
+        }
+        state.slotData = Array(6).fill(null);
+        state.lastResult = result;
+        state.analysisDone = false;
+        state.fps = result.metrics.fps;
+        fpsSelect.value = String(state.fps);
+        useDfGuard.checked = result.metrics.ref_df_guard_applied;
+        state.slotLocked = [false, false, false, false, false, false];
+        refreshLockUI();
+        selectSlot(0, false);
+        warnBox.classList.remove("show");
+        completeMeta.textContent = `저장된 JSON 결과 · 채찍효과점수 ${result.metrics.whip_score_10}/10 · ΔF ${result.metrics.span_frames}F (${result.metrics.span_sec.toFixed(2)}s)`;
+        completeBox.classList.add("show");
+        renderStage();
+        renderMetrics(result);
+        setStatus(`저장된 분석 결과를 불러왔습니다: ${file.name} (원본 좌표는 포함되어 있지 않습니다.)`);
+      } catch (error) {
+        setStatus(`JSON 결과를 불러오지 못했습니다: ${error.message}`);
+      } finally {
+        e.target.value = "";
+      }
+    };
+
     exportJson.onclick = () => {
       if (!state.lastResult) return;
       const a = document.createElement("a");
@@ -1189,7 +1237,7 @@
 
     calcBtn.onclick = () => recalculate(false);
     finishBtn.onclick = () => recalculate(true);
-    useDfGuard.onchange = () => { if (state.lastResult) recalculate(false); };
+    useDfGuard.onchange = () => { if (state.lastResult && state.slotData.filter(isComplete).length >= 4) recalculate(false); };
     initDefaultFrames(600);
     refreshLockUI();
     updateSpanSummary();
