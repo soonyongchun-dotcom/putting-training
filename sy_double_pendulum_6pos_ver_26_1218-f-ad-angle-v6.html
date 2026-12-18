@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v6</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v7</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -140,7 +140,7 @@
 <body>
   <header>
     <div>
-      <h1>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v6</h1>
+      <h1>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v7</h1>
     </div>
     <div class="controls" style="margin:0;">
       <label class="btn">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
@@ -275,7 +275,7 @@
       </div>
 
       <div class="bench-card">
-        <div class="bench-title">채찍효과점수 (각도+속도 조합)</div>
+        <div class="bench-title">채찍효과점수 (V7 절대평가)</div>
         <div class="bench-score" id="mBench">- / 10</div>
       </div>
 
@@ -375,7 +375,8 @@
       ));
     }
     function isSavedAnalysisResult(result) {
-      if (!result || typeof result !== "object" || result.version !== "26.1218-f-ad-v6") return false;
+      if (!result || typeof result !== "object" ||
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
       const metrics = result.metrics;
       const metricKeys = [
@@ -1087,7 +1088,7 @@
       const d_theta2_pre = (series[4]?.theta2 ?? theta2Arr[theta2Arr.length - 1]) - theta2Arr[0];
       const d_theta2_post = series[5] && series[4] ? series[5].theta2 - series[4].theta2 : 0;
 
-      // V6: Lag-aware angle scoring (separates S0->S2 lag build from S2->S5 whip release)
+      // V7 absolute references: lag build 90°, release drop 165°, peak angular-speed ratio 1.5.
       const lagPeakTheta2 = Math.max(
         theta2Arr[0] ?? 0,
         theta2Arr[1] ?? 0,
@@ -1095,21 +1096,21 @@
       );
       const lagBuild = Math.max(0, lagPeakTheta2 - (theta2Arr[0] ?? 0));
       const releaseDrop = Math.max(0, lagPeakTheta2 - (theta2Arr[theta2Arr.length - 1] ?? 0));
-      const lagBuildNorm = Math.min(1.0, lagBuild / 55.0);
-      const releaseNorm = Math.min(1.0, releaseDrop / 105.0);
+      const lagBuildNorm = Math.min(1.0, lagBuild / 90.0);
+      const releaseNorm = Math.min(1.0, releaseDrop / 165.0);
       const postFollowNorm = Math.min(1.0, Math.abs(d_theta2_post) / (Math.abs(d_theta1_post_unw) + 20.0));
       const angle_score_10 = Math.min(10.0, (lagBuildNorm * 3.5 + releaseNorm * 4.5 + postFollowNorm * 2.0));
 
-      // Velocity / Whip-gain combination using actual S0..S5 frame span & angular velocity ratio
-      const ratioNorm = Math.min(1.0, Math.max(0.0, (W_peak_ratio - 1.0) / 2.2));
+      // Score the full absolute ratio range so sub-1.0 results are not all treated as zero.
+      const ratioNorm = Math.min(1.0, Math.max(0.0, W_peak_ratio / 1.5));
       const spanNorm = Math.min(1.0, Math.max(0.0, 1.0 - Math.abs(span_sec - 0.30) / 0.40));
       const vel_score_10 = Math.min(10.0, (ratioNorm * 0.70 + spanNorm * 0.30) * 10.0);
 
       const whip_score_10 = Number((angle_score_10 * 0.70 + vel_score_10 * 0.30).toFixed(1));
 
       state.lastResult = {
-        version: "26.1218-f-ad-v6",
-        scoring_mode: "v6_lag_aware_angle_70_velocity_30",
+        version: "26.1218-f-ad-v7",
+        scoring_mode: "v7_absolute_angle_70_velocity_30_ref_90_165_1_5",
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
@@ -1153,7 +1154,7 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      phaseSummary.innerHTML = `<b>V6 조합(각도 70% + 속도 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; <b>래그 피크(S0~S2):</b> ${m.lag_peak_theta2.toFixed(1)}° (+${m.lag_build_deg.toFixed(1)}°) &nbsp;|&nbsp; <b>방출낙차:</b> -${m.release_drop_deg.toFixed(1)}°`;
+      phaseSummary.innerHTML = `<b>V7 절대평가(각도 70% + 속도 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; <b>만점 기준:</b> 래그 90° · 방출낙차 165° · 각속도비 1.5 &nbsp;|&nbsp; <b>측정:</b> 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
       seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
       mapList.innerHTML = SLOTS.map((s, i) => `<div class="map-item"><b>${s.key} ${s.name}</b> (${res.series[i] ? res.series[i].frame + "F" : "-"}) — ${s.role}</div>`).join("");
       requestAnimationFrame(() => drawCharts(res.series));
@@ -1303,12 +1304,18 @@
         setChartMode(savedSession ? savedSession.chartMode : state.chartMode);
         selectSlot(savedSession ? savedSession.activeSlot : 0, false);
         warnBox.classList.remove("show");
-        completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 채찍효과점수 ${result.metrics.whip_score_10}/10 · ΔF ${result.metrics.span_frames}F (${result.metrics.span_sec.toFixed(2)}s)`;
+        const isLegacyScoring = result.version === "26.1218-f-ad-v6";
+        const canRecalculateLegacy = isLegacyScoring && savedSession && state.slotData.every(isComplete);
+        if (canRecalculateLegacy) recalculate(false);
+        const displayedResult = state.lastResult || result;
+        completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 채찍효과점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
         completeBox.classList.add("show");
         if (savedSession) seekFrame(state.currentFrame);
         renderStage();
-        renderMetrics(result);
-        setStatus(savedSession
+        renderMetrics(displayedResult);
+        setStatus(canRecalculateLegacy
+          ? `기존 v6 JSON을 새 절대평가 기준으로 다시 계산했습니다: ${file.name}`
+          : savedSession
           ? `분석 결과와 선택 포지션 애니메이션 데이터를 불러왔습니다: ${file.name}`
           : `저장된 분석 결과를 불러왔습니다: ${file.name} (기존 형식에는 원본 좌표가 없습니다.)`);
       } catch (error) {
@@ -1341,14 +1348,14 @@
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
-      a.download = "sy_double_pendulum_6pos_26_1218-f-ad-v6.json"; a.click();
+      a.download = "sy_double_pendulum_6pos_26_1218-f-ad-v7.json"; a.click();
     };
     exportCsv.onclick = () => {
       const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i), ...(d || {}) }));
       const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-      a.download = "p0_p1_p2_6pos_26_1218-f-ad-v6.csv"; a.click();
+      a.download = "p0_p1_p2_6pos_26_1218-f-ad-v7.csv"; a.click();
     };
 
     calcBtn.onclick = () => recalculate(false);
