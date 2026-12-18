@@ -574,6 +574,7 @@
     }
     function stopAnimation() {
       state.animRunning = false; state.animPose = null;
+      seekQueue = null;
       if (state.animRaf) cancelAnimationFrame(state.animRaf);
       state.animRaf = null; animBtn.textContent = "선택 포지션 애니메이션 ▶";
     }
@@ -648,6 +649,7 @@
     const FRAME_CACHE_MAX = 180;
     let seekQueue = null;
     let seekInFlight = false;
+    let seekTargetFrame = null;
 
     function cacheCurrentVideoFrame(frameIdx) {
       if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
@@ -717,6 +719,7 @@
       frameCache.clear();
       seekQueue = null;
       seekInFlight = false;
+      seekTargetFrame = null;
       const detectedFps = await detectVideoFps(videoFile.files?.[0]);
       state.fps = detectedFps;
       fpsSelect.value = String(detectedFps);
@@ -727,8 +730,9 @@
     });
 
     video.addEventListener("seeked", () => {
-      cacheCurrentVideoFrame(state.currentFrame);
+      if (Number.isInteger(seekTargetFrame)) cacheCurrentVideoFrame(seekTargetFrame);
       seekInFlight = false;
+      seekTargetFrame = null;
       renderStage();
       if (seekQueue !== null) {
         const nextF = seekQueue;
@@ -747,13 +751,15 @@
       if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
         video.pause();
         const t = Math.min(target / state.fps, Math.max(0, video.duration - 1 / Math.max(1, state.fps)));
+        if (seekInFlight) {
+          seekQueue = target === seekTargetFrame ? null : target;
+          return;
+        }
         if (Math.abs((video.currentTime || 0) - t) > 1e-4) {
-          if (seekInFlight) {
-            seekQueue = target;
-          } else {
-            seekInFlight = true;
-            video.currentTime = t;
-          }
+          seekInFlight = true;
+          seekTargetFrame = target;
+          video.pause();
+          video.currentTime = t;
           return;
         }
       }
@@ -765,10 +771,11 @@
 
     animBtn.onclick = () => {
       if (state.animRunning) { stopAnimation(); setStatus("애니메이션 정지."); renderStage(); return; }
-      const valid = SLOTS.map((s, i) => ({ idx: i, ...state.slotData[i], frame: getSlotFrame(i) })).filter(isComplete).sort((a, b) => a.frame - b.frame);
+      const valid = SLOTS.map((s, i) => ({ idx: i, ...state.slotData[i], frame: getSlotFrame(i) })).filter(isComplete);
       if (valid.length < 2) { setStatus("최소 2개 포지션의 3점이 필요합니다."); return; }
       state.animRunning = true; animBtn.textContent = "애니메이션 정지 ■";
-      let seg = Math.max(0, valid.findIndex(v => v.idx >= state.activeSlot)), t = 0, lastTs = performance.now();
+      const startSeg = valid.findIndex(v => v.idx >= state.activeSlot);
+      let seg = startSeg < 0 ? 0 : startSeg, t = 0, lastTs = performance.now();
       const step = (now) => {
         if (!state.animRunning) return;
         const dt = (now - lastTs) / 1000; lastTs = now;
@@ -777,8 +784,7 @@
         if (t >= 1) { t = 0; seg = (seg + 1) % valid.length; }
         const curA = valid[seg % valid.length], curB = valid[(seg + 1) % valid.length], lerp = (x, y) => x + (y - x) * t;
         const fInterp = Math.round(lerp(curA.frame, curB.frame));
-        state.currentFrame = fInterp; frameSlider.value = String(fInterp);
-        if (video.readyState >= 1) video.currentTime = Number.isFinite(video.duration) ? Math.min(fInterp / state.fps, Math.max(0, video.duration - 1 / state.fps)) : fInterp / state.fps;
+        seekFrame(fInterp);
         state.animPose = { p0_x: lerp(curA.p0_x, curB.p0_x), p0_y: lerp(curA.p0_y, curB.p0_y), p1_x: lerp(curA.p1_x, curB.p1_x), p1_y: lerp(curA.p1_y, curB.p1_y), p2_x: lerp(curA.p2_x, curB.p2_x), p2_y: lerp(curA.p2_y, curB.p2_y), label: `${curA.slot} → ${curB.slot}` };
         renderStage(); state.animRaf = requestAnimationFrame(step);
       };
@@ -953,7 +959,7 @@
       } else if (video.readyState >= 2) {
         offCtx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
       }
-      if (showAllOverlay.checked) {
+      if (showAllOverlay.checked && !state.animRunning) {
         state.slotData.forEach((d, i) => {
           if (!d) return;
           const active = i === state.activeSlot;
