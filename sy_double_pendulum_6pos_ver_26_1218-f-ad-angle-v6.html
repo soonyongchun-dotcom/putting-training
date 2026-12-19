@@ -327,6 +327,7 @@
   <script>
     const SPAN_RATIOS = [0.0, 0.36, 0.45, 0.75, 0.87, 1.0];
     const FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50_post_pre";
+    const CORRECTED_ANGLE_FRAME_RATIO_MODE = "v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
@@ -394,10 +395,11 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
-      if ([FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
-      if (result.scoring_mode === FRAME_RATIO_MODE && !Number.isFinite(metrics.frame_ratio_post_pre)) return false;
+      if ([CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+          !Number.isFinite(metrics.frame_ratio_post_pre)) return false;
       if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
@@ -1167,10 +1169,14 @@
       const lagPeakTheta2 = Math.max(...series.filter(s => ["S0", "S1", "S2"].includes(s.slot)).map(s => s.theta2));
       const lagBuild = Math.max(0, lagPeakTheta2 - (theta2Arr[0] ?? 0));
       const releaseDrop = Math.max(0, lagPeakTheta2 - (theta2Arr[theta2Arr.length - 1] ?? 0));
-      const lagBuildNorm = Math.min(1.0, lagBuild / 90.0);
-      const releaseNorm = Math.min(1.0, releaseDrop / 165.0);
+      const lagBuildNorm = Math.min(1.0, lagBuild / 55.0);
+      const lagPeakNorm = Math.min(1.0, Math.max(0, lagPeakTheta2 - 90.0) / 60.0);
+      const lagEffectiveNorm = Math.max(lagBuildNorm, 0.85 * lagPeakNorm);
+      const releaseNorm = Math.min(1.0, releaseDrop / 105.0);
       const postFollowNorm = Math.min(1.0, Math.abs(d_theta2_post) / (Math.abs(d_theta1_post_unw) + 20.0));
-      const angle_score_10 = Math.min(10.0, (lagBuildNorm * 3.5 + releaseNorm * 4.5 + postFollowNorm * 2.0));
+      const releaseDoneNorm = s4 ? Math.max(0, Math.min(1, (60.0 - s4.theta2) / 30.0)) : 0;
+      const releaseEffectiveNorm = Math.max(postFollowNorm, 0.85 * releaseDoneNorm);
+      const angle_score_10 = Math.min(10.0, (lagEffectiveNorm * 3.5 + releaseNorm * 4.5 + releaseEffectiveNorm * 2.0));
 
       const df_s0_s2 = Math.max(1, s2.frame - s0.frame);
       const df_s3_s5 = Math.max(1, s5.frame - s3.frame);
@@ -1184,7 +1190,7 @@
 
       state.lastResult = {
         version: "26.1219-f-v7",
-        scoring_mode: FRAME_RATIO_MODE,
+        scoring_mode: CORRECTED_ANGLE_FRAME_RATIO_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
@@ -1239,13 +1245,15 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      const omegaIsReference = [FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
+      const omegaIsReference = [CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
       omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
       omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
-      phaseSummary.innerHTML = res.scoring_mode === FRAME_RATIO_MODE
-        ? `<b>V7 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S3→S5 / S0→S2:</b> ${m.df_s3_s5}F / ${m.df_s0_s2}F = ${(m.frame_ratio_post_pre * 100).toFixed(1)}%`
+      phaseSummary.innerHTML = res.scoring_mode === CORRECTED_ANGLE_FRAME_RATIO_MODE
+        ? `<b>V7 보정 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S3→S5 / S0→S2:</b> ${m.df_s3_s5}F / ${m.df_s0_s2}F = ${(m.frame_ratio_post_pre * 100).toFixed(1)}%`
+        : res.scoring_mode === FRAME_RATIO_MODE
+        ? `<b>이전 V7 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S3→S5 / S0→S2:</b> ${m.df_s3_s5}F / ${m.df_s0_s2}F = ${(m.frame_ratio_post_pre * 100).toFixed(1)}%`
         : res.scoring_mode === PREVIOUS_FRAME_RATIO_MODE
         ? `<b>이전 저장 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1`
         : res.scoring_mode === LEGACY_FRAME_RATIO_MODE

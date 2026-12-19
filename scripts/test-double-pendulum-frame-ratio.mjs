@@ -18,6 +18,7 @@ function setup(frames, fps = 120) {
   const c = vm.createContext({
     SLOTS: keys.map(key => ({ key, name: key })),
     FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50_post_pre',
+    CORRECTED_ANGLE_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, lastResult: null, analysisDone: false },
@@ -37,6 +38,22 @@ function setup(frames, fps = 120) {
   return c;
 }
 
+function setupWithAngles(theta1, theta2, frames) {
+  const c = setup(frames);
+  c.state.slotData = keys.map((slot, i) => {
+    const t1 = theta1[i] * Math.PI / 180;
+    const t2 = theta2[i] * Math.PI / 180;
+    const p1_x = Math.sin(t1), p1_y = Math.cos(t1);
+    return {
+      slot, frame: frames[i], p0_x: 0, p0_y: 0, p1_x, p1_y,
+      p2_x: p1_x + Math.sin(t1 + t2),
+      p2_y: p1_y + Math.cos(t1 + t2),
+    };
+  });
+  c.recalculate();
+  return c;
+}
+
 test('2:1 frame ratio and angle are equally weighted, with omega as reference only', () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate(true);
@@ -49,8 +66,40 @@ test('2:1 frame ratio and angle are equally weighted, with omega as reference on
   assert.equal(m.ratio_score_10, 10);
   assert.equal(m.vel_score_10, m.omega_ratio_score_10);
   assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 + m.ratio_score_10) / 2) <= 0.06);
-  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_50_frame_ratio_50_post_pre');
+  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre');
   assert.equal(c.state.analysisDone, true);
+});
+
+test('corrected angle score credits existing lag and completed release in the supplied swing examples', () => {
+  const examples = [
+    {
+      theta1: [-153.5573, -97.8054, -85.5444, -44.2179, -8.7891, 28.1652],
+      theta2: [110.2280, 147.1604, 136.4138, 49.6551, 43.6467, 29.7496],
+      frames: [89, 102, 105, 115, 119, 124],
+      expectedAngle: 8.26,
+      expectedWhip: 8.5,
+    },
+    {
+      theta1: [-163.7975, -108.7223, -86.7712, -38.6453, 1.4302, 41.3535],
+      theta2: [107.1757, 157.2384, 161.1925, 57.0957, 37.2525, 37.2669],
+      frames: [98, 108, 111, 119, 122, 126],
+      expectedAngle: 9.23,
+      expectedWhip: 9.2,
+    },
+  ];
+
+  for (const example of examples) {
+    const c = setupWithAngles(example.theta1, example.theta2, example.frames);
+    const metrics = c.state.lastResult.metrics;
+    assert.equal(metrics.angle_score_10, example.expectedAngle);
+    assert.equal(metrics.whip_score_10, example.expectedWhip);
+    assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre');
+  }
+
+  const withoutS4 = setupWithAngles(examples[1].theta1, examples[1].theta2, examples[1].frames);
+  withoutS4.state.slotData[4] = null;
+  withoutS4.recalculate();
+  assert.equal(withoutS4.state.lastResult.metrics.angle_score_10, 7.94);
 });
 
 test('changing omega estimates with the frame guard does not change the final score', () => {
