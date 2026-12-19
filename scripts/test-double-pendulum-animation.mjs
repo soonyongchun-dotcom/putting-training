@@ -127,3 +127,44 @@ test('drawn hand and shaft curves follow the same interpolation as the animation
     }
   });
 });
+
+test('JSON and CSV exports use the selected or restored video filename', async () => {
+  const downloads = [];
+  let blob;
+  const c = vm.createContext({
+    SLOTS: poses.map(p => ({ key: p.slot, name: p.slot })),
+    state: {
+      lastResult: { metrics: {} }, slotData: poses, sourceVideoFileName: '이전 영상.mov',
+      totalFrames: 150, currentFrame: 0, activeSlot: 0, analysisDone: true,
+      slotLocked: poses.map(() => false), chartMode: 'both',
+    },
+    videoFile: { files: [{ name: '스윙.연습.MP4' }] },
+    getSlotFrame: i => poses[i].frame,
+    showAllOverlay: { checked: false }, fixedShaftLen: { checked: false },
+    showTrailPath: { checked: false }, animSpeed: { value: '1' },
+    exportJson: {}, exportCsv: {}, Blob,
+    URL: { createObjectURL(value) { blob = value; return 'blob:test'; } },
+    document: { createElement() { return { click() { downloads.push({ name: this.download, blob }); } }; } },
+  });
+  const exportCode = script.slice(script.indexOf('    function sourceVideoFileName('), script.indexOf('    calcBtn.onclick ='));
+  vm.runInContext(exportCode, c);
+
+  c.exportJson.onclick();
+  c.exportCsv.onclick();
+  assert.deepEqual(downloads.map(d => d.name), ['스윙.연습.json', '스윙.연습.csv']);
+  const result = JSON.parse(await downloads[0].blob.text());
+  assert.equal(result.session.videoFileName, '스윙.연습.MP4');
+
+  c.videoFile.files = [];
+  c.state.sourceVideoFileName = result.session.videoFileName;
+  c.exportJson.onclick();
+  assert.equal(downloads.at(-1).name, '스윙.연습.json');
+  c.state.sourceVideoFileName = '확장자없는영상';
+  c.exportCsv.onclick();
+  assert.equal(downloads.at(-1).name, '확장자없는영상.csv');
+  c.state.sourceVideoFileName = '';
+  c.exportJson.onclick();
+  c.exportCsv.onclick();
+  assert.equal(downloads.at(-2).name, 'sy_double_pendulum_6pos_26_1219-f-v7.json');
+  assert.equal(downloads.at(-1).name, 'p0_p1_p2_6pos_26_1219-f-v7.csv');
+});

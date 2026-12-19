@@ -255,6 +255,7 @@ test('importing a previous linear session recalculates its score with equal weig
     slots: c.state.slotData, totalFrames: 100, currentFrame: 0, activeSlot: 0,
     analysisDone: true, slotLocked: keys.map(() => false), chartMode: 'both',
     showAllOverlay: false, fixedShaftLen: false, showTrailPath: false, animSpeed: 1,
+    videoFileName: '원본 영상.mp4',
   };
   const fields = new Map();
   Object.assign(c, {
@@ -272,6 +273,7 @@ test('importing a previous linear session recalculates its score with equal weig
   assert.equal(c.state.lastResult.metrics.frame_ratio_s3_s5_s0_s3, 0.4);
   assert.equal(c.state.lastResult.metrics.ratio_score_10, 5);
   assert.ok(c.state.lastResult.metrics.whip_score_raw_10 > 0);
+  assert.equal(c.state.sourceVideoFileName, '원본 영상.mp4');
   assert.match(c.status, /다시 계산/);
 });
 

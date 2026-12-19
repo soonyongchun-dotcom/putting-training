@@ -364,6 +364,7 @@
     const state = {
       fps: 120, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
       slotData: Array(6).fill(null), lastResult: null, analysisDone: false,
+      sourceVideoFileName: "",
       slotLocked: [false, false, false, false, false, false],
       drawRect: { x: 0, y: 0, w: stage.width, h: stage.height },
       animRunning: false, animRaf: null, animPose: null, chartMode: "both",
@@ -375,6 +376,7 @@
     const isComplete = (d) => d && ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(d[k]));
     function isValidSavedSession(session) {
       if (!session || typeof session !== "object" || session.version !== 1) return false;
+      if (session.videoFileName !== undefined && typeof session.videoFileName !== "string") return false;
       if (!Number.isInteger(session.totalFrames) || session.totalFrames < 0 ||
           !Number.isInteger(session.currentFrame) || session.currentFrame < 0 ||
           !Number.isInteger(session.activeSlot) || session.activeSlot < 0 || session.activeSlot >= SLOTS.length ||
@@ -683,6 +685,7 @@
       const file = e.target.files?.[0]; if (!file) return;
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
+      state.sourceVideoFileName = file.name;
       state.slotData = Array(6).fill(null); invalidateResult();
       state.slotLocked = [false, false, false, false, false, false];
       setZoom(1.0);
@@ -1442,6 +1445,7 @@
         }
         stopAnimation();
         const savedSession = result.session;
+        state.sourceVideoFileName = savedSession?.videoFileName ?? "";
         state.slotData = savedSession
           ? savedSession.slots.map((slot, i) => slot ? { ...slot, name: SLOTS[i].name } : null)
           : Array(6).fill(null);
@@ -1502,12 +1506,24 @@
       }
     };
 
+    function sourceVideoFileName() {
+      return videoFile.files?.[0]?.name || state.sourceVideoFileName;
+    }
+
+    function resultFileName(extension, fallback) {
+      const name = sourceVideoFileName();
+      if (!name) return fallback;
+      const dot = name.lastIndexOf(".");
+      return `${dot > 0 ? name.slice(0, dot) : name}.${extension}`;
+    }
+
     exportJson.onclick = () => {
       if (!state.lastResult) return;
       const result = {
         ...state.lastResult,
         session: {
           version: 1,
+          videoFileName: sourceVideoFileName(),
           totalFrames: state.totalFrames,
           currentFrame: state.currentFrame,
           activeSlot: state.activeSlot,
@@ -1525,14 +1541,14 @@
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
-      a.download = "sy_double_pendulum_6pos_26_1219-f-v7.json"; a.click();
+      a.download = resultFileName("json", "sy_double_pendulum_6pos_26_1219-f-v7.json"); a.click();
     };
     exportCsv.onclick = () => {
       const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i), ...(d || {}) }));
       const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-      a.download = "p0_p1_p2_6pos_26_1219-f-v7.csv"; a.click();
+      a.download = resultFileName("csv", "p0_p1_p2_6pos_26_1219-f-v7.csv"); a.click();
     };
 
     calcBtn.onclick = () => recalculate(false);
