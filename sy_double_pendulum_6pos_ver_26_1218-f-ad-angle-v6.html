@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v7</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v7</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -14,6 +14,7 @@
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: var(--bg); color: var(--text); }
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
     header h1 { margin: 0; font-size: 18px; }
+    header .version { color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
     .layout { display: grid; grid-template-columns: minmax(360px, 1.35fr) minmax(340px, 1fr); gap: 16px; padding: 16px; max-width: 1520px; margin: 0 auto; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
@@ -140,7 +141,7 @@
 <body>
   <header>
     <div>
-      <h1>SY-GSAP 이중진자 6포지션 분석기 v2 ver 26.1218-f-ad-v7</h1>
+      <h1>SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v7</span></h1>
     </div>
     <div class="controls" style="margin:0;">
       <label class="btn">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
@@ -161,7 +162,7 @@
     <section class="card">
       <div class="intro-banner">
         <span><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
-        <span class="intro-tag">각도+속도 조합 채찍효과점수</span>
+        <span class="intro-tag">각도 50% + 프레임 비율·각속도 50%</span>
       </div>
 
       <div class="span-bar">
@@ -201,7 +202,7 @@
           <input type="checkbox" id="fixedShaftLen" checked /> 샤프트 길이 고정
         </label>
         <label class="muted" style="display:flex; align-items:center; gap:5px; cursor:pointer;">
-          <input type="checkbox" id="showTrailPath" /> 연결 궤적선
+          <input type="checkbox" id="showTrailPath" /> 정지 화면 연결 궤적선
         </label>
         <label class="muted">애니 속도:
           <select id="animSpeed">
@@ -210,6 +211,11 @@
             <option value="1.0">1.0x</option>
           </select>
         </label>
+      </div>
+      <div class="muted" style="margin-bottom:8px;">애니메이션 경로 (선택점 사이 직선 보간, 샤프트 길이 고정 미적용, 실제 궤적 아님):
+        <span style="color:#38bdf8;">● 어깨 P0</span> ·
+        <span style="color:#f59e0b;">● 손 P1</span> ·
+        <span style="color:#22c55e;">● 샤프트 기준점 P2</span>
       </div>
 
       <div class="zoom-bar">
@@ -257,7 +263,7 @@
         <div class="controls" style="margin-top:8px; margin-bottom:2px;">
           <button type="button" id="unlockAllBtn">전체 잠금해제</button>
           <label class="muted" style="display:flex; align-items:center; gap:5px;">
-            <input type="checkbox" id="useDfGuard" checked /> 참고 각속도 df&lt;4 가드
+            <input type="checkbox" id="useDfGuard" checked /> 각속도 추정 프레임 가드 (60fps: 2F, 120/240fps: 4F)
           </label>
         </div>
       </details>
@@ -275,7 +281,7 @@
       </div>
 
       <div class="bench-card">
-        <div class="bench-title">채찍효과점수 (V7 절대평가)</div>
+        <div class="bench-title">채찍효과점수 (V7)</div>
         <div class="bench-score" id="mBench">- / 10</div>
       </div>
 
@@ -285,7 +291,7 @@
         <div class="kpi"><div class="label">Δθ1_post (S4→S5)</div><div class="val" id="mD1Post">-</div><div class="hint">임팩트 후 1차</div></div>
         <div class="kpi"><div class="label">Δθ2_post (S4→S5)</div><div class="val" id="mD2Post">-</div><div class="hint">임팩트 후 2차</div></div>
         <div class="kpi"><div class="label">다운스윙 ΔF / Δt</div><div class="val" id="mSpan">-</div><div class="hint" id="bSpan">2프레임 기준</div></div>
-        <div class="kpi"><div class="label">참고 ω2/ω1 비</div><div class="val" id="mWpeak">-</div><div class="hint">각속도 참고치</div></div>
+        <div class="kpi"><div class="label">피크 ω2/ω1 비</div><div class="val" id="mWpeak">-</div><div class="hint">구간별 각속도 추정치</div></div>
       </div>
 
       <div class="phase-box" id="phaseSummary">
@@ -320,6 +326,9 @@
 
   <script>
     const SPAN_RATIOS = [0.0, 0.36, 0.45, 0.75, 0.87, 1.0];
+    const FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
+    const FRAME_SHARE_TARGET = 2 / 3;
+    const FRAME_SHARE_TOLERANCE = 0.30;
 
     const SLOTS = [
       { key: "S0", name: "백스윙탑", ratio: 0.0, role: "위치에너지 저장·힌지 구속 시작" },
@@ -376,7 +385,7 @@
     }
     function isSavedAnalysisResult(result) {
       if (!result || typeof result !== "object" ||
-          !["26.1218-f-ad-v6", "26.1218-f-ad-v7"].includes(result.version)) return false;
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
       const metrics = result.metrics;
       const metricKeys = [
@@ -385,6 +394,9 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
+      if (result.scoring_mode === FRAME_RATIO_MODE &&
+          !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
+            .every(k => Number.isFinite(metrics[k]))) return false;
       if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
@@ -394,6 +406,13 @@
       );
     }
     const setStatus = (msg) => { statusMsg.textContent = msg; };
+    function invalidateResult() {
+      state.lastResult = null;
+      state.analysisDone = false;
+      completeBox.classList.remove("show");
+      renderMetrics(null);
+      setStatus("입력이 변경되었거나 올바르지 않아 결과를 초기화했습니다. 다시 계산하세요.");
+    }
 
     slotGrid.innerHTML = SLOTS.map((s, i) => `<button class="slot-btn" id="slotBtn_${i}"><b>${s.key}</b><br><span style="font-size:11px;">${s.name}</span></button>`).join("");
     slotInputs.innerHTML = SLOTS.map((s, i) => `
@@ -546,6 +565,8 @@
     }
     function syncSlotFrame(i, frame) {
       const f = Math.max(0, Math.min(state.totalFrames, Math.round(frame)));
+      if (state.animRunning && state.slotData[i]?.frame !== f) stopAnimation();
+      if (state.lastResult && state.slotData[i]?.frame !== f) invalidateResult();
       document.getElementById(`slotFrame_${i}`).value = String(f);
       if (!state.slotData[i]) state.slotData[i] = { slot: SLOTS[i].key, name: SLOTS[i].name, frame: f };
       else state.slotData[i].frame = f;
@@ -634,13 +655,13 @@
     markP0.onclick = () => { state.activePt = "p0"; updateGuide(); };
     markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
     markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
-    fpsSelect.onchange = (e) => { state.fps = Number(e.target.value); updateSpanSummary(); if (state.analysisDone) recalculate(true); };
+    fpsSelect.onchange = (e) => { state.fps = Number(e.target.value); updateSpanSummary(); if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
 
     videoFile.onchange = (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
-      state.slotData = Array(6).fill(null); state.analysisDone = false;
+      state.slotData = Array(6).fill(null); invalidateResult();
       state.slotLocked = [false, false, false, false, false, false];
       setZoom(1.0);
       refreshLockUI(); completeBox.classList.remove("show");
@@ -777,56 +798,51 @@
       }
       const valid = SLOTS.map((s, i) => ({ idx: i, ...state.slotData[i], frame: getSlotFrame(i) })).filter(isComplete);
       if (valid.length !== SLOTS.length) { setStatus("S0~S5 모든 포지션의 3점을 먼저 선택하세요."); return; }
+      if (valid.some((row, i) => i > 0 && row.frame <= valid[i - 1].frame)) {
+        setStatus("애니메이션을 시작하려면 포지션 프레임을 시간순으로 중복 없이 지정하세요."); return;
+      }
       selectSlot(0, false);
       state.animRunning = true; animBtn.textContent = "애니메이션 정지 ■";
-      let seg = 0, t = 0, lastTs = performance.now();
+      let seg = 0, t = 0, lastTs = performance.now(), restart = false;
       state.currentFrame = valid[0].frame;
       frameSlider.value = String(state.currentFrame);
       const pointKeys = ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"];
       const segmentDuration = (a, b) => Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
-      const interpolate = (previous, a, b, next, key, amount) => {
-        const duration = segmentDuration(a, b);
-        const tangentA = previous
-          ? ((b[key] - previous[key]) / (segmentDuration(previous, a) + duration)) * duration
-          : b[key] - a[key];
-        const tangentB = next
-          ? ((next[key] - a[key]) / (duration + segmentDuration(b, next))) * duration
-          : b[key] - a[key];
-        const t2 = amount * amount, t3 = t2 * amount;
-        return (2*t3 - 3*t2 + 1) * a[key] + (t3 - 2*t2 + amount) * tangentA +
-          (-2*t3 + 3*t2) * b[key] + (t3 - t2) * tangentB;
-      };
+      state.animPose = Object.fromEntries(pointKeys.map(key => [key, valid[0][key]]));
+      state.animPose.label = valid[0].slot;
+      renderStage();
       const step = (now) => {
         if (!state.animRunning) return;
         const dt = (now - lastTs) / 1000; lastTs = now;
+        if (restart) {
+          restart = false;
+          state.currentFrame = valid[0].frame;
+          frameSlider.value = String(valid[0].frame);
+          state.animPose = Object.fromEntries(pointKeys.map(key => [key, valid[0][key]]));
+          state.animPose.label = valid[0].slot;
+          renderStage(); state.animRaf = requestAnimationFrame(step);
+          return;
+        }
         const a = valid[seg], b = valid[seg + 1];
         const speed = Number(animSpeed.value) || 0.7;
         t += (dt * speed) / segmentDuration(a, b);
         if (t >= 1) {
-          if (seg === valid.length - 2) {
-            state.currentFrame = valid[valid.length - 1].frame;
-            frameSlider.value = String(state.currentFrame);
-            state.animPose = Object.fromEntries(pointKeys.map(key => [
-              key, valid[valid.length - 1][key],
-            ]));
-            state.animPose.label = valid[valid.length - 1].slot;
-            seg = 0;
-            t = 0;
-            renderStage(); state.animRaf = requestAnimationFrame(step);
-            return;
-          }
-          seg++;
+          state.currentFrame = b.frame;
+          frameSlider.value = String(b.frame);
+          state.animPose = Object.fromEntries(pointKeys.map(key => [key, b[key]]));
+          state.animPose.label = b.slot;
+          restart = seg === valid.length - 2;
+          seg = restart ? 0 : seg + 1;
           t = 0;
+          renderStage(); state.animRaf = requestAnimationFrame(step);
+          return;
         }
-        const curA = valid[seg], curB = valid[seg + 1];
-        const previous = seg > 0 ? valid[seg - 1] : null;
-        const next = seg + 2 < valid.length ? valid[seg + 2] : null;
-        const fInterp = Math.round(curA.frame + (curB.frame - curA.frame) * t);
+        const fInterp = Math.round(a.frame + (b.frame - a.frame) * t);
         state.currentFrame = fInterp; frameSlider.value = String(fInterp);
         state.animPose = Object.fromEntries(pointKeys.map(key => [
-          key, interpolate(previous, curA, curB, next, key, t),
+          key, a[key] + (b[key] - a[key]) * t,
         ]));
-        state.animPose.label = `${curA.slot} → ${curB.slot}`;
+        state.animPose.label = `${a.slot} → ${b.slot}`;
         renderStage(); state.animRaf = requestAnimationFrame(step);
       };
       state.animRaf = requestAnimationFrame(step);
@@ -852,6 +868,7 @@
       const nx = Math.max(0, Math.min(1, (wx - dr.x) / Math.max(1, dr.w)));
       const ny = Math.max(0, Math.min(1, (wy - dr.y) / Math.max(1, dr.h)));
       const i = state.activeSlot, s = SLOTS[i];
+      if (state.lastResult) invalidateResult();
       const slotFrame = Number.isFinite(state.slotData[i]?.frame) ? state.slotData[i].frame : getSlotFrame(i);
       const rec = state.slotData[i] || { slot: s.key, name: s.name, frame: slotFrame };
       rec.frame = slotFrame;
@@ -991,6 +1008,24 @@
       ctx.restore();
     }
 
+    function drawPointTrails(targetCtx, poses, dr, constrainShaft) {
+      const refLen = constrainShaft ? getReferenceShaftLength() : 0;
+      for (const [k, col] of [["p0","#38bdf8"],["p1","#f59e0b"],["p2","#22c55e"]]) {
+        targetCtx.save(); targetCtx.strokeStyle = col; targetCtx.lineWidth = constrainShaft ? 2 : 1.25;
+        if (constrainShaft) targetCtx.setLineDash([6,5]);
+        targetCtx.beginPath();
+        let started = false;
+        for (const raw of poses) {
+          const d = constrainShaft ? applyFixedShaft(raw, refLen) : raw;
+          if (d && Number.isFinite(d[k+"_x"]) && Number.isFinite(d[k+"_y"])) {
+            const px = dr.x + d[k+"_x"] * dr.w, py = dr.y + d[k+"_y"] * dr.h;
+            started ? targetCtx.lineTo(px,py) : targetCtx.moveTo(px,py); started = true;
+          }
+        }
+        targetCtx.stroke(); targetCtx.restore();
+      }
+    }
+
     function renderStage() {
       // 1) Draw unzoomed world scene onto offscreen canvas
       offCtx.fillStyle = "#0b1220"; offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
@@ -1010,20 +1045,7 @@
           drawPoseLinks(offCtx, d, active ? "#38bdf8" : "#7dd3fc", active ? "#22c55e" : "#86efac", active ? 3.5 : 1.8, active ? 1 : 0.55, SLOTS[i].key);
         });
       }
-      if (showTrailPath.checked && !state.animRunning) {
-        const refLen = getReferenceShaftLength(), toPx = (nx, ny) => [dr.x + nx * dr.w, dr.y + ny * dr.h];
-        for (const [k, col] of [["p0","#38bdf8"],["p1","#f59e0b"],["p2","#22c55e"]]) {
-          offCtx.save(); offCtx.setLineDash([6,5]); offCtx.strokeStyle = col; offCtx.lineWidth = 2; offCtx.beginPath();
-          let started = false;
-          for (const raw of state.slotData) {
-            const d = applyFixedShaft(raw, refLen);
-            if (d && Number.isFinite(d[k+"_x"]) && Number.isFinite(d[k+"_y"])) {
-              const [px,py] = toPx(d[k+"_x"],d[k+"_y"]); started ? offCtx.lineTo(px,py) : offCtx.moveTo(px,py); started = true;
-            }
-          }
-          offCtx.stroke(); offCtx.restore();
-        }
-      }
+      if (state.animRunning || showTrailPath.checked) drawPointTrails(offCtx, state.slotData, dr, !state.animRunning);
       if (state.animPose) drawPoseLinks(offCtx, state.animPose, "#c084fc", "#f472b6", 4.5, 0.98, `ANIM ${state.animPose.label}`, false);
 
       // 2) Blit zoomed + panned scene onto main canvas
@@ -1057,9 +1079,20 @@
     function recalculate(markDone = false) {
       const warnings = [];
       const rows = state.slotData.map((d, i) => ({ ...d, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) })).filter(isComplete);
-      if (rows.length < 4) { state.analysisDone = false; completeBox.classList.remove("show"); renderMetrics(null); updateGuide(); return; }
+      const requiredSlots = ["S0", "S2", "S3", "S5"];
+      const missing = requiredSlots.filter(key => !rows.some(row => row.slot === key));
+      if (missing.length) {
+        invalidateResult();
+        const message = `점수 계산에 필요한 ${missing.join(", ")} 포지션의 3점을 먼저 선택하세요.`;
+        warnBox.textContent = message; warnBox.classList.add("show"); setStatus(message); updateGuide(); return;
+      }
       for (let i = 1; i < rows.length; i++) {
         if (rows[i].frame <= rows[i - 1].frame) warnings.push(`⚠ 프레임 역전: ${rows[i - 1].slot}(${rows[i - 1].frame}F) ≥ ${rows[i].slot}(${rows[i].frame}F)`);
+      }
+      if (warnings.length) {
+        invalidateResult();
+        warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show");
+        setStatus("포지션 프레임을 시간순으로 중복 없이 지정하세요."); updateGuide(); return;
       }
       const rawT1 = [], theta2Arr = [];
       for (const r of rows) {
@@ -1083,17 +1116,16 @@
       const W_peak_ratio = maxW2 / maxW1;
       const span_frames = Math.max(1, series[series.length - 1].frame - series[0].frame);
       const span_sec = span_frames / state.fps;
-      const d_theta1_pre_unw = (series[4]?.theta1_unwrap ?? t1Unw[t1Unw.length - 1]) - t1Unw[0];
-      const d_theta1_post_unw = series[5] && series[4] ? series[5].theta1_unwrap - series[4].theta1_unwrap : 0;
-      const d_theta2_pre = (series[4]?.theta2 ?? theta2Arr[theta2Arr.length - 1]) - theta2Arr[0];
-      const d_theta2_post = series[5] && series[4] ? series[5].theta2 - series[4].theta2 : 0;
+      const s0 = series.find(s => s.slot === "S0"), s2 = series.find(s => s.slot === "S2");
+      const s3 = series.find(s => s.slot === "S3"), s4 = series.find(s => s.slot === "S4");
+      const s5 = series.find(s => s.slot === "S5");
+      const d_theta1_pre_unw = (s4?.theta1_unwrap ?? s5.theta1_unwrap) - s0.theta1_unwrap;
+      const d_theta1_post_unw = s4 ? s5.theta1_unwrap - s4.theta1_unwrap : 0;
+      const d_theta2_pre = (s4?.theta2 ?? s5.theta2) - s0.theta2;
+      const d_theta2_post = s4 ? s5.theta2 - s4.theta2 : 0;
 
       // V7 absolute references: lag build 90°, release drop 165°, peak angular-speed ratio 1.5.
-      const lagPeakTheta2 = Math.max(
-        theta2Arr[0] ?? 0,
-        theta2Arr[1] ?? 0,
-        theta2Arr[2] ?? 0
-      );
+      const lagPeakTheta2 = Math.max(...series.filter(s => ["S0", "S1", "S2"].includes(s.slot)).map(s => s.theta2));
       const lagBuild = Math.max(0, lagPeakTheta2 - (theta2Arr[0] ?? 0));
       const releaseDrop = Math.max(0, lagPeakTheta2 - (theta2Arr[theta2Arr.length - 1] ?? 0));
       const lagBuildNorm = Math.min(1.0, lagBuild / 90.0);
@@ -1101,21 +1133,29 @@
       const postFollowNorm = Math.min(1.0, Math.abs(d_theta2_post) / (Math.abs(d_theta1_post_unw) + 20.0));
       const angle_score_10 = Math.min(10.0, (lagBuildNorm * 3.5 + releaseNorm * 4.5 + postFollowNorm * 2.0));
 
-      // Score the full absolute ratio range so sub-1.0 results are not all treated as zero.
-      const ratioNorm = Math.min(1.0, Math.max(0.0, W_peak_ratio / 1.5));
-      const spanNorm = Math.min(1.0, Math.max(0.0, 1.0 - Math.abs(span_sec - 0.30) / 0.40));
-      const vel_score_10 = Math.min(10.0, (ratioNorm * 0.70 + spanNorm * 0.30) * 10.0);
+      const df_s0_s2 = Math.max(1, s2.frame - s0.frame);
+      const df_s3_s5 = Math.max(1, s5.frame - s3.frame);
+      const frame_ratio_pre_post = df_s0_s2 / df_s3_s5;
+      const frame_share_pre = df_s0_s2 / Math.max(1, df_s0_s2 + df_s3_s5);
+      const ratio_score_10 = Math.max(0, 1 - Math.abs(frame_share_pre - FRAME_SHARE_TARGET) / FRAME_SHARE_TOLERANCE) * 10;
+      const omega_ratio_score_10 = Math.min(1, Math.max(0, W_peak_ratio / 1.5)) * 10;
+      const vel_score_10 = (ratio_score_10 + omega_ratio_score_10) / 2;
 
-      const whip_score_10 = Number((angle_score_10 * 0.70 + vel_score_10 * 0.30).toFixed(1));
+      const whip_score_10 = Number((angle_score_10 * 0.50 + vel_score_10 * 0.50).toFixed(1));
 
       state.lastResult = {
-        version: "26.1218-f-ad-v7",
-        scoring_mode: "v7_absolute_angle_70_velocity_30_ref_90_165_1_5",
+        version: "26.1219-f-v7",
+        scoring_mode: FRAME_RATIO_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
           angle_score_10: +angle_score_10.toFixed(2),
           vel_score_10: +vel_score_10.toFixed(2),
+          df_s0_s2, df_s3_s5,
+          frame_ratio_pre_post: +frame_ratio_pre_post.toFixed(4),
+          frame_share_pre: +frame_share_pre.toFixed(4),
+          ratio_score_10: +ratio_score_10.toFixed(2),
+          omega_ratio_score_10: +omega_ratio_score_10.toFixed(2),
           lag_peak_theta2: +lagPeakTheta2.toFixed(2),
           lag_build_deg: +lagBuild.toFixed(2),
           release_drop_deg: +releaseDrop.toFixed(2),
@@ -1142,6 +1182,8 @@
     function renderMetrics(res) {
       if (!res) {
         ["mD1Pre","mD2Pre","mD1Post","mD2Post","mSpan","mWpeak"].forEach(id => { document.getElementById(id).textContent = "-"; });
+        bSpan.textContent = "2프레임 기준";
+        phaseSummary.textContent = "분석 실행 후 각도 및 프레임 비율 점수가 표시됩니다.";
         mBench.textContent = "- / 10"; seriesBody.innerHTML = ""; mapList.innerHTML = "";
         actx.clearRect(0,0,angleChart.width,angleChart.height); octx.clearRect(0,0,omegaChart.width,omegaChart.height); return;
       }
@@ -1154,9 +1196,11 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      phaseSummary.innerHTML = `<b>V7 절대평가(각도 70% + 속도 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; <b>만점 기준:</b> 래그 90° · 방출낙차 165° · 각속도비 1.5 &nbsp;|&nbsp; <b>측정:</b> 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
+      phaseSummary.innerHTML = res.scoring_mode === FRAME_RATIO_MODE
+        ? `<b>V7 점수(각도 50% + 속도 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} (프레임 비율 ${m.ratio_score_10.toFixed(1)} + 각속도비 ${m.omega_ratio_score_10.toFixed(1)}, 각 50%)<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · 앞 구간 비중 ${(m.frame_share_pre * 100).toFixed(1)}%<br>비율 임시 기준: 2:1 (앞 구간 66.7%), ±30%p에서 0점으로 선형 감쇠. 스윙 유형별 검증이 필요합니다.<br>래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)} (기준 90° · 165° · 1.5). Δt는 참고값이며 점수에 반영하지 않습니다. 자동 배치된 프레임은 실제 포지션으로 조정하세요.`
+        : `<b>이전 저장 점수(원본 산식):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
       seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
-      mapList.innerHTML = SLOTS.map((s, i) => `<div class="map-item"><b>${s.key} ${s.name}</b> (${res.series[i] ? res.series[i].frame + "F" : "-"}) — ${s.role}</div>`).join("");
+      mapList.innerHTML = SLOTS.map(s => { const row = res.series.find(r => r.slot === s.key); return `<div class="map-item"><b>${s.key} ${s.name}</b> (${row ? row.frame + "F" : "-"}) — ${s.role}</div>`; }).join("");
       requestAnimationFrame(() => drawCharts(res.series));
     }
 
@@ -1255,6 +1299,7 @@
         if (isComplete(r)) rows.push(r);
       }
       if (rows.length >= 4) {
+        stopAnimation();
         const pick = SLOTS.map((_, i) => rows[Math.min(rows.length - 1, Math.round(i * (rows.length - 1) / (SLOTS.length - 1)))]);
         state.slotData = pick.map((r, i) => { syncSlotFrame(i, r.frame); return { slot: SLOTS[i].key, name: SLOTS[i].name, ...r }; });
         renderStage(); recalculate(true);
@@ -1305,7 +1350,8 @@
         selectSlot(savedSession ? savedSession.activeSlot : 0, false);
         warnBox.classList.remove("show");
         const isLegacyScoring = result.version === "26.1218-f-ad-v6";
-        const canRecalculateLegacy = isLegacyScoring && savedSession && state.slotData.every(isComplete);
+        const canRecalculateLegacy = isLegacyScoring && savedSession && state.slotData.every(isComplete) &&
+          savedSession.slots.every((slot, i, slots) => i === 0 || slot.frame > slots[i - 1].frame);
         if (canRecalculateLegacy) recalculate(false);
         const displayedResult = state.lastResult || result;
         completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 채찍효과점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
@@ -1348,19 +1394,19 @@
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
-      a.download = "sy_double_pendulum_6pos_26_1218-f-ad-v7.json"; a.click();
+      a.download = "sy_double_pendulum_6pos_26_1219-f-v7.json"; a.click();
     };
     exportCsv.onclick = () => {
       const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i), ...(d || {}) }));
       const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-      a.download = "p0_p1_p2_6pos_26_1218-f-ad-v7.csv"; a.click();
+      a.download = "p0_p1_p2_6pos_26_1219-f-v7.csv"; a.click();
     };
 
     calcBtn.onclick = () => recalculate(false);
     finishBtn.onclick = () => recalculate(true);
-    useDfGuard.onchange = () => { if (state.lastResult && state.slotData.filter(isComplete).length >= 4) recalculate(false); };
+    useDfGuard.onchange = () => { if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
     initDefaultFrames(600);
     refreshLockUI();
     updateSpanSummary();

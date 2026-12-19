@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-angle-v6.html', import.meta.url), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const scoring = script.slice(script.indexOf('    function unwrapDegrees('), script.indexOf('    function renderMetrics('));
+const validation = script.slice(script.indexOf('    function isSavedAnalysisResult('), script.indexOf('    const setStatus'));
+const keys = ['S0', 'S1', 'S2', 'S3', 'S4', 'S5'];
+const points = keys.map((slot, i) => ({
+  slot, p0_x: 0, p0_y: 0, p1_x: Math.sin(i * 0.2), p1_y: Math.cos(i * 0.2),
+  p2_x: Math.sin(i * 0.2) + Math.cos(i * 0.3),
+  p2_y: Math.cos(i * 0.2) + Math.sin(i * 0.3),
+}));
+
+function setup(frames, fps = 120) {
+  const c = vm.createContext({
+    SLOTS: keys.map(key => ({ key, name: key })),
+    FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
+    FRAME_SHARE_TARGET: 2 / 3,
+    FRAME_SHARE_TOLERANCE: 0.30,
+    state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, lastResult: null, analysisDone: false },
+    getSlotFrame: i => frames[i],
+    isComplete: d => d && ['p0_x', 'p0_y', 'p1_x', 'p1_y', 'p2_x', 'p2_y'].every(k => Number.isFinite(d[k])),
+    useDfGuard: { checked: false },
+    warnBox: { textContent: '', innerHTML: '', classList: { add() {}, remove() {} } },
+    completeBox: { classList: { add() {}, remove() {} } },
+    completeMeta: { textContent: '' },
+    renderMetrics() {},
+    updateGuide() {},
+    setStatus(msg) { c.status = msg; },
+    invalidateResult() { c.state.lastResult = null; c.state.analysisDone = false; },
+    isValidSavedSession: () => true,
+  });
+  vm.runInContext(scoring + validation, c);
+  return c;
+}
+
+test('2:1 frame ratio is combined equally with angular speed and angle scores', () => {
+  const c = setup([0, 10, 20, 25, 30, 35]);
+  c.recalculate(true);
+  const m = c.state.lastResult.metrics;
+  assert.equal(m.df_s0_s2, 20);
+  assert.equal(m.df_s3_s5, 10);
+  assert.equal(m.frame_ratio_pre_post, 2);
+  assert.equal(m.frame_share_pre, 0.6667);
+  assert.equal(m.ratio_score_10, 10);
+  assert.ok(Math.abs(m.vel_score_10 - (m.ratio_score_10 + m.omega_ratio_score_10) / 2) <= 0.01);
+  assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 + m.vel_score_10) / 2) <= 0.06);
+  assert.equal(c.state.analysisDone, true);
+});
+
+test('frame score decays linearly on both sides and reaches zero at the specified limits', () => {
+  const score = (pre, post) => {
+    const c = setup([0, 1, pre, pre + 1, pre + 2, pre + 1 + post]);
+    if (pre === 1) c.state.slotData[1] = null;
+    if (post === 1) c.state.slotData[4] = null;
+    c.recalculate();
+    return c.state.lastResult.metrics.ratio_score_10;
+  };
+  assert.equal(score(11, 19), 0);
+  assert.equal(score(29, 1), 0);
+  assert.equal(score(1, 1), 4.44);
+  assert.equal(score(5, 1), 4.44);
+});
+
+test('doubling frames and fps preserves the ratio and score without the optional frame guard', () => {
+  const a = setup([0, 10, 20, 25, 30, 35], 120);
+  const b = setup([0, 20, 40, 50, 60, 70], 240);
+  a.recalculate(); b.recalculate();
+  for (const key of ['frame_ratio_pre_post', 'frame_share_pre', 'ratio_score_10', 'omega_ratio_score_10', 'whip_score_10']) {
+    assert.equal(a.state.lastResult.metrics[key], b.state.lastResult.metrics[key], key);
+  }
+});
+
+test('the excluded S2→S3 gap and angular-speed guard do not change the frame ratio score', () => {
+  const a = setup([0, 5, 20, 25, 30, 35]);
+  const b = setup([0, 5, 20, 35, 40, 45]);
+  b.useDfGuard.checked = true;
+  a.recalculate(); b.recalculate();
+  assert.equal(a.state.lastResult.metrics.frame_ratio_pre_post, b.state.lastResult.metrics.frame_ratio_pre_post);
+  assert.equal(a.state.lastResult.metrics.ratio_score_10, b.state.lastResult.metrics.ratio_score_10);
+  assert.equal(b.state.lastResult.metrics.ref_df_guard_applied, true);
+});
+
+test('optional S1 and S4 may be omitted without changing the required frame ratio', () => {
+  const c = setup([0, 10, 20, 25, 30, 35]);
+  c.state.slotData[1] = null;
+  c.state.slotData[4] = null;
+  c.recalculate();
+  assert.equal(c.state.lastResult.metrics.slots_used, 4);
+  assert.equal(c.state.lastResult.metrics.frame_ratio_pre_post, 2);
+  assert.equal(c.state.lastResult.metrics.ratio_score_10, 10);
+});
+
+test('missing, duplicate, or reversed required frames invalidate any previous score', () => {
+  for (const frames of [[0, 1, 0, 3, 4, 5], [0, 1, 2, 3, 4, 3], [0, 3, 2, 4, 5, 6]]) {
+    const c = setup(frames);
+    c.state.lastResult = { old: true };
+    c.recalculate(true);
+    assert.equal(c.state.lastResult, null);
+    assert.equal(c.state.analysisDone, false);
+    assert.match(c.status, /시간순/);
+  }
+  const c = setup([0, 1, 2, 3, 4, 5]);
+  c.state.slotData[3] = null;
+  c.recalculate(true);
+  assert.equal(c.state.lastResult, null);
+  assert.match(c.status, /S3/);
+});
+
+test('new JSON requires ratio metrics while older saved scores remain readable', () => {
+  const c = setup([0, 10, 20, 25, 30, 35]);
+  c.recalculate();
+  const result = JSON.parse(JSON.stringify(c.state.lastResult));
+  assert.equal(result.version, '26.1219-f-v7');
+  assert.equal(c.isSavedAnalysisResult(result), true);
+  delete result.metrics.frame_ratio_pre_post;
+  assert.equal(c.isSavedAnalysisResult(result), false);
+  result.scoring_mode = 'v7_absolute_angle_70_velocity_30_ref_90_165_1_5';
+  for (const version of ['26.1218-f-ad-v6', '26.1218-f-ad-v7']) {
+    result.version = version;
+    assert.equal(c.isSavedAnalysisResult(result), true);
+  }
+});

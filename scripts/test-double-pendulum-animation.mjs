@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-angle-v6.html', import.meta.url), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const animation = script.slice(script.indexOf('    animBtn.onclick ='), script.indexOf('    clearPts.onclick ='));
+const trails = script.slice(script.indexOf('    function drawPointTrails('), script.indexOf('    function renderStage('));
+const pointKeys = ['p0_x', 'p0_y', 'p1_x', 'p1_y', 'p2_x', 'p2_y'];
+const poses = [
+  [0.2, 0.3, 0.1, 0.8, 0.8, 0.4],
+  [0.8, 0.3, 0.3, 0.6, 0.3, 0.8],
+  [0.8, 0.7, 0.7, 0.6, 0.3, 0.2],
+  [0.1, 0.7, 0.6, 0.1, 0.9, 0.3],
+  [0.3, 0.2, 0.4, 0.3, 0.4, 0.9],
+  [0.6, 0.4, 0.8, 0.5, 0.1, 0.7],
+].map((values, i) => ({
+  slot: `S${i}`, frame: i * 30, ...Object.fromEntries(pointKeys.map((key, j) => [key, values[j]])),
+}));
+
+function setup(data = poses) {
+  const c = vm.createContext({
+    SLOTS: poses.map(p => ({ key: p.slot })),
+    state: { slotData: data.map(p => ({ ...p })), fps: 120, animRunning: false },
+    getSlotFrame: i => data[i].frame,
+    isComplete: d => d && pointKeys.every(key => Number.isFinite(d[key])),
+    animBtn: { textContent: '' },
+    animSpeed: { value: '1' },
+    frameSlider: { value: '' },
+    performance: { now: () => 0 },
+    selectSlot() {},
+    renderStage() {},
+    setStatus(msg) { c.status = msg; },
+    requestAnimationFrame(fn) { c.next = fn; return 1; },
+    stopAnimation() { c.state.animRunning = false; c.state.animPose = null; },
+  });
+  vm.runInContext(animation + trails, c);
+  return c;
+}
+
+test('animation linearly interpolates within selected points and visits every exact pose', () => {
+  const c = setup();
+  c.animBtn.onclick();
+  assert.equal(c.state.animPose.label, 'S0');
+  for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[0][key]);
+
+  c.next(125);
+  for (const key of pointKeys) {
+    assert.ok(Math.abs(c.state.animPose[key] - (poses[0][key] + poses[1][key]) / 2) < 1e-12, key);
+  }
+  c.next(250);
+  for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[1][key]);
+  assert.equal(c.state.animPose.label, 'S1');
+
+  for (let i = 2; i < poses.length; i++) {
+    c.next(i * 1000);
+    assert.equal(c.state.animPose.label, `S${i}`);
+    for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[i][key], `${i}: ${key}`);
+  }
+  c.next(6000);
+  assert.equal(c.state.animPose.label, 'S0');
+  for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[0][key]);
+});
+
+test('animation rejects missing points and non-increasing frame numbers', () => {
+  const missing = poses.map(p => ({ ...p }));
+  delete missing[2].p2_x;
+  const a = setup(missing);
+  a.animBtn.onclick();
+  assert.equal(a.state.animRunning, false);
+  assert.match(a.status, /3점/);
+
+  const duplicate = poses.map(p => ({ ...p }));
+  duplicate[2].frame = duplicate[1].frame;
+  const b = setup(duplicate);
+  b.animBtn.onclick();
+  assert.equal(b.state.animRunning, false);
+  assert.match(b.status, /시간순/);
+});
+
+test('animation draws three thin differently colored paths through the original selected points', () => {
+  const c = setup();
+  const paths = [];
+  const ctx = {
+    save() {}, restore() {}, beginPath() { this.points = []; },
+    moveTo(x, y) { this.points.push([x, y]); },
+    lineTo(x, y) { this.points.push([x, y]); },
+    stroke() { paths.push({ color: this.strokeStyle, width: this.lineWidth, points: this.points }); },
+  };
+  c.drawPointTrails(ctx, poses, { x: 10, y: 15, w: 100, h: 200 }, false);
+  assert.deepEqual(paths.map(p => p.color), ['#38bdf8', '#f59e0b', '#22c55e']);
+  paths.forEach((path, i) => {
+    assert.equal(path.width, 1.25);
+    assert.equal(path.points.length, 6);
+    for (let j = 0; j < poses.length; j++) {
+      assert.equal(path.points[j][0], 10 + poses[j][`p${i}_x`] * 100);
+      assert.equal(path.points[j][1], 15 + poses[j][`p${i}_y`] * 200);
+    }
+  });
+});
