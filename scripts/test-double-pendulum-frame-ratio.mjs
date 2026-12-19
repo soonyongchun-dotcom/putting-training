@@ -26,6 +26,7 @@ function setup(frames, fps = 120) {
     DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE: 'v8_angle_lag_gated_gaussian_ratio_65_35_s0_s2_s3_s5',
     CALIBRATED_V8_SCORING_MODE: 'v8_angle_lag_gated_gaussian_ratio_65_35_interpolated',
     LINEAR_FRAME_RATIO_SCORING_MODE: 'v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated',
+    EQUAL_WEIGHT_SCORING_MODE: 'v8_angle_lag_gated_linear_ratio_50_50_s0_s3_target30_zero50_interpolated',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, lastResult: null, analysisDone: false },
@@ -61,7 +62,7 @@ function setupWithAngles(theta1, theta2, frames, fps = 120) {
   return c;
 }
 
-test('S3-to-S5 over S0-to-S3 linear ratio and 65:35 score weighting are used', () => {
+test('S3-to-S5 over S0-to-S3 linear ratio and 50:50 score weighting are used', () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate(true);
   const m = c.state.lastResult.metrics;
@@ -74,9 +75,9 @@ test('S3-to-S5 over S0-to-S3 linear ratio and 65:35 score weighting are used', (
   assert.equal(m.frame_ratio_s3_s5_s0_s3, 0.4);
   assert.equal(m.ratio_score_10, 5);
   assert.equal(m.vel_score_10, m.omega_ratio_score_10);
-  assert.equal(m.whip_score_raw_10, Number((m.angle_score_10 * 0.65 + m.ratio_score_10 * 0.35).toFixed(1)));
+  assert.ok(Math.abs(m.whip_score_raw_10 - (m.angle_score_10 * 0.5 + m.ratio_score_10 * 0.5)) <= 0.055);
   assert.equal(m.whip_score_10, Number(c.interpolateFinalScore(m.whip_score_raw_10).toFixed(1)));
-  assert.equal(c.state.lastResult.scoring_mode, 'v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated');
+  assert.equal(c.state.lastResult.scoring_mode, 'v8_angle_lag_gated_linear_ratio_50_50_s0_s3_target30_zero50_interpolated');
   assert.equal(c.state.analysisDone, true);
 });
 
@@ -98,7 +99,7 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
       fps: 240,
       expectedAngle: 0.25,
       expectedRatio: 8.14,
-      expectedWhip: 3,
+      expectedWhip: 4.8,
     },
   ];
 
@@ -113,12 +114,12 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
     assert.ok(metrics.angle_q_peak_10 >= 0 && metrics.angle_q_peak_10 <= 10);
     assert.ok(metrics.angle_q_drop_10 >= 0 && metrics.angle_q_drop_10 <= 10);
     assert.ok(metrics.angle_q_seq_10 >= 0 && metrics.angle_q_seq_10 <= 10);
-    assert.equal(c.state.lastResult.scoring_mode, 'v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated');
+    assert.equal(c.state.lastResult.scoring_mode, 'v8_angle_lag_gated_linear_ratio_50_50_s0_s3_target30_zero50_interpolated');
     assert.equal(metrics.slow_motion_flag, false);
     assert.equal(metrics.frame_order_warn, false);
   }
 
-  assert.ok(examples[0].expectedWhip - examples[1].expectedWhip > 5);
+  assert.ok(examples[0].expectedWhip - examples[1].expectedWhip > 3.5);
 
   const withoutS4 = setupWithAngles(examples[0].theta1, examples[0].theta2, examples[0].frames);
   withoutS4.state.slotData[4] = null;
@@ -143,8 +144,8 @@ test('whole-score interpolation preserves its anchors after the frame score chan
   const metrics = c.state.lastResult.metrics;
   assert.equal(metrics.angle_score_10, 2.87);
   assert.equal(metrics.ratio_score_10, 8.42);
-  assert.equal(metrics.whip_score_raw_10, 4.8);
-  assert.equal(metrics.whip_score_10, 6.2);
+  assert.equal(metrics.whip_score_raw_10, 5.6);
+  assert.equal(metrics.whip_score_10, 7.6);
 
   const anchors = [[0, 0], [3.7, 3.7], [5.4, 7.5], [8.9, 8.9], [10, 10]];
   for (const [raw, calibrated] of anchors) {
@@ -244,13 +245,12 @@ test('missing, duplicate, or reversed required frames invalidate any previous sc
   assert.match(c.status, /S3/);
 });
 
-test('importing a previous calibrated session recalculates its frame score', async () => {
+test('importing a previous linear session recalculates its score with equal weights', async () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate();
   const previous = JSON.parse(JSON.stringify(c.state.lastResult));
-  previous.scoring_mode = c.CALIBRATED_V8_SCORING_MODE;
-  previous.metrics.ratio_score_10 = 9.7;
-  delete previous.metrics.frame_ratio_s3_s5_s0_s3;
+  previous.scoring_mode = c.LINEAR_FRAME_RATIO_SCORING_MODE;
+  previous.metrics.whip_score_raw_10 = 0;
   previous.session = {
     slots: c.state.slotData, totalFrames: 100, currentFrame: 0, activeSlot: 0,
     analysisDone: true, slotLocked: keys.map(() => false), chartMode: 'both',
@@ -268,9 +268,10 @@ test('importing a previous calibrated session recalculates its frame score', asy
   const importer = script.slice(importStart, script.indexOf('\n    };', importStart) + '\n    };'.length);
   vm.runInContext(importer, c);
   await c.jsonFile.onchange({ target: { files: [{ name: 'previous.json', text: async () => JSON.stringify(previous) }] } });
-  assert.equal(c.state.lastResult.scoring_mode, c.LINEAR_FRAME_RATIO_SCORING_MODE);
+  assert.equal(c.state.lastResult.scoring_mode, c.EQUAL_WEIGHT_SCORING_MODE);
   assert.equal(c.state.lastResult.metrics.frame_ratio_s3_s5_s0_s3, 0.4);
   assert.equal(c.state.lastResult.metrics.ratio_score_10, 5);
+  assert.ok(c.state.lastResult.metrics.whip_score_raw_10 > 0);
   assert.match(c.status, /다시 계산/);
 });
 
@@ -294,6 +295,9 @@ test('new JSON requires ratio metrics while older saved scores remain readable',
   previousCalibratedResult.scoring_mode = 'v8_angle_lag_gated_gaussian_ratio_65_35_interpolated';
   delete previousCalibratedResult.metrics.frame_ratio_s3_s5_s0_s3;
   assert.equal(c.isSavedAnalysisResult(previousCalibratedResult), true);
+  const previousLinearResult = JSON.parse(JSON.stringify(result));
+  previousLinearResult.scoring_mode = c.LINEAR_FRAME_RATIO_SCORING_MODE;
+  assert.equal(c.isSavedAnalysisResult(previousLinearResult), true);
   for (const key of ['angle_q_peak_10', 'angle_q_drop_10', 'angle_q_seq_10', 'early_release_penalty']) {
     delete result.metrics[key];
     assert.equal(c.isSavedAnalysisResult(result), false);
