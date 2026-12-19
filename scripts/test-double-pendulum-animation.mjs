@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-angle-v6.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const animation = script.slice(script.indexOf('    animBtn.onclick ='), script.indexOf('    clearPts.onclick ='));
+const animation = script.slice(script.indexOf('    function animationSegmentDuration('), script.indexOf('    clearPts.onclick ='));
 const trails = script.slice(script.indexOf('    function drawPointTrails('), script.indexOf('    function renderStage('));
 const pointKeys = ['p0_x', 'p0_y', 'p1_x', 'p1_y', 'p2_x', 'p2_y'];
 const poses = [
@@ -39,15 +39,19 @@ function setup(data = poses) {
   return c;
 }
 
-test('animation linearly interpolates within selected points and visits every exact pose', () => {
+test('animation follows curved hand and shaft paths, linear shoulder, and every exact pose', () => {
   const c = setup();
   c.animBtn.onclick();
   assert.equal(c.state.animPose.label, 'S0');
   for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[0][key]);
 
   c.next(125);
-  for (const key of pointKeys) {
+  for (const key of ['p0_x', 'p0_y']) {
     assert.ok(Math.abs(c.state.animPose[key] - (poses[0][key] + poses[1][key]) / 2) < 1e-12, key);
+  }
+  for (const key of ['p1_x', 'p2_x']) {
+    assert.ok(Math.abs(c.state.animPose[key] - (poses[0][key] + poses[1][key]) / 2) > 1e-4, key);
+    assert.equal(c.state.animPose[key], c.interpolateAnimationCoordinate(poses, 0, key, 0.5));
   }
   c.next(250);
   for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[1][key]);
@@ -61,6 +65,20 @@ test('animation linearly interpolates within selected points and visits every ex
   c.next(6000);
   assert.equal(c.state.animPose.label, 'S0');
   for (const key of pointKeys) assert.equal(c.state.animPose[key], poses[0][key]);
+});
+
+test('curved interpolation stays between each pair of selected coordinates at unequal frame intervals', () => {
+  const data = poses.map((p, i) => ({ ...p, frame: [0, 3, 60, 75, 120, 300][i] }));
+  const c = setup(data);
+  for (let i = 0; i < data.length - 1; i++) {
+    for (const key of pointKeys) {
+      for (let n = 0; n <= 100; n++) {
+        const value = c.interpolateAnimationCoordinate(data, i, key, n / 100);
+        assert.ok(value >= Math.min(data[i][key], data[i + 1][key]) - 1e-12, `${i} ${key} lower`);
+        assert.ok(value <= Math.max(data[i][key], data[i + 1][key]) + 1e-12, `${i} ${key} upper`);
+      }
+    }
+  }
 });
 
 test('animation rejects missing points and non-increasing frame numbers', () => {
@@ -79,13 +97,14 @@ test('animation rejects missing points and non-increasing frame numbers', () => 
   assert.match(b.status, /시간순/);
 });
 
-test('animation draws three thin differently colored paths through the original selected points', () => {
+test('drawn hand and shaft curves follow the same interpolation as the animation', () => {
   const c = setup();
   const paths = [];
   const ctx = {
     save() {}, restore() {}, beginPath() { this.points = []; },
-    moveTo(x, y) { this.points.push([x, y]); },
-    lineTo(x, y) { this.points.push([x, y]); },
+    moveTo(x, y) { this.points.push({ kind: 'move', x, y }); },
+    lineTo(x, y) { this.points.push({ kind: 'line', x, y }); },
+    bezierCurveTo(x1, y1, x2, y2, x, y) { this.points.push({ kind: 'curve', x1, y1, x2, y2, x, y }); },
     stroke() { paths.push({ color: this.strokeStyle, width: this.lineWidth, points: this.points }); },
   };
   c.drawPointTrails(ctx, poses, { x: 10, y: 15, w: 100, h: 200 }, false);
@@ -94,8 +113,17 @@ test('animation draws three thin differently colored paths through the original 
     assert.equal(path.width, 1.25);
     assert.equal(path.points.length, 6);
     for (let j = 0; j < poses.length; j++) {
-      assert.equal(path.points[j][0], 10 + poses[j][`p${i}_x`] * 100);
-      assert.equal(path.points[j][1], 15 + poses[j][`p${i}_y`] * 200);
+      const point = path.points[j];
+      assert.equal(point.x, 10 + poses[j][`p${i}_x`] * 100);
+      assert.equal(point.y, 15 + poses[j][`p${i}_y`] * 200);
+      assert.equal(point.kind, j === 0 ? 'move' : i === 0 ? 'line' : 'curve');
+      if (j > 0 && i > 0) {
+        const t = 0.37, u = 1 - t, previous = path.points[j - 1];
+        const x = u**3 * previous.x + 3*u*u*t*point.x1 + 3*u*t*t*point.x2 + t**3*point.x;
+        const y = u**3 * previous.y + 3*u*u*t*point.y1 + 3*u*t*t*point.y2 + t**3*point.y;
+        assert.ok(Math.abs(x - (10 + c.interpolateAnimationCoordinate(poses, j - 1, `p${i}_x`, t) * 100)) < 1e-10);
+        assert.ok(Math.abs(y - (15 + c.interpolateAnimationCoordinate(poses, j - 1, `p${i}_y`, t) * 200)) < 1e-10);
+      }
     }
   });
 });

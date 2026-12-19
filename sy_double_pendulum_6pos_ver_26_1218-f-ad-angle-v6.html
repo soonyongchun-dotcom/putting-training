@@ -212,7 +212,7 @@
           </select>
         </label>
       </div>
-      <div class="muted" style="margin-bottom:8px;">애니메이션 경로 (선택점 사이 직선 보간, 샤프트 길이 고정 미적용, 실제 궤적 아님):
+      <div class="muted" style="margin-bottom:8px;">애니메이션 경로 (어깨 직선·손/샤프트 곡선 보간, 샤프트 길이 고정 미적용, 실제 궤적 아님):
         <span style="color:#38bdf8;">● 어깨 P0</span> ·
         <span style="color:#f59e0b;">● 손 P1</span> ·
         <span style="color:#22c55e;">● 샤프트 기준점 P2</span>
@@ -791,6 +791,37 @@
     prevFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame - 1); };
     nextFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame + 1); };
 
+    function animationSegmentDuration(a, b) {
+      return Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
+    }
+
+    function animationCurveControls(poses, segment, key) {
+      const duration = i => animationSegmentDuration(poses[i], poses[i + 1]);
+      const slope = i => (poses[i + 1][key] - poses[i][key]) / duration(i);
+      const tangent = i => {
+        if (i === 0) return slope(0);
+        if (i === poses.length - 1) return slope(i - 1);
+        const left = slope(i - 1), right = slope(i);
+        if (left * right <= 0) return 0;
+        const hLeft = duration(i - 1), hRight = duration(i);
+        const wLeft = 2 * hRight + hLeft, wRight = hRight + 2 * hLeft;
+        return (wLeft + wRight) / (wLeft / left + wRight / right);
+      };
+      const h = duration(segment);
+      return [
+        poses[segment][key] + tangent(segment) * h / 3,
+        poses[segment + 1][key] - tangent(segment + 1) * h / 3,
+      ];
+    }
+
+    function interpolateAnimationCoordinate(poses, segment, key, t) {
+      const start = poses[segment][key], end = poses[segment + 1][key];
+      if (key.startsWith("p0_")) return start + (end - start) * t;
+      const [c1, c2] = animationCurveControls(poses, segment, key);
+      const u = 1 - t;
+      return u*u*u*start + 3*u*u*t*c1 + 3*u*t*t*c2 + t*t*t*end;
+    }
+
     animBtn.onclick = () => {
       if (state.animRunning) {
         const frame = state.currentFrame;
@@ -807,7 +838,6 @@
       state.currentFrame = valid[0].frame;
       frameSlider.value = String(state.currentFrame);
       const pointKeys = ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"];
-      const segmentDuration = (a, b) => Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
       state.animPose = Object.fromEntries(pointKeys.map(key => [key, valid[0][key]]));
       state.animPose.label = valid[0].slot;
       renderStage();
@@ -825,7 +855,7 @@
         }
         const a = valid[seg], b = valid[seg + 1];
         const speed = Number(animSpeed.value) || 0.7;
-        t += (dt * speed) / segmentDuration(a, b);
+        t += (dt * speed) / animationSegmentDuration(a, b);
         if (t >= 1) {
           state.currentFrame = b.frame;
           frameSlider.value = String(b.frame);
@@ -840,7 +870,7 @@
         const fInterp = Math.round(a.frame + (b.frame - a.frame) * t);
         state.currentFrame = fInterp; frameSlider.value = String(fInterp);
         state.animPose = Object.fromEntries(pointKeys.map(key => [
-          key, a[key] + (b[key] - a[key]) * t,
+          key, interpolateAnimationCoordinate(valid, seg, key, t),
         ]));
         state.animPose.label = `${a.slot} → ${b.slot}`;
         renderStage(); state.animRaf = requestAnimationFrame(step);
@@ -1015,11 +1045,19 @@
         if (constrainShaft) targetCtx.setLineDash([6,5]);
         targetCtx.beginPath();
         let started = false;
-        for (const raw of poses) {
+        for (let i = 0; i < poses.length; i++) {
+          const raw = poses[i];
           const d = constrainShaft ? applyFixedShaft(raw, refLen) : raw;
           if (d && Number.isFinite(d[k+"_x"]) && Number.isFinite(d[k+"_y"])) {
             const px = dr.x + d[k+"_x"] * dr.w, py = dr.y + d[k+"_y"] * dr.h;
-            started ? targetCtx.lineTo(px,py) : targetCtx.moveTo(px,py); started = true;
+            if (!started) targetCtx.moveTo(px,py);
+            else if (!constrainShaft && k !== "p0") {
+              const [x1, x2] = animationCurveControls(poses, i - 1, k+"_x");
+              const [y1, y2] = animationCurveControls(poses, i - 1, k+"_y");
+              targetCtx.bezierCurveTo(dr.x + x1 * dr.w, dr.y + y1 * dr.h,
+                dr.x + x2 * dr.w, dr.y + y2 * dr.h, px, py);
+            } else targetCtx.lineTo(px,py);
+            started = true;
           }
         }
         targetCtx.stroke(); targetCtx.restore();
