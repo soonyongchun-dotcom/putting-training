@@ -333,6 +333,8 @@
     const PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE = "v7_discriminative_angle_frame_ratio_50_50_s0_s3_target30_zero50";
     const PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE = "v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30_zero50";
     const DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE = "v8_angle_lag_gated_gaussian_ratio_65_35_s0_s2_s3_s5";
+    const CALIBRATED_V8_SCORING_MODE = "v8_angle_lag_gated_gaussian_ratio_65_35_interpolated";
+    const LINEAR_FRAME_RATIO_SCORING_MODE = "v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
@@ -400,18 +402,22 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
-      if ([DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
-      if ([DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.frame_ratio_post_pre)) return false;
-      if ([DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.df_s0_s3)) return false;
-      if (result.scoring_mode === DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE &&
+      if ([LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           (!["angle_q_peak_10","angle_q_drop_10","angle_q_seq_10","early_release_penalty","angle_score_raw_10","angle_lag_gate"]
             .every(k => Number.isFinite(metrics[k])) ||
            typeof metrics.slow_motion_flag !== "boolean" ||
            typeof metrics.frame_order_warn !== "boolean")) return false;
+      if ([LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE].includes(result.scoring_mode) &&
+          !Number.isFinite(metrics.whip_score_raw_10)) return false;
+      if (result.scoring_mode === LINEAR_FRAME_RATIO_SCORING_MODE &&
+          !Number.isFinite(metrics.frame_ratio_s3_s5_s0_s3)) return false;
       if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
@@ -1129,6 +1135,21 @@
       return out;
     }
 
+    function interpolateFinalScore(rawScore) {
+      if (!Number.isFinite(rawScore)) throw new TypeError("Final score must be finite.");
+      const anchors = [[0, 0], [3.7, 3.7], [5.4, 7.5], [8.9, 8.9], [10, 10]];
+      const score = Math.max(0, Math.min(10, rawScore));
+      for (let i = 1; i < anchors.length; i++) {
+        const [upperIn, upperOut] = anchors[i];
+        if (score <= upperIn) {
+          const [lowerIn, lowerOut] = anchors[i - 1];
+          const progress = (score - lowerIn) / (upperIn - lowerIn);
+          return lowerOut + progress * (upperOut - lowerOut);
+        }
+      }
+      return 10;
+    }
+
     function recalculate(markDone = false) {
       const warnings = [];
       const rows = state.slotData.map((d, i) => ({ ...d, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) })).filter(isComplete);
@@ -1201,17 +1222,20 @@
       const frame_ratio_pre_post = df_s0_s2 / df_s3_s5;
       const frame_ratio_post_pre = df_s3_s5 / df_s0_s2;
       const frame_share_pre = df_s0_s2 / Math.max(1, df_s0_s2 + df_s3_s5);
-      const ratio_score_10 = 10 * Math.exp(-Math.pow((frame_ratio_pre_post - 1.8) / 1.15, 2));
+      const frame_ratio_s3_s5_s0_s3 = df_s3_s5 / df_s0_s3;
+      const ratio_score_10 = 10 * clamp01((0.5 - frame_ratio_s3_s5_s0_s3) / 0.2);
       const omega_ratio_score_10 = Math.min(1, Math.max(0, W_peak_ratio / 1.5)) * 10;
 
-      const whip_score_10 = Number((angle_score_10 * 0.65 + ratio_score_10 * 0.35).toFixed(1));
+      const whip_score_raw_10 = Number((angle_score_10 * 0.65 + ratio_score_10 * 0.35).toFixed(1));
+      const whip_score_10 = Number(interpolateFinalScore(whip_score_raw_10).toFixed(1));
 
       state.lastResult = {
         version: "26.1219-f-v8",
-        scoring_mode: DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE,
+        scoring_mode: LINEAR_FRAME_RATIO_SCORING_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
+          whip_score_raw_10,
           angle_score_10: +angle_score_10.toFixed(2),
           angle_score_raw_10: +angle_score_raw_10.toFixed(2),
           angle_lag_gate: +angle_lag_gate.toFixed(4),
@@ -1220,6 +1244,7 @@
           df_s0_s2, df_s0_s3, df_s3_s5,
           frame_ratio_pre_post: +frame_ratio_pre_post.toFixed(4),
           frame_ratio_post_pre: +frame_ratio_post_pre.toFixed(4),
+          frame_ratio_s3_s5_s0_s3: +frame_ratio_s3_s5_s0_s3.toFixed(4),
           frame_share_pre: +frame_share_pre.toFixed(4),
           ratio_score_10: +ratio_score_10.toFixed(2),
           omega_ratio_score_10: +omega_ratio_score_10.toFixed(2),
@@ -1271,13 +1296,17 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      const omegaIsReference = [DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
+      const omegaIsReference = [LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
       omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
       omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
-      phaseSummary.innerHTML = res.scoring_mode === DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE
-        ? `<b>V8 변별형 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
+      phaseSummary.innerHTML = res.scoring_mode === LINEAR_FRAME_RATIO_SCORING_MODE
+        ? `<b>V8 보간 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (30% 만점·50% 0점):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
+        : res.scoring_mode === CALIBRATED_V8_SCORING_MODE
+        ? `<b>이전 V8 가우스 보간 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
+        : res.scoring_mode === DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE
+        ? `<b>이전 V8 원점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1`
         : res.scoring_mode === PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE
         ? `<b>이전 V7 점수(각도 50% + 프레임 비율 50%, 30% 만점·50% 0점):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S3→S5 / S0→S3:</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_post_pre * 100).toFixed(1)}%`
         : res.scoring_mode === PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE
@@ -1452,7 +1481,7 @@
         });
         const canRecalculateSavedResult = !!savedSession && requiredSavedSlotsPresent &&
           orderedSavedSlots.every((slot, i) => i === 0 || slot.frame > orderedSavedSlots[i - 1].frame);
-        const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE;
+        const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== LINEAR_FRAME_RATIO_SCORING_MODE;
         if (scoringNeedsRefresh) recalculate(false);
         const displayedResult = state.lastResult || result;
         completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 채찍효과점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
