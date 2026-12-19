@@ -17,10 +17,9 @@ const points = keys.map((slot, i) => ({
 function setup(frames, fps = 120) {
   const c = vm.createContext({
     SLOTS: keys.map(key => ({ key, name: key })),
-    FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
+    FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50_post_pre',
+    PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
-    FRAME_SHARE_TARGET: 2 / 3,
-    FRAME_SHARE_TOLERANCE: 0.30,
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, lastResult: null, analysisDone: false },
     getSlotFrame: i => frames[i],
     isComplete: d => d && ['p0_x', 'p0_y', 'p1_x', 'p1_y', 'p2_x', 'p2_y'].every(k => Number.isFinite(d[k])),
@@ -45,11 +44,12 @@ test('2:1 frame ratio and angle are equally weighted, with omega as reference on
   assert.equal(m.df_s0_s2, 20);
   assert.equal(m.df_s3_s5, 10);
   assert.equal(m.frame_ratio_pre_post, 2);
+  assert.equal(m.frame_ratio_post_pre, 0.5);
   assert.equal(m.frame_share_pre, 0.6667);
   assert.equal(m.ratio_score_10, 10);
   assert.equal(m.vel_score_10, m.omega_ratio_score_10);
   assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 + m.ratio_score_10) / 2) <= 0.06);
-  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_50_frame_ratio_50');
+  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_50_frame_ratio_50_post_pre');
   assert.equal(c.state.analysisDone, true);
 });
 
@@ -68,25 +68,26 @@ test('changing omega estimates with the frame guard does not change the final sc
   assert.equal(unguarded.whip_score_10, guarded.whip_score_10);
 });
 
-test('frame score decays linearly on both sides and reaches zero at the specified limits', () => {
-  const score = (pre, post) => {
-    const c = setup([0, 1, pre, pre + 1, pre + 2, pre + 1 + post]);
-    if (pre === 1) c.state.slotData[1] = null;
-    if (post === 1) c.state.slotData[4] = null;
+test('post/pre ratio scores 10 at or below 50%, 7 at 65%, and zero at or above 100%', () => {
+  const score = post => {
+    const c = setup([0, 20, 100, 110, 110 + Math.floor(post / 2), 110 + post]);
     c.recalculate();
     return c.state.lastResult.metrics.ratio_score_10;
   };
-  assert.equal(score(11, 19), 0);
-  assert.equal(score(29, 1), 0);
-  assert.equal(score(1, 1), 4.44);
-  assert.equal(score(5, 1), 4.44);
+  assert.equal(score(30), 10);
+  assert.equal(score(50), 10);
+  assert.equal(score(51), 9.8);
+  assert.equal(score(65), 7);
+  assert.equal(score(75), 5);
+  assert.equal(score(100), 0);
+  assert.equal(score(120), 0);
 });
 
 test('doubling frames and fps preserves the ratio and score without the optional frame guard', () => {
   const a = setup([0, 10, 20, 25, 30, 35], 120);
   const b = setup([0, 20, 40, 50, 60, 70], 240);
   a.recalculate(); b.recalculate();
-  for (const key of ['frame_ratio_pre_post', 'frame_share_pre', 'ratio_score_10', 'omega_ratio_score_10', 'whip_score_10']) {
+  for (const key of ['frame_ratio_pre_post', 'frame_ratio_post_pre', 'frame_share_pre', 'ratio_score_10', 'omega_ratio_score_10', 'whip_score_10']) {
     assert.equal(a.state.lastResult.metrics[key], b.state.lastResult.metrics[key], key);
   }
 });
@@ -133,11 +134,17 @@ test('new JSON requires ratio metrics while older saved scores remain readable',
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
   assert.equal(result.version, '26.1219-f-v7');
   assert.equal(c.isSavedAnalysisResult(result), true);
+  const previousFrameResult = JSON.parse(JSON.stringify(result));
+  previousFrameResult.scoring_mode = 'v7_angle_50_frame_ratio_50';
+  delete previousFrameResult.metrics.frame_ratio_post_pre;
+  assert.equal(c.isSavedAnalysisResult(previousFrameResult), true);
   const previousRatioResult = JSON.parse(JSON.stringify(result));
   previousRatioResult.scoring_mode = 'v7_angle_50_frame_ratio_25_omega_ratio_25';
   assert.equal(c.isSavedAnalysisResult(previousRatioResult), true);
   delete previousRatioResult.metrics.ratio_score_10;
   assert.equal(c.isSavedAnalysisResult(previousRatioResult), false);
+  delete result.metrics.frame_ratio_post_pre;
+  assert.equal(c.isSavedAnalysisResult(result), false);
   delete result.metrics.frame_ratio_pre_post;
   assert.equal(c.isSavedAnalysisResult(result), false);
   result.scoring_mode = 'v7_absolute_angle_70_velocity_30_ref_90_165_1_5';

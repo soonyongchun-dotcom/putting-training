@@ -326,10 +326,9 @@
 
   <script>
     const SPAN_RATIOS = [0.0, 0.36, 0.45, 0.75, 0.87, 1.0];
-    const FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
+    const FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50_post_pre";
+    const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
-    const FRAME_SHARE_TARGET = 2 / 3;
-    const FRAME_SHARE_TOLERANCE = 0.30;
 
     const SLOTS = [
       { key: "S0", name: "백스윙탑", ratio: 0.0, role: "위치에너지 저장·힌지 구속 시작" },
@@ -395,9 +394,10 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
-      if ([FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
+      if (result.scoring_mode === FRAME_RATIO_MODE && !Number.isFinite(metrics.frame_ratio_post_pre)) return false;
       if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
@@ -1175,8 +1175,9 @@
       const df_s0_s2 = Math.max(1, s2.frame - s0.frame);
       const df_s3_s5 = Math.max(1, s5.frame - s3.frame);
       const frame_ratio_pre_post = df_s0_s2 / df_s3_s5;
+      const frame_ratio_post_pre = df_s3_s5 / df_s0_s2;
       const frame_share_pre = df_s0_s2 / Math.max(1, df_s0_s2 + df_s3_s5);
-      const ratio_score_10 = Math.max(0, 1 - Math.abs(frame_share_pre - FRAME_SHARE_TARGET) / FRAME_SHARE_TOLERANCE) * 10;
+      const ratio_score_10 = Math.max(0, 10 - Math.max(0, frame_ratio_post_pre - 0.5) * 20);
       const omega_ratio_score_10 = Math.min(1, Math.max(0, W_peak_ratio / 1.5)) * 10;
 
       const whip_score_10 = Number((angle_score_10 * 0.50 + ratio_score_10 * 0.50).toFixed(1));
@@ -1192,6 +1193,7 @@
           vel_score_10: +omega_ratio_score_10.toFixed(2),
           df_s0_s2, df_s3_s5,
           frame_ratio_pre_post: +frame_ratio_pre_post.toFixed(4),
+          frame_ratio_post_pre: +frame_ratio_post_pre.toFixed(4),
           frame_share_pre: +frame_share_pre.toFixed(4),
           ratio_score_10: +ratio_score_10.toFixed(2),
           omega_ratio_score_10: +omega_ratio_score_10.toFixed(2),
@@ -1237,12 +1239,15 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      omegaLabel.textContent = res.scoring_mode === FRAME_RATIO_MODE ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
-      omegaHint.textContent = res.scoring_mode === FRAME_RATIO_MODE
+      const omegaIsReference = [FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
+      omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
+      omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
       phaseSummary.innerHTML = res.scoring_mode === FRAME_RATIO_MODE
-        ? `<b>V7 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · 앞 구간 비중 ${(m.frame_share_pre * 100).toFixed(1)}%<br>비율 임시 기준: 2:1 (앞 구간 66.7%), ±30%p에서 0점으로 선형 감쇠. 스윙 유형별 검증이 필요합니다.<br>래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° (기준 90° · 165°). 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}와 Δt는 참고값이며 점수에 반영하지 않습니다. 자동 배치된 프레임은 실제 포지션으로 조정하세요.`
+        ? `<b>V7 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S3→S5 / S0→S2:</b> ${m.df_s3_s5}F / ${m.df_s0_s2}F = ${(m.frame_ratio_post_pre * 100).toFixed(1)}%`
+        : res.scoring_mode === PREVIOUS_FRAME_RATIO_MODE
+        ? `<b>이전 저장 점수(각도 50% + 프레임 비율 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1`
         : res.scoring_mode === LEGACY_FRAME_RATIO_MODE
         ? `<b>이전 저장 점수(각도 50% + 속도 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} (프레임 비율 ${m.ratio_score_10.toFixed(1)} + 각속도비 ${m.omega_ratio_score_10.toFixed(1)}, 각 50%)<br>각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`
         : `<b>이전 저장 점수(원본 산식):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
