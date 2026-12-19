@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%2338bdf8'/%3E%3Cpath d='M27 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E" />
   <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8.1</title>
   <style>
     :root {
@@ -356,6 +357,7 @@
     const video = document.getElementById("video");
     const languageSelect = document.getElementById("languageSelect");
     const videoPlayBtn = document.getElementById("videoPlayBtn");
+    const benchTitle = document.getElementById("benchTitle");
     const slotGrid = document.getElementById("slotGrid");
     const slotInputs = document.getElementById("slotInputs");
     const stage = document.getElementById("stage");
@@ -813,6 +815,7 @@
       const file = e.target.files?.[0]; if (!file) return;
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
+      video.load();
       state.sourceVideoFileName = file.name;
       state.slotData = Array(6).fill(null); invalidateResult();
       state.slotLocked = [false, false, false, false, false, false];
@@ -924,6 +927,13 @@
     video.addEventListener("ended", () => {
       videoPlayBtn.textContent = translations[state.language].play;
       setStatus(state.language === "en" ? "Video playback finished." : "영상 재생이 종료되었습니다.");
+    });
+
+    video.addEventListener("error", () => {
+      const detail = video.error ? ` (code ${video.error.code})` : "";
+      setStatus(state.language === "en"
+        ? `Unable to load this video format${detail}.`
+        : `이 동영상 형식을 불러올 수 없습니다${detail}.`);
     });
 
     video.addEventListener("seeked", () => {
@@ -1713,11 +1723,11 @@
     calcBtn.onclick = () => recalculate(false);
     finishBtn.onclick = () => recalculate(true);
     useDfGuard.onchange = () => { if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
-    applyLanguage("ko");
     initDefaultFrames(600);
     refreshLockUI();
     updateSpanSummary();
     selectSlot(0, false);
+    applyLanguage("ko");
   </script>
 </body>
 </html>
