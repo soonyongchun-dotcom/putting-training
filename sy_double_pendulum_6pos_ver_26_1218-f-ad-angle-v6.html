@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8.1</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -141,36 +141,40 @@
 <body>
   <header>
     <div>
-      <h1>SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8</span></h1>
+      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.1</span></h1>
     </div>
     <div class="controls" style="margin:0;">
-      <label class="btn">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
-      <label class="btn">CSV 불러오기 <input type="file" id="csvFile" accept=".csv,text/csv" hidden /></label>
-      <label class="btn">JSON 결과 불러오기 <input type="file" id="jsonFile" accept=".json,application/json" hidden /></label>
-      <button id="demoBtn">샘플 실행</button>
+      <select id="languageSelect" title="Language / 언어">
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+      </select>
+      <label class="btn" data-i18n="selectVideo">동영상 선택 <input type="file" id="videoFile" accept="video/*" hidden /></label>
+      <label class="btn" data-i18n="importCsv">CSV 불러오기 <input type="file" id="csvFile" accept=".csv,text/csv" hidden /></label>
+      <label class="btn" data-i18n="importJson">JSON 결과 불러오기 <input type="file" id="jsonFile" accept=".json,application/json" hidden /></label>
+      <button id="demoBtn" data-i18n="runDemo">샘플 실행</button>
       <select id="fpsSelect" title="원본 프레임 레이트">
         <option value="60">60 fps</option>
         <option value="120" selected>120 fps</option>
         <option value="240">240 fps</option>
       </select>
-      <button id="exportJson" class="primary">JSON 저장</button>
-      <button id="exportCsv">궤적 CSV 저장</button>
+      <button id="exportJson" class="primary" data-i18n="saveJson">JSON 저장</button>
+      <button id="exportCsv" data-i18n="saveCsv">궤적 CSV 저장</button>
     </div>
   </header>
 
   <main class="layout">
     <section class="card">
       <div class="intro-banner">
-        <span><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
-        <span class="intro-tag">새 분석: 각도 50% + 프레임 비율 50% · S3→S5 / S0→S3 (30% 만점·50% 0점) · 각속도 참고</span>
+        <span data-i18n="intro"><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
+        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 50% + 프레임 비율 50% · S2 래그 반영 · 높아지는 래그만 감점 · 각속도 참고</span>
       </div>
 
       <div class="span-bar">
         <span>S0(탑): <input type="number" id="spanStartInput" value="0" /></span>
         <span>S5(임팩후): <input type="number" id="spanEndInput" value="564" /></span>
-        <button type="button" id="setStartFromCurrent">현재F → S0</button>
-        <button type="button" id="setEndFromCurrent">현재F → S5</button>
-        <button type="button" id="applySpanBtn" class="primary">구간 반영 · S0 이동</button>
+        <button type="button" id="setStartFromCurrent" data-i18n="setS0">현재F → S0</button>
+        <button type="button" id="setEndFromCurrent" data-i18n="setS5">현재F → S5</button>
+        <button type="button" id="applySpanBtn" class="primary" data-i18n="applyRange">구간 반영 · S0 이동</button>
         <span class="span-badge" id="spanSummary">ΔF: - | Δt: -</span>
       </div>
 
@@ -187,11 +191,11 @@
       <div class="warn-box" id="warnBox"></div>
 
       <div class="controls">
-        <button id="animBtn" class="anim">선택 포지션 애니메이션 ▶</button>
-        <button id="markP0" class="active">1. P0 어깨</button>
-        <button id="markP1">2. P1 손목</button>
-        <button id="markP2">3. P2 샤프트</button>
-        <button id="clearPts">초기화</button>
+        <button id="animBtn" class="anim" data-i18n="positionAnim">선택 포지션 애니메이션 ▶</button>
+        <button id="markP0" class="active" data-i18n="markP0">1. P0 어깨</button>
+        <button id="markP1" data-i18n="markP1">2. P1 손목</button>
+        <button id="markP2" data-i18n="markP2">3. P2 샤프트</button>
+        <button id="clearPts" data-i18n="clearPoints">초기화</button>
       </div>
 
       <div class="controls">
@@ -224,7 +228,7 @@
         <input type="range" id="zoomSlider" min="1.0" max="4.0" step="0.1" value="1.0" />
         <button type="button" id="zoomInBtn" style="padding:3px 8px;">+</button>
         <span class="zoom-val" id="zoomVal">1.0x</span>
-        <button type="button" id="zoomResetBtn" style="padding:3px 8px;">초기화</button>
+        <button type="button" id="zoomResetBtn" style="padding:3px 8px;" data-i18n="reset">초기화</button>
         <label style="display:flex; align-items:center; gap:4px; margin-left:auto; cursor:pointer; color:#e2e8f0;">
           <input type="checkbox" id="loupeToggle" checked /> 커서 부분확대(돋보기)
         </label>
@@ -243,14 +247,15 @@
 
       <div class="scrubber-row">
         <div class="scrubber">
-          <span class="muted">프레임 이동</span>
+          <span class="muted" data-i18n="frameMove">프레임 이동</span>
           <input type="range" id="frameSlider" min="0" max="600" value="0" />
           <span id="frameInfo" class="muted" style="min-width:120px; text-align:right;">F: 0 / 600</span>
         </div>
         <div class="frame-btns">
+          <button id="videoPlayBtn">▶ 재생</button>
           <button id="prevFrame">-1F</button>
           <button id="nextFrame">+1F</button>
-          <button id="updateSlotFrameBtn">현재F 갱신</button>
+          <button id="updateSlotFrameBtn" data-i18n="updateFrame">현재F 갱신</button>
         </div>
       </div>
 
@@ -269,8 +274,8 @@
       </details>
 
       <div class="controls" style="margin-top:10px; justify-content:flex-end;">
-        <button id="calcBtn" class="primary">지표 재계산</button>
-        <button id="finishBtn" class="finish">분석 완료(종료)</button>
+        <button id="calcBtn" class="primary" data-i18n="recalc">지표 재계산</button>
+        <button id="finishBtn" class="finish" data-i18n="finish">분석 완료(종료)</button>
       </div>
     </section>
 
@@ -281,7 +286,7 @@
       </div>
 
       <div class="bench-card">
-        <div class="bench-title">채찍효과점수 (V7)</div>
+        <div class="bench-title" id="benchTitle">임팩효율 점수 (V8.1)</div>
         <div class="bench-score" id="mBench">- / 10</div>
       </div>
 
@@ -335,20 +340,24 @@
     const DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE = "v8_angle_lag_gated_gaussian_ratio_65_35_s0_s2_s3_s5";
     const CALIBRATED_V8_SCORING_MODE = "v8_angle_lag_gated_gaussian_ratio_65_35_interpolated";
     const LINEAR_FRAME_RATIO_SCORING_MODE = "v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated";
-    const EQUAL_WEIGHT_SCORING_MODE = "v8_angle_lag_gated_linear_ratio_50_50_s0_s3_target30_zero50_interpolated";
+    const EQUAL_WEIGHT_SCORING_MODE = "v8.1_angle_lag_s2_one_sided_ratio_50_50_s0_s3_target30_zero50_interpolated";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
     const SLOTS = [
-      { key: "S0", name: "백스윙탑", ratio: 0.0, role: "위치에너지 저장·힌지 구속 시작" },
-      { key: "S1", name: "손-어깨높이", ratio: 0.36, role: "전환기 래그 형성·초기 캐스팅 감시" },
-      { key: "S2", name: "리드팔평행", ratio: 0.45, role: "샤로잉·축 유지로 코킹 보전" },
-      { key: "S3", name: "샤프트평행", ratio: 0.75, role: "주 채찍 방출(Whip Release) 피크" },
-      { key: "S4", name: "임팩직전", ratio: 0.87, role: "1차 회전·제동 전환 및 전달 준비" },
-      { key: "S5", name: "임팩이후", ratio: 1.0, role: "임팩트 통과 관성·비거리 유지" },
+      { key: "S0", name: "백스윙탑", nameEn: "Top of Backswing", ratio: 0.0, role: "위치에너지 저장·힌지 구속 시작", roleEn: "Stored position energy and hinge transition" },
+      { key: "S1", name: "손-어깨높이", nameEn: "Hands at Shoulder Height", ratio: 0.36, role: "전환기 래그 형성·초기 캐스팅 감시", roleEn: "Lag formation and early casting check" },
+      { key: "S2", name: "리드팔평행", nameEn: "Lead Arm Parallel", ratio: 0.45, role: "샤로잉·축 유지로 코킹 보전", roleEn: "Shallowing and lag retention" },
+      { key: "S3", name: "손 허리위치", nameEn: "Hands at Waist Height", ratio: 0.75, role: "임팩효율 전달을 위한 주 방출 전환", roleEn: "Main release transition for impact efficiency" },
+      { key: "S4", name: "임팩직전", nameEn: "Before Impact", ratio: 0.87, role: "1차 회전·제동 전환 및 전달 준비", roleEn: "Rotation braking and delivery preparation" },
+      { key: "S5", name: "임팩이후", nameEn: "After Impact", ratio: 1.0, role: "임팩트 통과 관성·비거리 유지", roleEn: "Post-impact inertia and carry preservation" },
     ];
 
     const video = document.getElementById("video");
+    const languageSelect = document.getElementById("languageSelect");
+    const videoPlayBtn = document.getElementById("videoPlayBtn");
+    const slotGrid = document.getElementById("slotGrid");
+    const slotInputs = document.getElementById("slotInputs");
     const stage = document.getElementById("stage");
     const ctx = stage.getContext("2d");
     const offscreen = document.createElement("canvas");
@@ -365,6 +374,7 @@
       fps: 120, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
       slotData: Array(6).fill(null), lastResult: null, analysisDone: false,
       sourceVideoFileName: "",
+      language: "ko",
       slotLocked: [false, false, false, false, false, false],
       drawRect: { x: 0, y: 0, w: stage.width, h: stage.height },
       animRunning: false, animRaf: null, animPose: null, chartMode: "both",
@@ -372,6 +382,95 @@
       isDragging: false, dragMoved: false, dragStartX: 0, dragStartY: 0, panStartX: 0, panStartY: 0,
       pointerX: null, pointerY: null, pointerInside: false,
     };
+
+    const translations = {
+      ko: {
+        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.1</span>',
+        selectVideo: "동영상 선택",
+        importCsv: "CSV 불러오기",
+        importJson: "JSON 결과 불러오기",
+        runDemo: "샘플 실행",
+        intro: "<b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동",
+        introTag: "새 분석: 각도 50% + 프레임 비율 50% · S2 래그 반영 · 높아지는 래그만 감점 · 각속도 참고",
+        frameMove: "프레임 이동",
+        play: "▶ 재생",
+        pause: "Ⅱ 일시정지",
+        frame: "프레임",
+        waiting: "대기 중: 동영상을 불러오거나 시작(S0)·종료(S5) 프레임을 지정하세요.",
+        complete: "분석종료",
+        recalc: "지표 재계산",
+        finish: "분석 완료(종료)",
+        setS0: "현재F → S0",
+        setS5: "현재F → S5",
+        applyRange: "구간 반영 · S0 이동",
+        positionAnim: "선택 포지션 애니메이션 ▶",
+        markP0: "1. P0 어깨",
+        markP1: "2. P1 손목",
+        markP2: "3. P2 샤프트",
+        clearPoints: "초기화",
+        reset: "초기화",
+        updateFrame: "현재F 갱신",
+        saveJson: "JSON 저장",
+        saveCsv: "궤적 CSV 저장",
+        impactScore: "임팩효율 점수 (V8.1)",
+      },
+      en: {
+        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1219-f-v8.1</span>',
+        selectVideo: "Select Video",
+        importCsv: "Import CSV",
+        importJson: "Import JSON",
+        runDemo: "Run Demo",
+        intro: "<b>Start guide:</b> Set <b>S0 (Top)</b> and <b>S5 (After Impact)</b> -> return to S0 -> 3 clicks advance to the next position",
+        introTag: "New: 50% angle + 50% frame ratio · S2 lag included · penalty only for excessive lag · angular velocity reference",
+        frameMove: "Move Frame",
+        play: "▶ Play",
+        pause: "Ⅱ Pause",
+        frame: "Frame",
+        waiting: "Ready: load a video or set the S0 (start) and S5 (end) frames.",
+        complete: "Analysis complete",
+        recalc: "Recalculate",
+        finish: "Finish Analysis",
+        setS0: "Current F → S0",
+        setS5: "Current F → S5",
+        applyRange: "Apply Range · Go to S0",
+        positionAnim: "Animate Selected Positions ▶",
+        markP0: "1. P0 Shoulder",
+        markP1: "2. P1 Wrist",
+        markP2: "3. P2 Shaft",
+        clearPoints: "Clear",
+        reset: "Reset",
+        updateFrame: "Update to Current F",
+        saveJson: "Save JSON",
+        saveCsv: "Save Trajectory CSV",
+        impactScore: "Impact Efficiency Score (V8.1)",
+      }
+    };
+
+    function slotName(slot) {
+      return state.language === "en" ? slot.nameEn : slot.name;
+    }
+
+    function applyLanguage(lang) {
+      state.language = lang === "en" ? "en" : "ko";
+      document.documentElement.lang = state.language;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.dataset.i18n;
+        if (translations[state.language][key]) el.innerHTML = translations[state.language][key];
+      });
+      if (languageSelect) languageSelect.value = state.language;
+
+      SLOTS.forEach((s, i) => {
+        const nameEl = document.querySelector(`#slotBtn_${i} span`);
+        if (nameEl) nameEl.textContent = slotName(s);
+        const lockBtn = document.getElementById(`lockBtn_${i}`);
+        if (lockBtn) lockBtn.title = state.language === "en" ? "Toggle lock" : "잠금 토글";
+      });
+      refreshLockUI();
+      updateGuide();
+      if (benchTitle) benchTitle.textContent = translations[state.language].impactScore;
+      videoPlayBtn.textContent = video.paused ? translations[state.language].play : translations[state.language].pause;
+      if (state.currentFrame === 0) setStatus(translations[state.language].waiting);
+    }
 
     const isComplete = (d) => d && ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(d[k]));
     function isValidSavedSession(session) {
@@ -396,7 +495,7 @@
     }
     function isSavedAnalysisResult(result) {
       if (!result || typeof result !== "object" ||
-          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8"].includes(result.version)) return false;
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
       const metrics = result.metrics;
       const metricKeys = [
@@ -438,7 +537,7 @@
       setStatus("입력이 변경되었거나 올바르지 않아 결과를 초기화했습니다. 다시 계산하세요.");
     }
 
-    slotGrid.innerHTML = SLOTS.map((s, i) => `<button class="slot-btn" id="slotBtn_${i}"><b>${s.key}</b><br><span style="font-size:11px;">${s.name}</span></button>`).join("");
+    slotGrid.innerHTML = SLOTS.map((s, i) => `<button class="slot-btn" id="slotBtn_${i}"><b>${s.key}</b><br><span style="font-size:11px;">${slotName(s)}</span></button>`).join("");
     slotInputs.innerHTML = SLOTS.map((s, i) => `
       <div class="slot-chip">
         <span><b>${s.key}</b></span>
@@ -637,7 +736,7 @@
     }
 
     SLOTS.forEach((s, i) => {
-      document.getElementById(`slotBtn_${i}`).onclick = () => { selectSlot(i, true); setStatus(`${s.key}(${s.name}) ${getSlotFrame(i)}F로 이동했습니다.`); };
+      document.getElementById(`slotBtn_${i}`).onclick = () => { selectSlot(i, true); setStatus(state.language === "en" ? `${s.key} (${slotName(s)}) moved to ${getSlotFrame(i)}F.` : `${s.key}(${slotName(s)}) ${getSlotFrame(i)}F로 이동했습니다.`); };
       document.getElementById(`lockBtn_${i}`).onclick = () => lockSlot(i, !state.slotLocked[i]);
       document.getElementById(`slotFrame_${i}`).onchange = () => {
         syncSlotFrame(i, getSlotFrame(i));
@@ -663,16 +762,25 @@
 
     function updateGuide() {
       const s = SLOTS[state.activeSlot], cur = state.slotData[state.activeSlot], doneCount = state.slotData.filter(isComplete).length;
-      const ptMap = { p0: "1/3 P0(어깨)", p1: "2/3 P1(손목)", p2: "3/3 P2(샤프트)" };
+      const ptMap = state.language === "en"
+        ? { p0: "1/3 P0 (Shoulder)", p1: "2/3 P1 (Wrist)", p2: "3/3 P2 (Shaft)" }
+        : { p0: "1/3 P0(어깨)", p1: "2/3 P1(손목)", p2: "3/3 P2(샤프트)" };
       guideBanner.classList.toggle("done", state.analysisDone);
-      stepPill.textContent = state.analysisDone ? "완료" : `${s.key} · ${ptMap[state.activePt].slice(0, 3)}`;
-      guideText.textContent = state.analysisDone ? `분석종료 — ${doneCount}/6 포지션 반영 완료` : `${s.key} ${s.name} (F:${state.currentFrame})에서 ${ptMap[state.activePt]}를 선택하세요.`;
-      completeCount.textContent = `완료: ${doneCount} / 6`;
+      stepPill.textContent = state.analysisDone ? (state.language === "en" ? "Done" : "완료") : `${s.key} · ${ptMap[state.activePt].slice(0, 3)}`;
+      guideText.textContent = state.analysisDone
+        ? (state.language === "en" ? `Analysis complete — ${doneCount}/6 positions applied` : `분석종료 — ${doneCount}/6 포지션 반영 완료`)
+        : (state.language === "en"
+          ? `${s.key} ${slotName(s)} (F:${state.currentFrame}) — select ${ptMap[state.activePt]}`
+          : `${s.key} ${slotName(s)} (F:${state.currentFrame})에서 ${ptMap[state.activePt]}를 선택하세요.`);
+      completeCount.textContent = state.language === "en" ? `Complete: ${doneCount} / 6` : `완료: ${doneCount} / 6`;
       const btns = { p0: markP0, p1: markP1, p2: markP2 };
       Object.entries(btns).forEach(([k, b]) => {
         const has = cur && Number.isFinite(cur[k + "_x"]) && Number.isFinite(cur[k + "_y"]);
         b.classList.toggle("active", k === state.activePt);
-        b.textContent = `${k === "p0" ? "1. P0 어깨" : k === "p1" ? "2. P1 손목" : "3. P2 샤프트"}${has ? " ✓" : ""}`;
+        const label = state.language === "en"
+          ? (k === "p0" ? "1. P0 Shoulder" : k === "p1" ? "2. P1 Wrist" : "3. P2 Shaft")
+          : (k === "p0" ? "1. P0 어깨" : k === "p1" ? "2. P1 손목" : "3. P2 샤프트");
+        b.textContent = `${label}${has ? " ✓" : ""}`;
       });
     }
 
@@ -680,6 +788,26 @@
     markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
     markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
     fpsSelect.onchange = (e) => { state.fps = Number(e.target.value); updateSpanSummary(); if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
+    languageSelect.onchange = (e) => applyLanguage(e.target.value);
+
+    videoPlayBtn.onclick = async () => {
+      if (!video.src) {
+        setStatus(state.language === "en" ? "Select a video first." : "먼저 동영상을 선택하세요.");
+        return;
+      }
+      if (video.paused) {
+        stopAnimation();
+        try {
+          await video.play();
+        } catch (error) {
+          setStatus(state.language === "en"
+            ? `Unable to play video: ${error.message}`
+            : `동영상을 재생할 수 없습니다: ${error.message}`);
+        }
+      } else {
+        video.pause();
+      }
+    };
 
     videoFile.onchange = (e) => {
       const file = e.target.files?.[0]; if (!file) return;
@@ -774,6 +902,28 @@
       initDefaultFrames(autoFrames);
       selectSlot(0, true);
       setStatus(`자동 FPS 감지: ${state.fps}fps · 총 ${autoFrames}F — S0(탑)·S5(임팩후) 지정 후 [구간 반영]을 누르세요.`);
+    });
+
+    video.addEventListener("timeupdate", () => {
+      if (!video.src || state.animRunning) return;
+      const nextFrame = Math.max(0, Math.min(state.totalFrames, Math.round((video.currentTime || 0) * state.fps)));
+      if (nextFrame === state.currentFrame) return;
+      state.currentFrame = nextFrame;
+      frameSlider.value = String(nextFrame);
+      renderStage();
+    });
+
+    video.addEventListener("play", () => {
+      videoPlayBtn.textContent = translations[state.language].pause;
+    });
+
+    video.addEventListener("pause", () => {
+      videoPlayBtn.textContent = translations[state.language].play;
+    });
+
+    video.addEventListener("ended", () => {
+      videoPlayBtn.textContent = translations[state.language].play;
+      setStatus(state.language === "en" ? "Video playback finished." : "영상 재생이 종료되었습니다.");
     });
 
     video.addEventListener("seeked", () => {
@@ -1203,10 +1353,13 @@
       const d_theta2_post = s4 ? s5.theta2 - s4.theta2 : 0;
 
       const lagPeakTheta2 = Math.max(...series.filter(s => ["S0", "S1", "S2"].includes(s.slot)).map(s => s.theta2));
-      const lagBuild = Math.max(0, lagPeakTheta2 - (theta2Arr[0] ?? 0));
-      const releaseDrop = Math.max(0, lagPeakTheta2 - s5.theta2);
+      const lagS2Theta2 = s2.theta2;
+      const lagEffectiveTheta2 = 0.7 * lagPeakTheta2 + 0.3 * lagS2Theta2;
+      const lagBuild = Math.max(0, lagEffectiveTheta2 - (theta2Arr[0] ?? 0));
+      const releaseDrop = Math.max(0, lagEffectiveTheta2 - s5.theta2);
       const clamp01 = value => Math.max(0, Math.min(1, value));
-      const qPeak = 10 * Math.exp(-Math.pow((lagPeakTheta2 - 155) / 22, 2));
+      const lagExcess = Math.max(0, lagEffectiveTheta2 - 155);
+      const qPeak = 10 * (lagExcess === 0 ? 1 : Math.exp(-Math.pow(lagExcess / 22, 2)));
       const dropNorm = clamp01(releaseDrop / 135);
       const s4CockNorm = s4 ? clamp01((65 - s4.theta2) / 35) : 0.5;
       const qDrop = 10 * (0.65 * dropNorm + 0.35 * s4CockNorm);
@@ -1234,7 +1387,7 @@
       const whip_score_10 = Number(interpolateFinalScore(whip_score_raw_10).toFixed(1));
 
       state.lastResult = {
-        version: "26.1219-f-v8",
+        version: "26.1219-f-v8.1",
         scoring_mode: EQUAL_WEIGHT_SCORING_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
@@ -1258,7 +1411,9 @@
           early_release_penalty: +earlyPenalty.toFixed(2),
           slow_motion_flag: span_sec > 0.85,
           frame_order_warn: false,
-          lag_peak_theta2: +lagPeakTheta2.toFixed(2),
+            lag_peak_theta2: +lagPeakTheta2.toFixed(2),
+            lag_s2_theta2: +lagS2Theta2.toFixed(2),
+            lag_effective_theta2: +lagEffectiveTheta2.toFixed(2),
           lag_build_deg: +lagBuild.toFixed(2),
           release_drop_deg: +releaseDrop.toFixed(2),
           d_theta1_pre_unw: +d_theta1_pre_unw.toFixed(2),
@@ -1274,7 +1429,7 @@
       renderMetrics(state.lastResult);
       if (markDone) {
         state.analysisDone = true;
-        completeMeta.textContent = `분석종료 · 채찍효과점수 ${whip_score_10}/10 · ΔF ${span_frames}F (${span_sec.toFixed(2)}s)`;
+        completeMeta.textContent = `분석종료 · 임팩효율 점수 ${whip_score_10}/10 · ΔF ${span_frames}F (${span_sec.toFixed(2)}s)`;
         completeBox.classList.add("show");
         setStatus(`분석종료 — ${whip_score_10} / 10`);
       }
@@ -1306,7 +1461,7 @@
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
       phaseSummary.innerHTML = [EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
-        ? `<b>${res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "V8 보간 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (30% 만점·50% 0점):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
+        ? `<b>${res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "V8.1 보간 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>래그 각도:</b> 피크 ${m.lag_peak_theta2?.toFixed(1) ?? "-"}° · S2 ${m.lag_s2_theta2?.toFixed(1) ?? "-"}° · 반영 ${m.lag_effective_theta2?.toFixed(1) ?? "-"}° · 155° 초과분만 감점<br><b>S3→S5 / S0→S3 (30% 만점·50% 0점):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === CALIBRATED_V8_SCORING_MODE
         ? `<b>이전 V8 가우스 보간 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE
@@ -1329,7 +1484,11 @@
         ? `<b>이전 저장 점수(각도 50% + 속도 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} (프레임 비율 ${m.ratio_score_10.toFixed(1)} + 각속도비 ${m.omega_ratio_score_10.toFixed(1)}, 각 50%)<br>각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`
         : `<b>이전 저장 점수(원본 산식):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
       seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
-      mapList.innerHTML = SLOTS.map(s => { const row = res.series.find(r => r.slot === s.key); return `<div class="map-item"><b>${s.key} ${s.name}</b> (${row ? row.frame + "F" : "-"}) — ${s.role}</div>`; }).join("");
+      mapList.innerHTML = SLOTS.map(s => {
+        const row = res.series.find(r => r.slot === s.key);
+        const role = state.language === "en" ? s.roleEn : s.role;
+        return `<div class="map-item"><b>${s.key} ${slotName(s)}</b> (${row ? row.frame + "F" : "-"}) — ${role}</div>`;
+      }).join("");
       requestAnimationFrame(() => drawCharts(res.series));
     }
 
@@ -1489,7 +1648,7 @@
         const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== EQUAL_WEIGHT_SCORING_MODE;
         if (scoringNeedsRefresh) recalculate(false);
         const displayedResult = state.lastResult || result;
-        completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 채찍효과점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
+        completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 임팩효율 점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
         completeBox.classList.add("show");
         if (savedSession) seekFrame(state.currentFrame);
         renderStage();
@@ -1529,7 +1688,7 @@
           activeSlot: state.activeSlot,
           analysisDone: state.analysisDone,
           slots: state.slotData.map((slot, i) => slot
-            ? { ...slot, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) }
+            ? { ...slot, slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i) }
             : null),
           slotLocked: [...state.slotLocked],
           chartMode: state.chartMode,
@@ -1544,7 +1703,7 @@
       a.download = resultFileName("json", "sy_double_pendulum_6pos_26_1219-f-v7.json"); a.click();
     };
     exportCsv.onclick = () => {
-      const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i), ...(d || {}) }));
+      const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i), ...(d || {}) }));
       const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
@@ -1554,6 +1713,7 @@
     calcBtn.onclick = () => recalculate(false);
     finishBtn.onclick = () => recalculate(true);
     useDfGuard.onchange = () => { if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
+    applyLanguage("ko");
     initDefaultFrames(600);
     refreshLockUI();
     updateSpanSummary();
