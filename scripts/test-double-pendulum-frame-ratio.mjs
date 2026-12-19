@@ -18,7 +18,10 @@ function setup(frames, fps = 120) {
   const c = vm.createContext({
     SLOTS: keys.map(key => ({ key, name: key })),
     FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50_post_pre',
-    CORRECTED_ANGLE_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre',
+    PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre',
+    PREVIOUS_60_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3',
+    PREVIOUS_TARGET_30_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30',
+    CORRECTED_ANGLE_FRAME_RATIO_MODE: 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30_zero50',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, lastResult: null, analysisDone: false },
@@ -54,19 +57,20 @@ function setupWithAngles(theta1, theta2, frames) {
   return c;
 }
 
-test('2:1 frame ratio and angle are equally weighted, with omega as reference only', () => {
+test('S3-to-S5 over S0-to-S3 frame ratio and 60:40 score weighting are used', () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate(true);
   const m = c.state.lastResult.metrics;
   assert.equal(m.df_s0_s2, 20);
+  assert.equal(m.df_s0_s3, 25);
   assert.equal(m.df_s3_s5, 10);
-  assert.equal(m.frame_ratio_pre_post, 2);
-  assert.equal(m.frame_ratio_post_pre, 0.5);
-  assert.equal(m.frame_share_pre, 0.6667);
-  assert.equal(m.ratio_score_10, 10);
+  assert.equal(m.frame_ratio_pre_post, 2.5);
+  assert.equal(m.frame_ratio_post_pre, 0.4);
+  assert.equal(m.frame_share_pre, 0.7143);
+  assert.equal(m.ratio_score_10, 5);
   assert.equal(m.vel_score_10, m.omega_ratio_score_10);
-  assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 + m.ratio_score_10) / 2) <= 0.06);
-  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre');
+  assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 * 0.4 + m.ratio_score_10 * 0.6)) <= 0.06);
+  assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30_zero50');
   assert.equal(c.state.analysisDone, true);
 });
 
@@ -77,14 +81,16 @@ test('corrected angle score credits existing lag and completed release in the su
       theta2: [110.2280, 147.1604, 136.4138, 49.6551, 43.6467, 29.7496],
       frames: [89, 102, 105, 115, 119, 124],
       expectedAngle: 8.26,
-      expectedWhip: 8.5,
+      expectedRatio: 7.69,
+      expectedWhip: 7.9,
     },
     {
       theta1: [-163.7975, -108.7223, -86.7712, -38.6453, 1.4302, 41.3535],
       theta2: [107.1757, 157.2384, 161.1925, 57.0957, 37.2525, 37.2669],
       frames: [98, 108, 111, 119, 122, 126],
       expectedAngle: 9.23,
-      expectedWhip: 9.2,
+      expectedRatio: 8.33,
+      expectedWhip: 8.7,
     },
   ];
 
@@ -92,8 +98,9 @@ test('corrected angle score credits existing lag and completed release in the su
     const c = setupWithAngles(example.theta1, example.theta2, example.frames);
     const metrics = c.state.lastResult.metrics;
     assert.equal(metrics.angle_score_10, example.expectedAngle);
+    assert.equal(metrics.ratio_score_10, example.expectedRatio);
     assert.equal(metrics.whip_score_10, example.expectedWhip);
-    assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre');
+    assert.equal(c.state.lastResult.scoring_mode, 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30_zero50');
   }
 
   const withoutS4 = setupWithAngles(examples[1].theta1, examples[1].theta2, examples[1].frames);
@@ -117,17 +124,20 @@ test('changing omega estimates with the frame guard does not change the final sc
   assert.equal(unguarded.whip_score_10, guarded.whip_score_10);
 });
 
-test('post/pre ratio scores 10 at or below 50%, 7 at 65%, and zero at or above 100%', () => {
+test('post/pre ratio scores 10 at or below 30%, falls linearly, and reaches zero at 50%', () => {
   const score = post => {
-    const c = setup([0, 20, 100, 110, 110 + Math.floor(post / 2), 110 + post]);
+    const c = setup([0, 20, 90, 100, 100 + Math.floor(post / 2), 100 + post]);
     c.recalculate();
     return c.state.lastResult.metrics.ratio_score_10;
   };
+  assert.equal(score(20), 10);
   assert.equal(score(30), 10);
-  assert.equal(score(50), 10);
-  assert.equal(score(51), 9.8);
-  assert.equal(score(65), 7);
-  assert.equal(score(75), 5);
+  assert.equal(score(31), 9.5);
+  assert.equal(score(40), 5);
+  assert.equal(score(49), 0.5);
+  assert.equal(score(50), 0);
+  assert.equal(score(51), 0);
+  assert.equal(score(65), 0);
   assert.equal(score(100), 0);
   assert.equal(score(120), 0);
 });
@@ -141,11 +151,12 @@ test('doubling frames and fps preserves the ratio and score without the optional
   }
 });
 
-test('the excluded S2→S3 gap and angular-speed guard do not change the frame ratio score', () => {
+test('S2 placement and angular-speed guard do not change the S0→S3 frame ratio score', () => {
   const a = setup([0, 5, 20, 25, 30, 35]);
-  const b = setup([0, 5, 20, 35, 40, 45]);
+  const b = setup([0, 5, 24, 25, 30, 35]);
   b.useDfGuard.checked = true;
   a.recalculate(); b.recalculate();
+  assert.equal(a.state.lastResult.metrics.df_s0_s3, b.state.lastResult.metrics.df_s0_s3);
   assert.equal(a.state.lastResult.metrics.frame_ratio_pre_post, b.state.lastResult.metrics.frame_ratio_pre_post);
   assert.equal(a.state.lastResult.metrics.ratio_score_10, b.state.lastResult.metrics.ratio_score_10);
   assert.equal(b.state.lastResult.metrics.ref_df_guard_applied, true);
@@ -157,8 +168,8 @@ test('optional S1 and S4 may be omitted without changing the required frame rati
   c.state.slotData[4] = null;
   c.recalculate();
   assert.equal(c.state.lastResult.metrics.slots_used, 4);
-  assert.equal(c.state.lastResult.metrics.frame_ratio_pre_post, 2);
-  assert.equal(c.state.lastResult.metrics.ratio_score_10, 10);
+  assert.equal(c.state.lastResult.metrics.frame_ratio_pre_post, 2.5);
+  assert.equal(c.state.lastResult.metrics.ratio_score_10, 5);
 });
 
 test('missing, duplicate, or reversed required frames invalidate any previous score', () => {
@@ -183,6 +194,19 @@ test('new JSON requires ratio metrics while older saved scores remain readable',
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
   assert.equal(result.version, '26.1219-f-v7');
   assert.equal(c.isSavedAnalysisResult(result), true);
+  const previousCorrectedAngleResult = JSON.parse(JSON.stringify(result));
+  previousCorrectedAngleResult.scoring_mode = 'v7_angle_effective_lag_completed_release_frame_ratio_50_post_pre';
+  delete previousCorrectedAngleResult.metrics.df_s0_s3;
+  assert.equal(c.isSavedAnalysisResult(previousCorrectedAngleResult), true);
+  const previous60RatioResult = JSON.parse(JSON.stringify(result));
+  previous60RatioResult.scoring_mode = 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3';
+  assert.equal(c.isSavedAnalysisResult(previous60RatioResult), true);
+  const previousTarget30Result = JSON.parse(JSON.stringify(result));
+  previousTarget30Result.scoring_mode = 'v7_angle_effective_lag_completed_release_frame_ratio_60_s0_s3_target30';
+  assert.equal(c.isSavedAnalysisResult(previousTarget30Result), true);
+  delete result.metrics.df_s0_s3;
+  assert.equal(c.isSavedAnalysisResult(result), false);
+  result.metrics.df_s0_s3 = 25;
   const previousFrameResult = JSON.parse(JSON.stringify(result));
   previousFrameResult.scoring_mode = 'v7_angle_50_frame_ratio_50';
   delete previousFrameResult.metrics.frame_ratio_post_pre;
