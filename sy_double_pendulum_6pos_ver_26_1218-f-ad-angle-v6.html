@@ -150,16 +150,15 @@
         <option value="en">English</option>
       </select>
       <label class="btn"><span data-i18n="selectVideo">동영상 선택</span> <input type="file" id="videoFile" accept="video/*" hidden /></label>
-      <label class="btn"><span data-i18n="importCsv">CSV 불러오기</span> <input type="file" id="csvFile" accept=".csv,text/csv" hidden /></label>
       <label class="btn"><span data-i18n="importJson">JSON 결과 불러오기</span> <input type="file" id="jsonFile" accept=".json,application/json" hidden /></label>
       <button id="demoBtn" data-i18n="runDemo">샘플 실행</button>
-      <select id="fpsSelect" title="원본 프레임 레이트">
-        <option value="60">60 fps</option>
-        <option value="120" selected>120 fps</option>
-        <option value="240">240 fps</option>
-      </select>
+      <label>FPS <input type="number" id="fpsSelect" title="영상 프레임 레이트" value="120" min="0.001" max="1000" step="any" list="fpsSuggestions" /></label>
+      <datalist id="fpsSuggestions">
+        <option value="24"></option><option value="25"></option><option value="30"></option>
+        <option value="50"></option><option value="60"></option><option value="120"></option><option value="240"></option>
+      </datalist>
+      <span id="fpsInfo" class="muted" aria-live="polite" title="파일의 재생 FPS입니다. 슬로모션 영상은 촬영 FPS와 다를 수 있습니다."></span>
       <button id="exportJson" class="primary" data-i18n="saveJson">JSON 저장</button>
-      <button id="exportCsv" data-i18n="saveCsv">궤적 CSV 저장</button>
     </div>
   </header>
 
@@ -356,7 +355,6 @@
 
     const video = document.getElementById("video");
     const videoFile = document.getElementById("videoFile");
-    const csvFile = document.getElementById("csvFile");
     const jsonFile = document.getElementById("jsonFile");
     const languageSelect = document.getElementById("languageSelect");
     const videoPlayBtn = document.getElementById("videoPlayBtn");
@@ -387,12 +385,33 @@
       isDragging: false, dragMoved: false, dragStartX: 0, dragStartY: 0, panStartX: 0, panStartY: 0,
       pointerX: null, pointerY: null, pointerInside: false,
     };
+    let fpsDetectionId = 0;
+    let videoFpsDetectionId = 0;
+    let fpsInfoState = { kind: "manual" };
+    let defaultVideoSlots = null;
+
+    function updateFpsInfo(kind, fps) {
+      if (kind) fpsInfoState = { kind, fps };
+      const en = state.language === "en";
+      const messages = {
+        manual: en ? "FPS: manual selection" : "FPS: 직접 선택",
+        loading: en ? "Checking video FPS..." : "영상 FPS 확인 중...",
+        detected: en ? `Video FPS: ${fpsInfoState.fps}` : `영상 FPS: ${fpsInfoState.fps}`,
+        variable: en ? `Average FPS: ${fpsInfoState.fps} (variable; frame steps are approximate)` : `평균 FPS: ${fpsInfoState.fps} (가변 프레임 · 이동은 근사치)`,
+        unavailable: en ? "FPS unavailable; select manually" : "FPS 확인 불가 · 직접 선택",
+      };
+      fpsInfo.textContent = messages[fpsInfoState.kind];
+    }
+
+    function selectFps(fps) {
+      fpsSelect.value = String(fps);
+      state.fps = fps;
+    }
 
     const translations = {
       ko: {
         appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.3</span>',
         selectVideo: "동영상 선택",
-        importCsv: "CSV 불러오기",
         importJson: "JSON 결과 불러오기",
         runDemo: "샘플 실행",
         intro: "<b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동",
@@ -416,13 +435,11 @@
         reset: "초기화",
         updateFrame: "현재F 갱신",
         saveJson: "JSON 저장",
-        saveCsv: "궤적 CSV 저장",
         impactScore: "임팩효율 점수 (V8.3)",
       },
       en: {
         appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1219-f-v8.3</span>',
         selectVideo: "Select Video",
-        importCsv: "Import CSV",
         importJson: "Import JSON",
         runDemo: "Run Demo",
         intro: "<b>Start guide:</b> Set <b>S0 (Top)</b> and <b>S5 (After Impact)</b> -> return to S0 -> 3 clicks advance to the next position",
@@ -446,7 +463,6 @@
         reset: "Reset",
         updateFrame: "Update to Current F",
         saveJson: "Save JSON",
-        saveCsv: "Save Trajectory CSV",
         impactScore: "Impact Efficiency Score (V8.3)",
       }
     };
@@ -474,6 +490,7 @@
       updateGuide();
       if (benchTitle) benchTitle.textContent = translations[state.language].impactScore;
       videoPlayBtn.textContent = video.paused ? translations[state.language].play : translations[state.language].pause;
+      updateFpsInfo();
       if (state.currentFrame === 0) setStatus(translations[state.language].waiting);
     }
 
@@ -525,7 +542,7 @@
           !Number.isFinite(metrics.whip_score_raw_10)) return false;
       if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.frame_ratio_s3_s5_s0_s3)) return false;
-      if (![60, 120, 240].includes(metrics.fps) || typeof metrics.ref_df_guard_applied !== "boolean") return false;
+      if (metrics.fps < 0.001 || metrics.fps > 1000 || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
         row && SLOTS.some(slot => slot.key === row.slot) &&
@@ -792,7 +809,32 @@
     markP0.onclick = () => { state.activePt = "p0"; updateGuide(); };
     markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
     markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
-    fpsSelect.onchange = (e) => { state.fps = Number(e.target.value); updateSpanSummary(); if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };
+    fpsSelect.onchange = (e) => {
+      const fps = Number(e.target.value);
+      if (!e.target.value || !Number.isFinite(fps) || fps < 0.001 || fps > 1000) {
+        e.target.value = String(state.fps);
+        setStatus(state.language === "en" ? "Enter an FPS between 0.001 and 1000." : "FPS는 0.001부터 1000까지 입력하세요.");
+        return;
+      }
+      const useDefaultFrames = defaultVideoSlots !== null &&
+        JSON.stringify(state.slotData) === defaultVideoSlots && !state.slotLocked.some(Boolean);
+      fpsDetectionId++;
+      selectFps(fps);
+      updateFpsInfo("manual");
+      resizeVideoTimeline();
+      if (useDefaultFrames && video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
+        initDefaultFrames(state.totalFrames);
+        selectSlot(0, true);
+        defaultVideoSlots = JSON.stringify(state.slotData);
+      }
+      if (video.readyState >= 1 && state.slotData.some(slot => slot && slot.frame > state.totalFrames)) {
+        setStatus(state.language === "en" ? "Some selected frames are outside the video. Adjust them for the new FPS." : "일부 선택 프레임이 영상 범위를 벗어났습니다. 새 FPS에 맞게 조정하세요.");
+      } else {
+        setStatus(state.language === "en" ? `FPS set manually: ${fps}.` : `FPS를 직접 설정했습니다: ${fps}.`);
+      }
+      updateSpanSummary();
+      if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone);
+    };
     languageSelect.onchange = (e) => applyLanguage(e.target.value);
 
     videoPlayBtn.onclick = async () => {
@@ -816,6 +858,9 @@
 
     videoFile.onchange = (e) => {
       const file = e.target.files?.[0]; if (!file) return;
+      videoFpsDetectionId = ++fpsDetectionId;
+      defaultVideoSlots = null;
+      updateFpsInfo("loading");
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
       video.load();
@@ -849,65 +894,134 @@
       frameCache.set(frameIdx, c);
     }
 
-    async function detectVideoFps(file) {
-      // Best-effort browser metadata/codec check (falls back cleanly to 240/120/60)
-      const name = (file?.name || "").toLowerCase();
-      if (name.includes("240")) return 240;
-      if (name.includes("120")) return 120;
-      if (name.includes("60")) return 60;
-      if (typeof video.requestVideoFrameCallback === "function") {
-        try {
-          const prevTime = video.currentTime;
-          video.currentTime = 0;
-          const samples = [];
-          await new Promise((resolve) => {
-            let count = 0;
-            const timer = setTimeout(resolve, 450);
-            const cb = (_now, meta) => {
-              samples.push(meta.mediaTime);
-              count++;
-              if (count >= 4) {
-                clearTimeout(timer);
-                resolve();
-              } else {
-                video.requestVideoFrameCallback(cb);
-              }
-            };
-            video.requestVideoFrameCallback(cb);
-            video.play().catch(() => { clearTimeout(timer); resolve(); });
-          });
-          video.pause();
-          video.currentTime = prevTime;
-          if (samples.length >= 2) {
-            const deltas = [];
-            for (let i = 1; i < samples.length; i++) {
-              const d = samples[i] - samples[i - 1];
-              if (d > 0.001 && d < 0.1) deltas.push(d);
-            }
-            if (deltas.length) {
-              const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
-              const est = Math.round(1 / avg);
-              const candidates = [60, 120, 240];
-              return candidates.reduce((best, c) => Math.abs(c - est) < Math.abs(best - est) ? c : best, 120);
-            }
-          }
-        } catch (_) {}
+    function mp4Boxes(view, start, end) {
+      const boxes = [];
+      for (let pos = start; pos < end;) {
+        if (end - pos < 8) throw new Error("Invalid MP4 box");
+        let size = view.getUint32(pos);
+        const type = String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset + pos + 4, 4));
+        let header = 8;
+        if (size === 1) {
+          if (end - pos < 16) throw new Error("Invalid MP4 box");
+          size = view.getUint32(pos + 8) * 4294967296 + view.getUint32(pos + 12);
+          header = 16;
+        } else if (size === 0) size = end - pos;
+        if (!Number.isSafeInteger(size) || size < header || size > end - pos) throw new Error("Invalid MP4 box size");
+        boxes.push({ type, start: pos + header, end: pos + size });
+        pos += size;
       }
-      return state.fps;
+      return boxes;
+    }
+
+    async function detectVideoFps(file) {
+      let offset = 0;
+      for (let i = 0; i < 10000 && offset + 8 <= file.size; i++) {
+        const header = new DataView(await file.slice(offset, Math.min(offset + 16, file.size)).arrayBuffer());
+        let size = header.getUint32(0);
+        const type = String.fromCharCode(...new Uint8Array(header.buffer, 4, 4));
+        let headerSize = 8;
+        if (size === 1) {
+          if (header.byteLength < 16) throw new Error("Invalid MP4 header");
+          size = header.getUint32(8) * 4294967296 + header.getUint32(12);
+          headerSize = 16;
+        } else if (size === 0) size = file.size - offset;
+        if (!Number.isSafeInteger(size) || size < headerSize || size > file.size - offset) throw new Error("Invalid MP4 size");
+        if (type === "moov") {
+          if (size > 64 * 1024 * 1024) throw new Error("MP4 metadata is too large");
+          const view = new DataView(await file.slice(offset + headerSize, offset + size).arrayBuffer());
+          const children = box => mp4Boxes(view, box.start, box.end);
+          const find = (box, name) => children(box).find(child => child.type === name);
+          for (const track of children({ start: 0, end: view.byteLength }).filter(box => box.type === "trak")) {
+            const mdia = find(track, "mdia");
+            if (!mdia) continue;
+            const hdlr = find(mdia, "hdlr");
+            const mdhd = find(mdia, "mdhd");
+            const minf = find(mdia, "minf");
+            if (!hdlr || hdlr.end - hdlr.start < 12 || !mdhd || !minf) continue;
+            const handler = String.fromCharCode(...new Uint8Array(view.buffer, hdlr.start + 8, 4));
+            if (handler !== "vide") continue;
+            const timescaleOffset = mdhd.start + (view.getUint8(mdhd.start) === 1 ? 20 : 12);
+            if (timescaleOffset + 4 > mdhd.end) throw new Error("Invalid media timescale");
+            const timescale = view.getUint32(timescaleOffset);
+            const stbl = find(minf, "stbl");
+            const stts = stbl && find(stbl, "stts");
+            if (!timescale || !stts || stts.end - stts.start < 8) continue;
+            const count = view.getUint32(stts.start + 4);
+            if (!count || count > Math.floor((stts.end - stts.start - 8) / 8)) continue;
+            let samples = 0, ticks = 0, firstDelta = null, variable = false;
+            for (let j = 0; j < count; j++) {
+              const sampleCount = view.getUint32(stts.start + 8 + j * 8);
+              const delta = view.getUint32(stts.start + 12 + j * 8);
+              if (!sampleCount || !delta) throw new Error("Invalid sample timing");
+              if (firstDelta !== null && delta !== firstDelta) variable = true;
+              firstDelta = delta;
+              samples += sampleCount;
+              ticks += sampleCount * delta;
+            }
+            const fps = Math.round(samples * timescale / ticks * 1000) / 1000;
+            if (fps > 0 && fps <= 1000) return { fps, variable };
+          }
+          return null;
+        }
+        offset += size;
+      }
+      return null;
+    }
+
+    function resizeVideoTimeline() {
+      frameCache.clear();
+      seekQueue = null;
+      seekTargetFrame = null;
+      if (video.readyState < 1 || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      state.totalFrames = Math.max(30, Math.round(video.duration * state.fps));
+      frameSlider.max = String(state.totalFrames);
+      state.currentFrame = Math.min(state.totalFrames, Math.round(video.currentTime * state.fps));
+      frameSlider.value = String(state.currentFrame);
+      renderStage();
+      updateGuide();
     }
 
     video.addEventListener("loadedmetadata", async () => {
+      const detectionId = videoFpsDetectionId;
+      const file = videoFile.files?.[0];
       frameCache.clear();
       seekQueue = null;
       seekInFlight = false;
       seekTargetFrame = null;
-      const detectedFps = await detectVideoFps(videoFile.files?.[0]);
-      state.fps = detectedFps;
-      fpsSelect.value = String(detectedFps);
       const autoFrames = Number.isFinite(video.duration) && video.duration > 0 ? Math.max(30, Math.round(video.duration * state.fps)) : 600;
       initDefaultFrames(autoFrames);
       selectSlot(0, true);
-      setStatus(`자동 FPS 감지: ${state.fps}fps · 총 ${autoFrames}F — S0(탑)·S5(임팩후) 지정 후 [구간 반영]을 누르세요.`);
+      const initialSlots = JSON.stringify(state.slotData);
+      defaultVideoSlots = initialSlots;
+      if (detectionId !== fpsDetectionId) return;
+      try {
+        const detected = file && await detectVideoFps(file);
+        if (detectionId !== fpsDetectionId) return;
+        if (!detected) {
+          updateFpsInfo("unavailable");
+          setStatus(state.language === "en" ? "Could not read video FPS. Select it manually." : "영상 FPS를 확인할 수 없습니다. 직접 선택하세요.");
+          return;
+        }
+        selectFps(detected.fps);
+        resizeVideoTimeline();
+        if (JSON.stringify(state.slotData) === initialSlots && !state.slotLocked.some(Boolean)) {
+          initDefaultFrames(state.totalFrames);
+          selectSlot(0, true);
+          defaultVideoSlots = JSON.stringify(state.slotData);
+        }
+        updateSpanSummary();
+        if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone);
+        updateFpsInfo(detected.variable ? "variable" : "detected", detected.fps);
+        const outOfRange = state.slotData.some(slot => slot && slot.frame > state.totalFrames);
+        setStatus(state.language === "en"
+          ? `Video FPS: ${detected.fps}${detected.variable ? " (variable, average)" : ""}. ${outOfRange ? "Adjust frames outside the video." : "Set S0 and S5."}`
+          : `영상 FPS: ${detected.fps}${detected.variable ? " (가변, 평균)" : ""} · ${outOfRange ? "영상 범위를 벗어난 프레임을 조정하세요." : "S0과 S5를 지정하세요."}`);
+      } catch (error) {
+        if (detectionId !== fpsDetectionId) return;
+        console.warn("Video FPS detection failed:", error);
+        updateFpsInfo("unavailable");
+        setStatus(state.language === "en" ? "Could not read video FPS. Select it manually." : "영상 FPS를 확인할 수 없습니다. 직접 선택하세요.");
+      }
     });
 
     video.addEventListener("timeupdate", () => {
@@ -933,6 +1047,8 @@
     });
 
     video.addEventListener("error", () => {
+      fpsDetectionId++;
+      updateFpsInfo("unavailable");
       const detail = video.error ? ` (code ${video.error.code})` : "";
       setStatus(state.language === "en"
         ? `Unable to load this video format${detail}.`
@@ -1594,26 +1710,6 @@
       refreshLockUI(); selectSlot(0, false); renderStage(); recalculate(true);
     };
 
-    csvFile.onchange = async (e) => {
-      const file = e.target.files?.[0]; if (!file) return;
-      const lines = (await file.text()).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const sep = (lines[0].match(/;/g)?.length || 0) > (lines[0].match(/,/g)?.length || 0) ? ";" : ",";
-      const headers = lines[0].split(sep).map(h => h.replace(/^\uFEFF/, "").trim().toLowerCase());
-      const idx = Object.fromEntries(["frame","p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].map(k => [k, headers.indexOf(k)]));
-      const rows = [];
-      for (let i = 1; i < lines.length; i++) {
-        const c = lines[i].split(sep).map(Number);
-        const r = { frame: c[idx.frame], p0_x: c[idx.p0_x], p0_y: c[idx.p0_y], p1_x: c[idx.p1_x], p1_y: c[idx.p1_y], p2_x: c[idx.p2_x], p2_y: c[idx.p2_y] };
-        if (isComplete(r)) rows.push(r);
-      }
-      if (rows.length >= 4) {
-        stopAnimation();
-        const pick = SLOTS.map((_, i) => rows[Math.min(rows.length - 1, Math.round(i * (rows.length - 1) / (SLOTS.length - 1)))]);
-        state.slotData = pick.map((r, i) => { syncSlotFrame(i, r.frame); return { slot: SLOTS[i].key, name: SLOTS[i].name, ...r }; });
-        renderStage(); recalculate(true);
-      }
-    };
-
     jsonFile.onchange = async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
@@ -1622,6 +1718,7 @@
           setStatus("지원하지 않는 JSON 결과 형식이거나 세션 데이터가 손상되었습니다. 분석기에서 저장한 결과 파일을 선택하세요.");
           return;
         }
+        fpsDetectionId++;
         stopAnimation();
         const savedSession = result.session;
         state.sourceVideoFileName = savedSession?.videoFileName ?? "";
@@ -1630,8 +1727,8 @@
           : Array(6).fill(null);
         state.lastResult = result;
         state.analysisDone = savedSession ? savedSession.analysisDone : false;
-        state.fps = result.metrics.fps;
-        fpsSelect.value = String(state.fps);
+        selectFps(result.metrics.fps);
+        updateFpsInfo("manual");
         useDfGuard.checked = result.metrics.ref_df_guard_applied;
         if (savedSession) {
           state.totalFrames = Math.max(30, savedSession.totalFrames, ...savedSession.slots.filter(Boolean).map(slot => slot.frame));
@@ -1722,14 +1819,6 @@
       a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
       a.download = resultFileName("json", "sy_double_pendulum_6pos_26_1219-f-v7.json"); a.click();
     };
-    exportCsv.onclick = () => {
-      const rows = state.slotData.map((d, i) => ({ slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i), ...(d || {}) }));
-      const lines = ["slot,name,frame,p0_x,p0_y,p1_x,p1_y,p2_x,p2_y", ...rows.map(r => [r.slot, r.name, r.frame, r.p0_x ?? "", r.p0_y ?? "", r.p1_x ?? "", r.p1_y ?? "", r.p2_x ?? "", r.p2_y ?? ""].join(","))];
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-      a.download = resultFileName("csv", "p0_p1_p2_6pos_26_1219-f-v7.csv"); a.click();
-    };
-
     calcBtn.onclick = () => recalculate(false);
     finishBtn.onclick = () => recalculate(true);
     useDfGuard.onchange = () => { if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone); };

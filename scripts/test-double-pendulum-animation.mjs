@@ -128,7 +128,7 @@ test('drawn hand and shaft curves follow the same interpolation as the animation
   });
 });
 
-test('JSON and CSV exports use the selected or restored video filename', async () => {
+test('JSON export uses the selected or restored video filename', async () => {
   const downloads = [];
   let blob;
   const c = vm.createContext({
@@ -140,9 +140,10 @@ test('JSON and CSV exports use the selected or restored video filename', async (
     },
     videoFile: { files: [{ name: '스윙.연습.MP4' }] },
     getSlotFrame: i => poses[i].frame,
+    slotName: slot => slot.name,
     showAllOverlay: { checked: false }, fixedShaftLen: { checked: false },
     showTrailPath: { checked: false }, animSpeed: { value: '1' },
-    exportJson: {}, exportCsv: {}, Blob,
+    exportJson: {}, Blob,
     URL: { createObjectURL(value) { blob = value; return 'blob:test'; } },
     document: { createElement() { return { click() { downloads.push({ name: this.download, blob }); } }; } },
   });
@@ -150,8 +151,7 @@ test('JSON and CSV exports use the selected or restored video filename', async (
   vm.runInContext(exportCode, c);
 
   c.exportJson.onclick();
-  c.exportCsv.onclick();
-  assert.deepEqual(downloads.map(d => d.name), ['스윙.연습.json', '스윙.연습.csv']);
+  assert.deepEqual(downloads.map(d => d.name), ['스윙.연습.json']);
   const result = JSON.parse(await downloads[0].blob.text());
   assert.equal(result.session.videoFileName, '스윙.연습.MP4');
 
@@ -160,11 +160,9 @@ test('JSON and CSV exports use the selected or restored video filename', async (
   c.exportJson.onclick();
   assert.equal(downloads.at(-1).name, '스윙.연습.json');
   c.state.sourceVideoFileName = '확장자없는영상';
-  c.exportCsv.onclick();
-  assert.equal(downloads.at(-1).name, '확장자없는영상.csv');
+  c.exportJson.onclick();
+  assert.equal(downloads.at(-1).name, '확장자없는영상.json');
   c.state.sourceVideoFileName = '';
   c.exportJson.onclick();
-  c.exportCsv.onclick();
-  assert.equal(downloads.at(-2).name, 'sy_double_pendulum_6pos_26_1219-f-v7.json');
-  assert.equal(downloads.at(-1).name, 'p0_p1_p2_6pos_26_1219-f-v7.csv');
+  assert.equal(downloads.at(-1).name, 'sy_double_pendulum_6pos_26_1219-f-v7.json');
 });

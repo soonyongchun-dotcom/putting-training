@@ -259,10 +259,12 @@ test('importing a previous linear session recalculates its score with equal weig
   };
   const fields = new Map();
   Object.assign(c, {
+    fpsDetectionId: 0,
     jsonFile: {}, fpsSelect: {}, showAllOverlay: {}, fixedShaftLen: {}, showTrailPath: {},
     animSpeed: { options: [{ value: '1' }] }, frameSlider: {}, spanStartInput: {}, spanEndInput: {},
     document: { getElementById(id) { if (!fields.has(id)) fields.set(id, {}); return fields.get(id); } },
     stopAnimation() {}, refreshLockUI() {}, updateSpanSummary() {}, setChartMode() {},
+    selectFps(fps) { c.state.fps = fps; }, updateFpsInfo() {},
     selectSlot() {}, seekFrame() {}, renderStage() {},
   });
   const importStart = script.indexOf('    jsonFile.onchange =');
@@ -275,6 +277,17 @@ test('importing a previous linear session recalculates its score with equal weig
   assert.ok(c.state.lastResult.metrics.whip_score_raw_10 > 0);
   assert.equal(c.state.sourceVideoFileName, '원본 영상.mp4');
   assert.match(c.status, /다시 계산/);
+});
+
+test('JSON validation accepts fractional FPS and rejects invalid FPS', () => {
+  const c = setup([0, 10, 20, 25, 30, 35], 29.97);
+  c.recalculate();
+  const result = JSON.parse(JSON.stringify(c.state.lastResult));
+  assert.equal(c.isSavedAnalysisResult(result), true);
+  for (const fps of [0, -1, 1001]) {
+    result.metrics.fps = fps;
+    assert.equal(c.isSavedAnalysisResult(result), false);
+  }
 });
 
 test('new JSON requires ratio metrics while older saved scores remain readable', () => {
