@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-angle-v6.html', import.meta.url), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const motion = script.slice(script.indexOf('    function estimateBlockMotion('), script.indexOf('    function waitForVideoEvent('));
+const validation = script.slice(script.indexOf('    function isValidSavedSession('), script.indexOf('    function isSavedAnalysisResult('));
+const readiness = script.slice(script.indexOf('    function hasUsableCurrentFrame('), script.indexOf('    setStartFromCurrent.onclick'));
+const recordPoint = script.slice(script.indexOf('    function recordPointAtStageCoords('), script.indexOf('    // Pointer events for hover'));
+const c = vm.createContext({
+  SLOTS: Array.from({ length: 6 }, (_, i) => ({ key: `S${i}` })),
+  isHalfFrame: value => Number.isFinite(value) && value >= 0 && Number.isInteger(value * 2),
+});
+vm.runInContext(motion + validation, c);
+
+test('block motion estimates displacement in both directions, not just a crossfade', () => {
+  const width = 64, height = 48;
+  const first = new Uint8ClampedArray(width * height * 4);
+  const second = new Uint8ClampedArray(first.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const value = ((x * 37 + y * 61 + x * y * 17) % 251);
+      for (let channel = 0; channel < 3; channel++) {
+        first[(y * width + x) * 4 + channel] = value;
+        if (x + 4 < width) second[(y * width + x + 4) * 4 + channel] = value;
+      }
+    }
+  }
+  const forward = c.estimateBlockMotion(first, second, width, height).find(v => v.x === 24 && v.y === 16);
+  const backward = c.estimateBlockMotion(second, first, width, height).find(v => v.x === 32 && v.y === 16);
+  assert.equal(forward.dx, 4);
+  assert.equal(forward.dy, 0);
+  assert.equal(backward.dx, -4);
+  assert.equal(backward.dy, 0);
+  const stationary = c.estimateBlockMotion(first, first, width, height).find(v => v.x === 24 && v.y === 16);
+  assert.equal(stationary.dx, 0);
+  assert.equal(stationary.dy, 0);
+});
+
+test('session v2 supports half frames and v1 remains integer-only', () => {
+  const session = {
+    version: 1, totalFrames: 100, currentFrame: 10, activeSlot: 0, analysisDone: false,
+    slots: Array.from({ length: 6 }, (_, i) => ({ slot: `S${i}`, frame: i + 10 })),
+    slotLocked: Array(6).fill(false), chartMode: 'both',
+    showAllOverlay: false, fixedShaftLen: false, showTrailPath: false, animSpeed: 1,
+  };
+  assert.equal(c.isValidSavedSession(session), true);
+  session.currentFrame = 10.5;
+  session.slots[0].frame = 10.5;
+  assert.equal(c.isValidSavedSession(session), false);
+  session.version = 2;
+  assert.equal(c.isValidSavedSession(session), true);
+  session.slots[0].frame = 10.25;
+  assert.equal(c.isValidSavedSession(session), false);
+});
+
+function pointSelection(frame, slotFrame) {
+  const slots = Array.from({ length: 6 }, (_, i) => ({ key: `S${i}`, name: `S${i}` }));
+  const frames = [60, 71.5, slotFrame, 80, 90, 100];
+  const context = vm.createContext({
+    SLOTS: slots,
+    state: {
+      currentFrame: frame, activeSlot: 2, activePt: 'p1', lastResult: { metrics: {} },
+      analysisDone: true, language: 'ko', drawRect: { x: 0, y: 0, w: 100, h: 100 },
+      slotData: frames.map((f, i) => ({ slot: `S${i}`, frame: f, p0_x: 0.1, p0_y: 0.1, p1_x: 0.2, p1_y: 0.2 })),
+    },
+    video: { src: 'blob:video', paused: true, seeking: false, readyState: 2 },
+    frameCache: new Map([[frame, {}]]), sliderSeekTimer: null, seekInFlight: false, seekQueue: null,
+    interpolationFailure: '', completeBox: { classList: { remove() {} } },
+    getSlotFrame: i => frames[i],
+    syncSlotFrame(i, f) { frames[i] = f; context.state.slotData[i].frame = f; },
+    stageToWorld: (x, y) => [x, y],
+    invalidateResult() { context.state.lastResult = null; },
+    setStatus(message) { context.status = message; },
+    renderStage() {}, lockSlot() {}, selectSlot() {}, recalculate() {},
+  });
+  vm.runInContext(readiness + recordPoint, context);
+  return context;
+}
+
+test('points on a manually selected original frame use that frame, not the old slot frame', () => {
+  const context = pointSelection(72, 71);
+  context.recordPointAtStageCoords(50, 60);
+  assert.equal(context.state.slotData[2].frame, 72);
+  assert.ok(context.state.slotData[2].frame > context.state.slotData[1].frame);
+  assert.equal(context.state.slotData[2].p0_x, 0.5);
+  assert.equal(context.state.slotData[2].p1_x, undefined);
+  assert.equal(context.state.activePt, 'p1');
+  assert.equal(context.state.lastResult, null);
+  context.recordPointAtStageCoords(70, 80);
+  assert.equal(context.state.slotData[2].frame, 72);
+  assert.equal(context.state.slotData[2].p0_x, 0.5);
+  assert.equal(context.state.slotData[2].p1_x, 0.7);
+});
+
+test('estimated frames still bind to their own frame and unavailable frames cannot be marked', () => {
+  const context = pointSelection(72.5, 71);
+  context.seekInFlight = true;
+  context.recordPointAtStageCoords(50, 60);
+  assert.equal(context.state.slotData[2].frame, 71);
+  assert.match(context.status, /기다리세요/);
+  context.seekInFlight = false;
+  context.frameCache.clear();
+  context.recordPointAtStageCoords(50, 60);
+  assert.equal(context.state.slotData[2].frame, 71);
+  assert.match(context.status, /추정 화면/);
+  context.frameCache.set(72.5, {});
+  context.recordPointAtStageCoords(50, 60);
+  assert.equal(context.state.slotData[2].frame, 72.5);
+  assert.equal(context.state.slotData[2].p0_x, 0.5);
+});

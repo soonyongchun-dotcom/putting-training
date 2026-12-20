@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%2338bdf8'/%3E%3Cpath d='M27 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8.3</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8.5</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -142,7 +142,7 @@
 <body>
   <header>
     <div>
-      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.3</span></h1>
+      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.5</span></h1>
     </div>
     <div class="controls" style="margin:0;">
       <select id="languageSelect" title="Language / 언어">
@@ -166,12 +166,12 @@
     <section class="card">
       <div class="intro-banner">
         <span data-i18n="intro"><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
-        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 50% + 프레임 비율 50% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점</span>
+        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 70% + 프레임 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점</span>
       </div>
 
       <div class="span-bar">
-        <span>S0(탑): <input type="number" id="spanStartInput" value="0" /></span>
-        <span>S5(임팩후): <input type="number" id="spanEndInput" value="564" /></span>
+        <span>S0(탑): <input type="number" id="spanStartInput" value="0" step="0.5" /></span>
+        <span>S5(임팩후): <input type="number" id="spanEndInput" value="564" step="0.5" /></span>
         <button type="button" id="setStartFromCurrent" data-i18n="setS0">현재F → S0</button>
         <button type="button" id="setEndFromCurrent" data-i18n="setS5">현재F → S5</button>
         <button type="button" id="applySpanBtn" class="primary" data-i18n="applyRange">구간 반영 · S0 이동</button>
@@ -248,16 +248,18 @@
       <div class="scrubber-row">
         <div class="scrubber">
           <span class="muted" data-i18n="frameMove">프레임 이동</span>
-          <input type="range" id="frameSlider" min="0" max="600" value="0" />
+          <input type="range" id="frameSlider" min="0" max="600" value="0" step="0.5" />
           <span id="frameInfo" class="muted" style="min-width:120px; text-align:right;">F: 0 / 600</span>
         </div>
         <div class="frame-btns">
           <button id="videoPlayBtn">▶ 재생</button>
           <button id="prevFrame">-1F</button>
           <button id="nextFrame">+1F</button>
+          <button id="interpolateFrameBtn" data-i18n="interpolateFrame">현재~다음 중간 추정</button>
           <button id="updateSlotFrameBtn" data-i18n="updateFrame">현재F 갱신</button>
         </div>
       </div>
+      <div class="muted" data-i18n="interpolationWarning" style="margin-top:5px; font-size:12px;">FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.</div>
 
       <details class="frame-details">
         <summary>
@@ -286,7 +288,7 @@
       </div>
 
       <div class="bench-card">
-        <div class="bench-title" id="benchTitle">임팩효율 점수 (V8.3)</div>
+        <div class="bench-title" id="benchTitle">임팩효율 점수</div>
         <div class="bench-score" id="mBench">- / 10</div>
       </div>
 
@@ -341,6 +343,8 @@
     const CALIBRATED_V8_SCORING_MODE = "v8_angle_lag_gated_gaussian_ratio_65_35_interpolated";
     const LINEAR_FRAME_RATIO_SCORING_MODE = "v8_angle_lag_gated_linear_ratio_65_35_s0_s3_target30_zero50_interpolated";
     const EQUAL_WEIGHT_SCORING_MODE = "v8.3_s3_lag_s2_release_ratio_50_50_direct";
+    const ANGLE_70_FRAME_30_SCORING_MODE = "v8.4_s3_lag_s2_release_ratio_70_30_direct";
+    const RELAXED_FRAME_RATIO_SCORING_MODE = "v8.5_s3_lag_s2_release_ratio_70_30_50pct3_60pct0";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
@@ -389,6 +393,15 @@
     let videoFpsDetectionId = 0;
     let fpsInfoState = { kind: "manual" };
     let defaultVideoSlots = null;
+    let sourceVideoFps = null;
+    let interpolationGeneration = 0;
+    let interpolationFailure = "";
+    let sliderSeekTimer = null;
+
+    function cancelSliderSeek() {
+      clearTimeout(sliderSeekTimer);
+      sliderSeekTimer = null;
+    }
 
     function updateFpsInfo(kind, fps) {
       if (kind) fpsInfoState = { kind, fps };
@@ -410,12 +423,12 @@
 
     const translations = {
       ko: {
-        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.3</span>',
+        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.5</span>',
         selectVideo: "동영상 선택",
         importJson: "JSON 결과 불러오기",
         runDemo: "샘플 실행",
         intro: "<b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동",
-        introTag: "새 분석: 각도 50% + 프레임 비율 50% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점",
+        introTag: "새 분석: 각도 70% + 프레임 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점",
         frameMove: "프레임 이동",
         play: "▶ 재생",
         pause: "Ⅱ 일시정지",
@@ -434,16 +447,18 @@
         clearPoints: "초기화",
         reset: "초기화",
         updateFrame: "현재F 갱신",
+        interpolateFrame: "현재~다음 중간 추정",
+        interpolationWarning: "FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.",
         saveJson: "JSON 저장",
-        impactScore: "임팩효율 점수 (V8.3)",
+        impactScore: "임팩효율 점수",
       },
       en: {
-        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1219-f-v8.3</span>',
+        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1219-f-v8.5</span>',
         selectVideo: "Select Video",
         importJson: "Import JSON",
         runDemo: "Run Demo",
         intro: "<b>Start guide:</b> Set <b>S0 (Top)</b> and <b>S5 (After Impact)</b> -> return to S0 -> 3 clicks advance to the next position",
-        introTag: "New: 50% angle + 50% frame ratio · S2 retention + S3 hand-at-waist lag · widened S3 lag is penalized",
+        introTag: "New: 70% angle + 30% frame ratio · S2 retention + S3 hand-at-waist lag · widened S3 lag is penalized",
         frameMove: "Move Frame",
         play: "▶ Play",
         pause: "Ⅱ Pause",
@@ -462,8 +477,10 @@
         clearPoints: "Clear",
         reset: "Reset",
         updateFrame: "Update to Current F",
+        interpolateFrame: "Estimate middle frame",
+        interpolationWarning: "Requires detected constant FPS. Estimated frames are not captured images; hands and clubs may be distorted.",
         saveJson: "Save JSON",
-        impactScore: "Impact Efficiency Score (V8.3)",
+        impactScore: "Impact Efficiency Score",
       }
     };
 
@@ -495,11 +512,14 @@
     }
 
     const isComplete = (d) => d && ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(k => Number.isFinite(d[k]));
+    const isHalfFrame = value => Number.isFinite(value) && value >= 0 && Number.isInteger(value * 2);
+    const roundHalfFrame = value => Math.round(value * 2) / 2;
     function isValidSavedSession(session) {
-      if (!session || typeof session !== "object" || session.version !== 1) return false;
+      if (!session || typeof session !== "object" || ![1, 2].includes(session.version)) return false;
+      const validFrame = session.version === 1 ? Number.isInteger : isHalfFrame;
       if (session.videoFileName !== undefined && typeof session.videoFileName !== "string") return false;
       if (!Number.isInteger(session.totalFrames) || session.totalFrames < 0 ||
-          !Number.isInteger(session.currentFrame) || session.currentFrame < 0 ||
+          !validFrame(session.currentFrame) || session.currentFrame < 0 ||
           !Number.isInteger(session.activeSlot) || session.activeSlot < 0 || session.activeSlot >= SLOTS.length ||
           typeof session.analysisDone !== "boolean" ||
           !Array.isArray(session.slots) || session.slots.length !== SLOTS.length ||
@@ -510,14 +530,14 @@
           typeof session.showTrailPath !== "boolean" || ![0.35, 0.7, 1].includes(session.animSpeed)) return false;
       return session.slots.every((slot, i) => slot === null || (
         slot && typeof slot === "object" && slot.slot === SLOTS[i].key &&
-        Number.isInteger(slot.frame) && slot.frame >= 0 &&
+        validFrame(slot.frame) && slot.frame >= 0 &&
         ["p0_x","p0_y","p1_x","p1_y","p2_x","p2_y"].every(key =>
           slot[key] === undefined || Number.isFinite(slot[key]))
       ));
     }
     function isSavedAnalysisResult(result) {
       if (!result || typeof result !== "object" ||
-          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3"].includes(result.version)) return false;
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3", "26.1219-f-v8.4", "26.1219-f-v8.5"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
       const metrics = result.metrics;
       const metricKeys = [
@@ -526,27 +546,27 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.frame_ratio_post_pre)) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.df_s0_s3)) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           (!["angle_q_peak_10","angle_q_drop_10","angle_q_seq_10","early_release_penalty","angle_score_raw_10","angle_lag_gate"]
             .every(k => Number.isFinite(metrics[k])) ||
            typeof metrics.slow_motion_flag !== "boolean" ||
            typeof metrics.frame_order_warn !== "boolean")) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.whip_score_raw_10)) return false;
-      if ([EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(result.scoring_mode) &&
+      if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(result.scoring_mode) &&
           !Number.isFinite(metrics.frame_ratio_s3_s5_s0_s3)) return false;
       if (metrics.fps < 0.001 || metrics.fps > 1000 || typeof metrics.ref_df_guard_applied !== "boolean") return false;
       if (!Array.isArray(result.series) || result.series.length < 4 || result.series.length > SLOTS.length || metrics.slots_used !== result.series.length) return false;
       return result.series.every(row =>
         row && SLOTS.some(slot => slot.key === row.slot) &&
-        Number.isInteger(row.frame) && row.frame >= 0 &&
+        isHalfFrame(row.frame) &&
         ["df","theta1_unwrap","theta2","w1_deg_s","w2_deg_s"].every(k => Number.isFinite(row[k]))
       );
     }
@@ -563,7 +583,7 @@
     slotInputs.innerHTML = SLOTS.map((s, i) => `
       <div class="slot-chip">
         <span><b>${s.key}</b></span>
-        <input type="number" id="slotFrame_${i}" value="0" />
+        <input type="number" id="slotFrame_${i}" value="0" step="0.5" />
         <button type="button" class="lock-dot" id="lockBtn_${i}" title="${s.key} 잠금 토글">🔓</button>
       </div>
     `).join("");
@@ -600,16 +620,16 @@
     }
 
     function updateSpanSummary() {
-      const fStart = Math.max(0, Math.round(Number(spanStartInput.value) || 0));
-      const fEnd = Math.max(fStart + 1, Math.round(Number(spanEndInput.value) || fStart + 1));
+      const fStart = Math.max(0, roundHalfFrame(Number(spanStartInput.value) || 0));
+      const fEnd = Math.max(fStart + 0.5, roundHalfFrame(Number(spanEndInput.value) || fStart + 0.5));
       const df = fEnd - fStart;
       const dt = df / state.fps;
       spanSummary.textContent = `ΔF: ${df}F | Δt: ${dt.toFixed(3)}s`;
     }
 
     function normalizeSpanFrames(rawStart, rawEnd) {
-      let fStart = Math.max(0, Math.min(state.totalFrames, Math.round(Number(rawStart) || 0)));
-      let fEnd = Math.max(0, Math.min(state.totalFrames, Math.round(Number(rawEnd) || 0)));
+      let fStart = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(Number(rawStart) || 0)));
+      let fEnd = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(Number(rawEnd) || 0)));
       if (fEnd <= fStart) {
         fEnd = Math.min(state.totalFrames, fStart + Math.max(5, SLOTS.length - 1));
         if (fEnd <= fStart) fStart = Math.max(0, fEnd - 5);
@@ -621,10 +641,11 @@
       const [fStart, fEnd] = normalizeSpanFrames(spanStartInput.value, spanEndInput.value);
       spanStartInput.value = String(fStart);
       spanEndInput.value = String(fEnd);
-      const span = Math.max(1, fEnd - fStart);
+      const span = Math.max(0.5, fEnd - fStart);
+      const step = Number.isInteger(fStart) && Number.isInteger(fEnd) ? 1 : 0.5;
       SPAN_RATIOS.forEach((r, i) => {
-        const rawF = Math.round(fStart + span * r);
-        const clampedF = i === 0 ? fStart : (i === 5 ? fEnd : Math.max(fStart + i, Math.min(fEnd - (5 - i), rawF)));
+        const rawF = step === 1 ? Math.round(fStart + span * r) : roundHalfFrame(fStart + span * r);
+        const clampedF = i === 0 ? fStart : (i === 5 ? fEnd : Math.max(fStart + i * step, Math.min(fEnd - (5 - i) * step, rawF)));
         syncSlotFrame(i, clampedF);
       });
       state.slotLocked = [true, false, false, false, false, true];
@@ -639,7 +660,24 @@
       }
     }
 
+    function hasUsableCurrentFrame() {
+      if (video.src && !video.paused) {
+        setStatus(state.language === "en" ? "Pause the video before selecting a frame." : "프레임을 선택하기 전에 영상을 일시정지하세요.");
+        return false;
+      }
+      if (sliderSeekTimer !== null || seekInFlight || seekQueue !== null || (video.src && (video.seeking || video.readyState < 2))) {
+        setStatus(state.language === "en" ? "Wait until the selected frame is displayed." : "선택한 프레임이 표시될 때까지 기다리세요.");
+        return false;
+      }
+      if (Number.isInteger(state.currentFrame) || frameCache.has(state.currentFrame)) return true;
+      setStatus(interpolationFailure || (state.language === "en"
+        ? "Wait for the estimated frame before selecting points."
+        : "추정 화면 생성이 완료된 후 점을 선택하세요."));
+      return false;
+    }
+
     setStartFromCurrent.onclick = () => {
+      if (!hasUsableCurrentFrame()) return;
       const f = state.currentFrame;
       spanStartInput.value = String(f);
       syncSlotFrame(0, f);
@@ -654,6 +692,7 @@
       setStatus(`S0(백스윙탑)을 ${f}F로 설정했습니다.`);
     };
     setEndFromCurrent.onclick = () => {
+      if (!hasUsableCurrentFrame()) return;
       const f = state.currentFrame;
       spanEndInput.value = String(f);
       syncSlotFrame(5, f);
@@ -706,12 +745,16 @@
 
     function getSlotFrame(i) {
       const v = Number(document.getElementById(`slotFrame_${i}`).value);
-      return Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+      return Number.isFinite(v) ? Math.max(0, roundHalfFrame(v)) : 0;
     }
     function syncSlotFrame(i, frame) {
-      const f = Math.max(0, Math.min(state.totalFrames, Math.round(frame)));
+      const f = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(frame)));
       if (state.animRunning && state.slotData[i]?.frame !== f) stopAnimation();
       if (state.lastResult && state.slotData[i]?.frame !== f) invalidateResult();
+      if (!Number.isInteger(f) && state.slotData[i] && state.slotData[i].frame !== f) {
+        ["p0_x", "p0_y", "p1_x", "p1_y", "p2_x", "p2_y"].forEach(key => delete state.slotData[i][key]);
+        if (state.activeSlot === i) state.activePt = "p0";
+      }
       document.getElementById(`slotFrame_${i}`).value = String(f);
       if (!state.slotData[i]) state.slotData[i] = { slot: SLOTS[i].key, name: SLOTS[i].name, frame: f };
       else state.slotData[i].frame = f;
@@ -776,6 +819,12 @@
 
     updateSlotFrameBtn.onclick = () => {
       const i = state.activeSlot, s = SLOTS[i];
+      if (!hasUsableCurrentFrame()) return;
+      if (!Number.isInteger(state.currentFrame) && getSlotFrame(i) !== state.currentFrame) {
+        if (state.lastResult) invalidateResult();
+        state.slotData[i] = { slot: s.key, name: s.name, frame: state.currentFrame };
+        state.activePt = "p0";
+      }
       syncSlotFrame(i, state.currentFrame);
       if (i > 0) lockSlot(i, true);
       state.analysisDone = false; completeBox.classList.remove("show"); renderStage();
@@ -858,8 +907,11 @@
 
     videoFile.onchange = (e) => {
       const file = e.target.files?.[0]; if (!file) return;
+      cancelSliderSeek();
       videoFpsDetectionId = ++fpsDetectionId;
       defaultVideoSlots = null;
+      sourceVideoFps = null;
+      interpolationGeneration++;
       updateFpsInfo("loading");
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
@@ -969,6 +1021,8 @@
     }
 
     function resizeVideoTimeline() {
+      cancelSliderSeek();
+      interpolationGeneration++;
       frameCache.clear();
       seekQueue = null;
       seekTargetFrame = null;
@@ -1002,6 +1056,7 @@
           setStatus(state.language === "en" ? "Could not read video FPS. Select it manually." : "영상 FPS를 확인할 수 없습니다. 직접 선택하세요.");
           return;
         }
+        sourceVideoFps = detected;
         selectFps(detected.fps);
         resizeVideoTimeline();
         if (JSON.stringify(state.slotData) === initialSlots && !state.slotLocked.some(Boolean)) {
@@ -1026,6 +1081,7 @@
 
     video.addEventListener("timeupdate", () => {
       if (!video.src || state.animRunning) return;
+      if (video.paused && (seekInFlight || seekQueue !== null || sliderSeekTimer !== null || !Number.isInteger(state.currentFrame))) return;
       const nextFrame = Math.max(0, Math.min(state.totalFrames, Math.round((video.currentTime || 0) * state.fps)));
       if (nextFrame === state.currentFrame) return;
       state.currentFrame = nextFrame;
@@ -1034,6 +1090,8 @@
     });
 
     video.addEventListener("play", () => {
+      cancelSliderSeek();
+      interpolationGeneration++;
       videoPlayBtn.textContent = translations[state.language].pause;
     });
 
@@ -1048,6 +1106,7 @@
 
     video.addEventListener("error", () => {
       fpsDetectionId++;
+      interpolationGeneration++;
       updateFpsInfo("unavailable");
       const detail = video.error ? ` (code ${video.error.code})` : "";
       setStatus(state.language === "en"
@@ -1067,10 +1126,165 @@
       }
     });
 
+    function estimateBlockMotion(from, to, width, height) {
+      const block = 8, range = 24;
+      const grayscale = pixels => {
+        const gray = new Uint8Array(width * height);
+        for (let i = 0; i < gray.length; i++) {
+          gray[i] = Math.round(pixels[i * 4] * 0.299 + pixels[i * 4 + 1] * 0.587 + pixels[i * 4 + 2] * 0.114);
+        }
+        return gray;
+      };
+      const a = grayscale(from), b = grayscale(to), vectors = [];
+      for (let y = 0; y < height; y += block) {
+        for (let x = 0; x < width; x += block) {
+          const w = Math.min(block, width - x), h = Math.min(block, height - y);
+          let bestX = 0, bestY = 0, best = Infinity;
+          const search = (dx, dy) => {
+            if (x + dx < 0 || y + dy < 0 || x + dx + w > width || y + dy + h > height) return;
+            let error = 0, count = 0;
+            for (let py = 0; py < h; py += 2) {
+              for (let px = 0; px < w; px += 2) {
+                error += Math.abs(a[(y + py) * width + x + px] - b[(y + dy + py) * width + x + dx + px]);
+                count++;
+              }
+            }
+            error = error / count + (Math.abs(dx) + Math.abs(dy)) * 0.08;
+            if (error < best) { best = error; bestX = dx; bestY = dy; }
+          };
+          for (let dy = -range; dy <= range; dy += 4) {
+            for (let dx = -range; dx <= range; dx += 4) search(dx, dy);
+          }
+          const coarseX = bestX, coarseY = bestY;
+          for (let dy = coarseY - 3; dy <= coarseY + 3; dy++) {
+            for (let dx = coarseX - 3; dx <= coarseX + 3; dx++) search(dx, dy);
+          }
+          vectors.push({ x, y, w, h, dx: bestX, dy: bestY });
+        }
+      }
+      return vectors;
+    }
+
+    function waitForVideoEvent(element, event) {
+      return new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          element.removeEventListener(event, onReady);
+          element.removeEventListener("error", onError);
+        };
+        const onReady = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error("Video frame could not be decoded")); };
+        const timer = setTimeout(() => { cleanup(); reject(new Error("Video frame decoding timed out")); }, 10000);
+        element.addEventListener(event, onReady);
+        element.addEventListener("error", onError);
+      });
+    }
+
+    async function generateMiddleFrame(frame, generation) {
+      if (!video.src || !videoFile.files?.[0] || !sourceVideoFps || sourceVideoFps.variable) {
+        throw new Error(state.language === "en" ? "A constant-FPS video with detected FPS is required." : "FPS가 확인된 고정 프레임 영상이 필요합니다.");
+      }
+      if (Math.abs(state.fps - sourceVideoFps.fps) > Math.max(0.01, sourceVideoFps.fps * 0.0001)) {
+        throw new Error(state.language === "en" ? "Set FPS to the detected source FPS first." : "먼저 FPS를 원본 영상의 감지된 FPS로 설정하세요.");
+      }
+      if (state.sourceVideoFileName && state.sourceVideoFileName !== videoFile.files[0].name) {
+        throw new Error(state.language === "en" ? "Load the original video for this session first." : "이 분석의 원본 영상을 먼저 불러오세요.");
+      }
+      const first = Math.floor(frame);
+      if ((first + 1) / state.fps >= video.duration - 0.00001) {
+        throw new Error(state.language === "en" ? "There is no following video frame." : "다음 원본 프레임이 없습니다.");
+      }
+      const sampler = document.createElement("video");
+      sampler.muted = true; sampler.playsInline = true; sampler.preload = "auto";
+      try {
+        const metadata = waitForVideoEvent(sampler, "loadedmetadata");
+        sampler.src = video.src;
+        sampler.load();
+        await metadata;
+        if (generation !== interpolationGeneration) return null;
+        if (sampler.readyState < 2) await waitForVideoEvent(sampler, "loadeddata");
+        const captures = [];
+        for (const index of [first, first + 1]) {
+          const time = Math.min((index + 0.1) / state.fps, Math.max(0, sampler.duration - 0.00001));
+          if (Math.abs(sampler.currentTime - time) > 0.000001) {
+            const seek = waitForVideoEvent(sampler, "seeked");
+            sampler.currentTime = time;
+            await seek;
+          }
+          if (generation !== interpolationGeneration) return null;
+          const canvas = document.createElement("canvas");
+          canvas.width = stage.width; canvas.height = stage.height;
+          const c = canvas.getContext("2d");
+          const dr = computeContainRect();
+          c.fillStyle = "#0b1220"; c.fillRect(0, 0, canvas.width, canvas.height);
+          c.drawImage(sampler, dr.x, dr.y, dr.w, dr.h);
+          captures.push(canvas);
+        }
+        const width = 320, height = 180;
+        const reduced = captures.map(canvas => {
+          const small = document.createElement("canvas");
+          small.width = width; small.height = height;
+          const c = small.getContext("2d", { willReadFrequently: true });
+          c.drawImage(canvas, 0, 0, width, height);
+          return c.getImageData(0, 0, width, height).data;
+        });
+        const forward = estimateBlockMotion(reduced[0], reduced[1], width, height);
+        const backward = estimateBlockMotion(reduced[1], reduced[0], width, height);
+        const warped = [forward, backward].map((vectors, i) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = stage.width; canvas.height = stage.height;
+          const c = canvas.getContext("2d");
+          c.drawImage(captures[i], 0, 0);
+          const sx = stage.width / width, sy = stage.height / height;
+          vectors.forEach(v => c.drawImage(captures[i], v.x * sx, v.y * sy, v.w * sx, v.h * sy,
+            (v.x + v.dx / 2) * sx, (v.y + v.dy / 2) * sy, v.w * sx, v.h * sy));
+          return canvas;
+        });
+        const result = document.createElement("canvas");
+        result.width = stage.width; result.height = stage.height;
+        const c = result.getContext("2d");
+        c.drawImage(warped[0], 0, 0);
+        c.globalAlpha = 0.5;
+        c.drawImage(warped[1], 0, 0);
+        return result;
+      } finally {
+        sampler.removeAttribute("src");
+        sampler.load();
+      }
+    }
+
     function seekFrame(f) {
-      const target = Math.max(0, Math.min(state.totalFrames, Math.round(f)));
+      cancelSliderSeek();
+      const generation = ++interpolationGeneration;
+      const target = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(f)));
+      const previousFrame = state.currentFrame;
+      interpolationFailure = "";
       state.currentFrame = target;
       frameSlider.value = String(target);
+      if (!Number.isInteger(target)) {
+        seekQueue = null;
+        video.pause();
+        if (frameCache.has(target)) { renderStage(); return; }
+        renderStage();
+        setStatus(state.language === "en" ? "Estimating middle frame..." : "중간 추정 프레임 생성 중...");
+        generateMiddleFrame(target, generation).then(canvas => {
+          if (!canvas || generation !== interpolationGeneration) return;
+          if (frameCache.size >= FRAME_CACHE_MAX) frameCache.delete(frameCache.keys().next().value);
+          frameCache.set(target, canvas);
+          renderStage();
+          setStatus(state.language === "en"
+            ? `Estimated frame ${target}F. Select points; the estimate may be distorted.`
+            : `${target}F 추정 화면입니다. 3점을 선택하세요. 손·클럽이 왜곡될 수 있습니다.`);
+        }).catch(error => {
+          if (generation !== interpolationGeneration) return;
+          interpolationFailure = state.language === "en" ? `Cannot estimate frame: ${error.message}` : `중간 프레임을 만들 수 없습니다: ${error.message}`;
+          setStatus(interpolationFailure);
+        });
+        return;
+      }
+      if (!Number.isInteger(previousFrame)) {
+        setStatus(state.language === "en" ? `Original frame ${target}F.` : `${target}F 원본 프레임입니다.`);
+      }
       if (frameCache.has(target)) {
         renderStage();
       }
@@ -1091,9 +1305,19 @@
       }
       renderStage();
     }
-    frameSlider.oninput = (e) => { stopAnimation(); seekFrame(Number(e.target.value)); };
-    prevFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame - 1); };
-    nextFrame.onclick = () => { stopAnimation(); seekFrame(state.currentFrame + 1); };
+    frameSlider.oninput = (e) => {
+      stopAnimation();
+      cancelSliderSeek();
+      const frame = Number(e.target.value);
+      if (Number.isInteger(frame)) seekFrame(frame);
+      else sliderSeekTimer = setTimeout(() => seekFrame(frame), 120);
+    };
+    prevFrame.onclick = () => { stopAnimation(); seekFrame(Number.isInteger(state.currentFrame) ? state.currentFrame - 1 : Math.floor(state.currentFrame)); };
+    nextFrame.onclick = () => { stopAnimation(); seekFrame(Number.isInteger(state.currentFrame) ? state.currentFrame + 1 : Math.ceil(state.currentFrame)); };
+    interpolateFrameBtn.onclick = () => {
+      stopAnimation();
+      seekFrame(Math.floor(state.currentFrame) + 0.5);
+    };
 
     function animationSegmentDuration(a, b) {
       return Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
@@ -1197,6 +1421,15 @@
     }
 
     function recordPointAtStageCoords(cx, cy) {
+      if (!hasUsableCurrentFrame()) return;
+      if (getSlotFrame(state.activeSlot) !== state.currentFrame ||
+          (state.slotData[state.activeSlot] && state.slotData[state.activeSlot].frame !== state.currentFrame)) {
+        const s = SLOTS[state.activeSlot];
+        if (state.lastResult) invalidateResult();
+        state.slotData[state.activeSlot] = { slot: s.key, name: s.name, frame: state.currentFrame };
+        state.activePt = "p0";
+        syncSlotFrame(state.activeSlot, state.currentFrame);
+      }
       const [wx, wy] = stageToWorld(cx, cy);
       const dr = state.drawRect;
       const nx = Math.max(0, Math.min(1, (wx - dr.x) / Math.max(1, dr.w)));
@@ -1270,7 +1503,12 @@
       if (!state.isDragging) return;
       state.isDragging = false;
       if (!state.dragMoved && e.button !== 2) {
-        stopAnimation();
+        if (state.animRunning) {
+          stopAnimation();
+          seekFrame(state.currentFrame);
+          setStatus(state.language === "en" ? "Animation stopped. Select points on the displayed frame." : "애니메이션을 중지했습니다. 화면이 표시되면 점을 선택하세요.");
+          return;
+        }
         const [cx, cy] = getCanvasCoords(e);
         recordPointAtStageCoords(cx, cy);
       }
@@ -1376,7 +1614,7 @@
         const cached = frameCache.get(state.currentFrame);
         if (cached) {
           offCtx.drawImage(cached, 0, 0);
-        } else if (video.readyState >= 2) {
+        } else if (Number.isInteger(state.currentFrame) && video.readyState >= 2) {
           offCtx.drawImage(video, dr.x, dr.y, dr.w, dr.h);
         }
       }
@@ -1402,7 +1640,8 @@
       // 3) Draw magnified cursor loupe
       drawLoupeOverlay();
 
-      frameInfo.textContent = `F: ${state.currentFrame} / ${state.totalFrames}`;
+      const estimated = !Number.isInteger(state.currentFrame);
+      frameInfo.textContent = `F: ${state.currentFrame} / ${state.totalFrames}${estimated ? (state.language === "en" ? " · estimated" : " · 추정") : ""}`;
       updateGuide();
     }
     showAllOverlay.onchange = renderStage; showTrailPath.onchange = renderStage; fixedShaftLen.onchange = renderStage;
@@ -1460,18 +1699,18 @@
       }
       const t1Unw = unwrapDegrees(rawT1), useGuard = useDfGuard.checked;
       const series = rows.map((r, i) => {
-        if (i === 0) return { slot: r.slot, name: r.name, frame: r.frame, df: 0, df_eff: 0, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: 0, d_theta2: 0, w1_deg_s: 0, w2_deg_s: 0 };
+        if (i === 0) return { slot: r.slot, name: r.name, frame: r.frame, frame_source: Number.isInteger(r.frame) ? "original" : "estimated", df: 0, df_eff: 0, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: 0, d_theta2: 0, w1_deg_s: 0, w2_deg_s: 0 };
         const minGuard = state.fps <= 60 ? 2 : 4;
-        const dfRaw = Math.max(1, r.frame - rows[i - 1].frame), dfEff = useGuard ? Math.max(minGuard, dfRaw) : dfRaw;
+        const dfRaw = Math.max(0.5, r.frame - rows[i - 1].frame), dfEff = useGuard ? Math.max(minGuard, dfRaw) : dfRaw;
         const dtS = dfEff / state.fps, d1 = (t1Unw[i] - t1Unw[i - 1]) / dfEff, d2 = (theta2Arr[i] - theta2Arr[i - 1]) / dfEff;
-        return { slot: r.slot, name: r.name, frame: r.frame, df: dfRaw, df_eff: dfEff, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: d1, d_theta2: d2, w1_deg_s: Math.abs(d1 * dfEff) / dtS, w2_deg_s: Math.abs(d2 * dfEff) / dtS };
+        return { slot: r.slot, name: r.name, frame: r.frame, frame_source: Number.isInteger(r.frame) ? "original" : "estimated", df: dfRaw, df_eff: dfEff, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: d1, d_theta2: d2, w1_deg_s: Math.abs(d1 * dfEff) / dtS, w2_deg_s: Math.abs(d2 * dfEff) / dtS };
       });
       if (warnings.length) { warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show"); } else { warnBox.classList.remove("show"); }
 
       const eps = 1e-3;
       const maxW1 = Math.max(...series.map(s => s.w1_deg_s), eps), maxW2 = Math.max(...series.map(s => s.w2_deg_s), eps);
       const W_peak_ratio = maxW2 / maxW1;
-      const span_frames = Math.max(1, series[series.length - 1].frame - series[0].frame);
+      const span_frames = Math.max(0.5, series[series.length - 1].frame - series[0].frame);
       const span_sec = span_frames / state.fps;
       const s0 = series.find(s => s.slot === "S0"), s2 = series.find(s => s.slot === "S2");
       const s3 = series.find(s => s.slot === "S3"), s4 = series.find(s => s.slot === "S4");
@@ -1506,22 +1745,24 @@
       const angle_lag_gate = s2RetentionGate * s3LagGate;
       const angle_score_10 = Math.max(0, Math.min(10, angle_score_raw_10 * angle_lag_gate));
 
-      const df_s0_s2 = Math.max(1, s2.frame - s0.frame);
-      const df_s0_s3 = Math.max(1, s3.frame - s0.frame);
-      const df_s3_s5 = Math.max(1, s5.frame - s3.frame);
+      const df_s0_s2 = Math.max(0.5, s2.frame - s0.frame);
+      const df_s0_s3 = Math.max(0.5, s3.frame - s0.frame);
+      const df_s3_s5 = Math.max(0.5, s5.frame - s3.frame);
       const frame_ratio_pre_post = df_s0_s2 / df_s3_s5;
       const frame_ratio_post_pre = df_s3_s5 / df_s0_s2;
       const frame_share_pre = df_s0_s2 / Math.max(1, df_s0_s2 + df_s3_s5);
       const frame_ratio_s3_s5_s0_s3 = df_s3_s5 / df_s0_s3;
-      const ratio_score_10 = 10 * clamp01((0.5 - frame_ratio_s3_s5_s0_s3) / 0.2);
+      const ratio_score_10 = frame_ratio_s3_s5_s0_s3 <= 0.5
+        ? 3 + 7 * clamp01((0.5 - frame_ratio_s3_s5_s0_s3) / 0.2)
+        : 3 * clamp01((0.6 - frame_ratio_s3_s5_s0_s3) / 0.1);
       const omega_ratio_score_10 = Math.min(1, Math.max(0, W_peak_ratio / 1.5)) * 10;
 
-      const whip_score_raw_10 = Number((angle_score_10 * 0.5 + ratio_score_10 * 0.5).toFixed(1));
+      const whip_score_raw_10 = Number((angle_score_10 * 0.7 + ratio_score_10 * 0.3).toFixed(1));
       const whip_score_10 = Number(Math.max(0, Math.min(10, whip_score_raw_10)).toFixed(1));
 
       state.lastResult = {
-        version: "26.1219-f-v8.3",
-        scoring_mode: EQUAL_WEIGHT_SCORING_MODE,
+        version: "26.1219-f-v8.5",
+        scoring_mode: RELAXED_FRAME_RATIO_SCORING_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
@@ -1591,13 +1832,13 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      const omegaIsReference = [EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
+      const omegaIsReference = [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
       omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
       omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
-      phaseSummary.innerHTML = [EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
-        ? `<b>${res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "V8.3 직선 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S2 래그 유지:</b> 피크 ${m.lag_peak_theta2?.toFixed(1) ?? "-"}° · S2 ${m.lag_s2_theta2?.toFixed(1) ?? "-"}° · 이탈 ${m.lag_spread_theta2?.toFixed(1) ?? "-"}°<br><b>S3 손 허리위치 래그 게이트:</b> ${(m.lag_s3_gate * 100).toFixed(1)}% · S2 유지 ${(m.lag_s2_retention_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (30% 만점·50% 0점):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
+      phaseSummary.innerHTML = [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
+        ? `<b>${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "V8.5 구간 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === ANGLE_70_FRAME_30_SCORING_MODE ? "이전 V8.4 직선 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "이전 V8.3 직선 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S2 래그 유지:</b> 피크 ${m.lag_peak_theta2?.toFixed(1) ?? "-"}° · S2 ${m.lag_s2_theta2?.toFixed(1) ?? "-"}° · 이탈 ${m.lag_spread_theta2?.toFixed(1) ?? "-"}°<br><b>S3 손 허리위치 래그 게이트:</b> ${(m.lag_s3_gate * 100).toFixed(1)}% · S2 유지 ${(m.lag_s2_retention_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "30% 만점·50% 3점·60% 0점" : "30% 만점·50% 0점"}):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === CALIBRATED_V8_SCORING_MODE
         ? `<b>이전 V8 가우스 보간 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE
@@ -1619,7 +1860,7 @@
         : res.scoring_mode === LEGACY_FRAME_RATIO_MODE
         ? `<b>이전 저장 점수(각도 50% + 속도 50%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} (프레임 비율 ${m.ratio_score_10.toFixed(1)} + 각속도비 ${m.omega_ratio_score_10.toFixed(1)}, 각 50%)<br>각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`
         : `<b>이전 저장 점수(원본 산식):</b> 각도 ${m.angle_score_10.toFixed(1)} / 속도 ${m.vel_score_10.toFixed(1)} &nbsp;|&nbsp; 래그 ${m.lag_build_deg.toFixed(1)}° · 방출낙차 ${m.release_drop_deg.toFixed(1)}° · 각속도비 ${m.ref_W_peak_ratio.toFixed(2)}`;
-      seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
+      seriesBody.innerHTML = res.series.map(r => `<tr><td style="text-align:center;">${r.slot}</td><td style="text-align:center;">${r.frame}${Number.isInteger(r.frame) ? "" : (state.language === "en" ? " (estimated)" : " (추정)")}</td><td style="text-align:center;">${r.df}</td><td>${r.theta1_unwrap.toFixed(1)}</td><td>${r.theta2.toFixed(1)}</td><td>${r.w1_deg_s.toFixed(0)}</td><td>${r.w2_deg_s.toFixed(0)}</td></tr>`).join("");
       mapList.innerHTML = SLOTS.map(s => {
         const row = res.series.find(r => r.slot === s.key);
         const role = state.language === "en" ? s.roleEn : s.role;
@@ -1719,6 +1960,9 @@
           return;
         }
         fpsDetectionId++;
+        cancelSliderSeek();
+        interpolationGeneration++;
+        frameCache.clear();
         stopAnimation();
         const savedSession = result.session;
         state.sourceVideoFileName = savedSession?.videoFileName ?? "";
@@ -1762,7 +2006,7 @@
         });
         const canRecalculateSavedResult = !!savedSession && requiredSavedSlotsPresent &&
           orderedSavedSlots.every((slot, i) => i === 0 || slot.frame > orderedSavedSlots[i - 1].frame);
-        const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== EQUAL_WEIGHT_SCORING_MODE;
+        const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== RELAXED_FRAME_RATIO_SCORING_MODE;
         if (scoringNeedsRefresh) recalculate(false);
         const displayedResult = state.lastResult || result;
         completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 임팩효율 점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
@@ -1798,14 +2042,15 @@
       const result = {
         ...state.lastResult,
         session: {
-          version: 1,
+          version: [state.currentFrame, ...state.slotData.filter(Boolean).map(slot => slot.frame)]
+            .some(frame => !Number.isInteger(frame)) ? 2 : 1,
           videoFileName: sourceVideoFileName(),
           totalFrames: state.totalFrames,
           currentFrame: state.currentFrame,
           activeSlot: state.activeSlot,
           analysisDone: state.analysisDone,
           slots: state.slotData.map((slot, i) => slot
-            ? { ...slot, slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i) }
+            ? { ...slot, slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i), frame_source: Number.isInteger(getSlotFrame(i)) ? "original" : "estimated" }
             : null),
           slotLocked: [...state.slotLocked],
           chartMode: state.chartMode,
