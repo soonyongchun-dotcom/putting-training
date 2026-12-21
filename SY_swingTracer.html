@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SY-GSAP · RTMPose 듀얼 뷰어 (최종)</title>
+  <title>SY-GSAP · RTMPose 듀얼 뷰어 ver 26.1219-f-ad</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -148,7 +148,7 @@
 </head>
 <body>
   <header>
-    <h1>SY-GSAP · RTMPose 듀얼 뷰어 (최종)</h1>
+    <h1>SY-GSAP · RTMPose 듀얼 뷰어 ver 26.1219-f-ad</h1>
     <div class="controls">
       <button type="button" id="pickFo" class="btn-fo">정면 영상 선택</button>
       <input type="file" id="foInput" accept="video/*,.mp4,.mov,.webm" hidden />
@@ -156,6 +156,9 @@
       <input type="file" id="dtlInput" accept="video/*,.mp4,.mov,.webm" hidden />
       <button type="button" id="syncPlayBtn" class="primary">▶ 양쪽 동시 재생</button>
       <button type="button" id="syncStopBtn">■ 양쪽 정지</button>
+      <button type="button" id="saveProjectBtn" title="영상과 분석 상태를 하나의 JSON 파일로 저장합니다. 파일 크기가 클 수 있습니다.">작업 JSON 저장</button>
+      <button type="button" id="loadProjectBtn">작업 JSON 불러오기</button>
+      <input type="file" id="projectInput" accept=".json,application/json" hidden />
       <label style="font-size:12.5px; display:inline-flex; align-items:center; gap:5px; margin-left:4px;">
         <input type="checkbox" id="poseToggle" checked /> RTMPose 랜드마크
       </label>
@@ -169,6 +172,7 @@
   </header>
 
   <div class="status" id="status">엔진 초기화 중 (A·B 독립 인스턴스 생성)...</div>
+  <div class="status">작업 JSON에는 영상도 포함되어 파일 크기가 클 수 있으며, 불러온 영상은 정지 상태로 표시됩니다.</div>
 
   <main class="grid">
     <section class="card role-fo" id="slotACard">
@@ -414,11 +418,11 @@
         slider: document.getElementById(`${p}Slider`),
         frameInfo: document.getElementById(`${p}FrameInfo`),
         eventBar: document.getElementById(`${p}EventBar`),
-        hasVideo: false, objectUrl: "",
-        fps: 60, fpsManual: null, totalFrames: 0, fpsDetected: false, fpsSamples: [], lastMediaTime: -1, lastPresented: -1,
+        hasVideo: false, objectUrl: "", sourceFile: null, pendingRestore: null,
+        fps: 60, fpsManual: null, totalFrames: 0, fpsDetected: false, fpsSamples: [], lastMediaTime: -1, lastPresented: -1, resumeFpsDetection: false,
         zoom: 1, panX: 0, panY: 0, dragging: false, dragStartX: 0, dragStartY: 0, startPanX: 0, startPanY: 0,
-        isPlaying: false, isAutoScanning: false, scanCompleted: false, rafId: null,
-        pendingSeekFrame: null, targetSeekFrame: null, seekSeq: 0, lastRenderedFrame: -1, lastMatchedPoseFrame: null,
+        isPlaying: false, isAutoScanning: false, resumeAutoScan: false, scanCompleted: false, rafId: null,
+        pendingSeekFrame: null, targetSeekFrame: null, seekSeq: 0, detectOnSeek: true, lastRenderedFrame: -1, lastMatchedPoseFrame: null,
         trailByFrame: new Map(), finalHandTrail: [], swingRange: null, addressAnchor: null,
         poseCache: new Map(), lastValidPose: null, hist: [],
         landmarker: null, lastTs: 1,
@@ -740,7 +744,8 @@
       const safeTitle = (userInput.trim() || defaultName).replace(/\.pdf$/i, "");
       const win = window.open("", "_blank", "width=960,height=780");
       if (!win) { alert("팝업 차단을 해제한 뒤 다시 시도해 주세요."); return; }
-      win.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${safeTitle}</title>
+      const esc = value => String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+      win.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(safeTitle)}</title>
         <style>
           body{font-family:"Noto Sans KR",system-ui,sans-serif;margin:24px;color:#0f172a;}
           h1{font-size:20px;margin:0 0 6px;} .meta{font-size:12px;color:#475569;margin-bottom:14px;}
@@ -751,19 +756,19 @@
           .interp{margin-top:12px;padding:10px 12px;background:#f8fafc;border-left:4px solid #0284c7;font-size:13px;line-height:1.5;}
           @media print { @page { margin: 14mm; } }
         </style></head><body>
-        <h1>SY-GSAP 스윙 분석 리포트 (${r.slotLabel} · ${r.sideLabel})</h1>
-        <div class="meta">파일: ${r.fileName} | 기준: ${r.refLabel} | 일시: ${r.timestamp}</div>
-        <img src="${r.graphDataUrl}" alt="궤적 그래프" />
+        <h1>SY-GSAP 스윙 분석 리포트 (${esc(r.slotLabel)} · ${esc(r.sideLabel)})</h1>
+        <div class="meta">파일: ${esc(r.fileName)} | 기준: ${esc(r.refLabel)} | 일시: ${esc(r.timestamp)}</div>
+        <img src="${esc(r.graphDataUrl)}" alt="궤적 그래프" />
         <div class="cards">
-          <div class="card"><div class="lbl">BS : DS 템포비</div><div class="val">${r.tempoRatio} : 1</div><div class="lbl">BS ${r.bsTime}s(${r.bsFrames}F) / DS ${r.dsTime}s(${r.dsFrames}F)</div></div>
-          <div class="card"><div class="lbl">${r.secondLabel}</div><div class="val">${r.secondVal}</div></div>
-          <div class="card"><div class="lbl">PS_LHIP 손중심 ΔX</div><div class="val">${r.followDxPct}</div><div class="lbl">${r.refLabel}</div></div>
+          <div class="card"><div class="lbl">BS : DS 템포비</div><div class="val">${esc(r.tempoRatio)} : 1</div><div class="lbl">BS ${esc(r.bsTime)}s(${esc(r.bsFrames)}F) / DS ${esc(r.dsTime)}s(${esc(r.dsFrames)}F)</div></div>
+          <div class="card"><div class="lbl">${esc(r.secondLabel)}</div><div class="val">${esc(r.secondVal)}</div></div>
+          <div class="card"><div class="lbl">PS_LHIP 손중심 ΔX</div><div class="val">${esc(r.followDxPct)}</div><div class="lbl">${esc(r.refLabel)}</div></div>
         </div>
         <table><thead><tr><th>표시선</th><th>프레임</th><th>어깨 ΔX%</th><th>어깨 ΔY%</th><th>코어 ΔX%</th><th>코어 ΔY%</th></tr></thead>
-        <tbody>${r.rows.map(row => `<tr><td>${row.key} (${row.short})</td><td>F${row.frame}</td><td>${row.shDx}</td><td>${row.shDy}</td><td>${row.pvDx}</td><td>${row.pvDy}</td></tr>`).join("")}</tbody></table>
-        <div class="interp"><strong>해석 요약:</strong> ${r.interpText}</div>
-        <script>window.onload=()=>setTimeout(()=>{window.print();},250);<\/script>
+        <tbody>${r.rows.map(row => `<tr><td>${esc(row.key)} (${esc(row.short)})</td><td>F${esc(row.frame)}</td><td>${esc(row.shDx)}</td><td>${esc(row.shDy)}</td><td>${esc(row.pvDx)}</td><td>${esc(row.pvDy)}</td></tr>`).join("")}</tbody></table>
+        <div class="interp"><strong>해석 요약:</strong> ${esc(r.interpText)}</div>
       </body></html>`);
+      win.onload = () => setTimeout(() => win.print(), 250);
       win.document.close();
     }
 
@@ -1003,7 +1008,9 @@
     async function startViewPlay(view, autoScan = false) {
       if (!view.hasVideo) return;
       view.pendingSeekFrame = null; view.targetSeekFrame = null; view.seekSeq++;
-      view.isPlaying = true; view.isAutoScanning = autoScan; view.playBtn.textContent = "❚❚ 정지";
+      if (view.resumeFpsDetection && !view.fpsDetected && !view.fpsManual) startFpsAutoDetect(view);
+      view.resumeFpsDetection = false;
+      view.isPlaying = true; view.isAutoScanning = autoScan || view.resumeAutoScan; view.resumeAutoScan = false; view.playBtn.textContent = "❚❚ 정지";
       if (autoScan || view.video.ended || view.video.currentTime >= (view.video.duration || 0) - 0.02) {
         view.video.currentTime = 0; view.poseCache.clear(); view.trailByFrame.clear(); view.finalHandTrail = []; view.swingRange = null; view.addressAnchor = null; view.scanCompleted = false; view.hist = []; view.lastMatchedPoseFrame = null;
       }
@@ -1016,17 +1023,18 @@
       if (view.hasVideo) view.video.pause();
       if (shouldRender) renderView(view, false);
     }
-    function seekViewFrame(view, frameIdx) {
+    function seekViewFrame(view, frameIdx, detect = true) {
       if (!view.hasVideo || !Number.isFinite(view.video.duration) || view.video.duration <= 0) return;
       const clamped = Math.max(0, Math.min(view.totalFrames, Math.round(frameIdx)));
+      view.detectOnSeek = detect;
       view.pendingSeekFrame = clamped; view.targetSeekFrame = clamped;
       const seq = ++view.seekSeq;
       const targetTime = Math.min((clamped + 0.01) / view.fps, Math.max(0, view.video.duration - 0.001));
       const sameTime = Math.abs((view.video.currentTime || 0) - targetTime) < 0.0005;
       view.video.currentTime = targetTime;
-      renderView(view, sameTime && !view.scanCompleted, clamped);
+      renderView(view, detect && sameTime && !view.scanCompleted, clamped);
       if (sameTime) { view.pendingSeekFrame = null; return; }
-      setTimeout(() => { if (seq === view.seekSeq && !view.isPlaying && view.targetSeekFrame === clamped) renderView(view, !view.scanCompleted, clamped); }, 140);
+      setTimeout(() => { if (seq === view.seekSeq && !view.isPlaying && view.targetSeekFrame === clamped) renderView(view, detect && !view.scanCompleted, clamped); }, 140);
     }
 
     function bindZoomAndPan(view) {
@@ -1046,11 +1054,209 @@
       view.graphCanvas.addEventListener("wheel", (e) => { e.preventDefault(); setGraphScale(view.graphScale + (e.deltaY < 0 ? 0.3 : -0.3)); }, { passive: false });
     }
 
-    function loadFileIntoSlot(view, file, role) {
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("영상 파일을 읽을 수 없습니다."));
+        reader.onabort = () => reject(new Error("영상 파일 읽기가 취소되었습니다."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function captureViewState(view) {
+      return {
+        role: view.role, frame: view.hasVideo ? getCurrentLockedFrame(view) : 0,
+        fps: view.fps, fpsManual: view.fpsManual, fpsDetected: view.fpsDetected, fpsBadge: view.fpsBadge.textContent,
+        zoom: view.zoom, panX: view.panX, panY: view.panY,
+        graphMode: view.graphMode, graphNorm: view.graphNorm, graphScale: view.graphScale,
+        showHand: view.showHandEl.checked, showShoulder: view.showShoulderEl.checked, showPelvis: view.showPelvisEl.checked,
+        events: view.events.map(({ key, frame, locked }) => ({ key, frame, locked })),
+        selectedEventKey: view.selectedEventKey, scanCompleted: view.scanCompleted, resumeAutoScan: view.resumeAutoScan,
+        poseCache: [...view.poseCache], trailByFrame: [...view.trailByFrame],
+        finalHandTrail: view.finalHandTrail, swingRange: view.swingRange, addressAnchor: view.addressAnchor,
+        lastValidPose: view.lastValidPose, hist: view.hist,
+        lastAnalysisReport: view.lastAnalysisReport, analysisOpen: view.analysisPanel.open,
+        analysis: {
+          ref: view.refInfoEl.textContent, interp: view.analysisInterpEl.textContent,
+          metrics: [...view.analysisMetricsEl.querySelectorAll(".metric-card")].map(card =>
+            [...card.children].map(el => ({ className: el.className, text: el.textContent }))),
+          table: [...view.shiftTableEl.rows].map(row =>
+            [...row.cells].map(cell => ({ tag: cell.tagName, text: cell.textContent }))),
+        },
+      };
+    }
+
+    function restoreViewState(view, saved) {
+      applyViewRole(view, saved.role);
+      view.fps = saved.fps; view.fpsManual = saved.fpsManual; view.fpsDetected = saved.fpsDetected;
+      view.resumeFpsDetection = view.hasVideo && !saved.fpsDetected && !saved.fpsManual;
+      view.fpsSelect.value = saved.fpsManual === null ? "auto" : String(saved.fpsManual);
+      view.fpsBadge.textContent = saved.fpsBadge;
+      view.zoom = saved.zoom; view.panX = saved.panX; view.panY = saved.panY;
+      view.zoomVal.textContent = `${Math.round(view.zoom * 100)}%`;
+      view.graphMode = saved.graphMode; view.graphNorm = saved.graphNorm; view.graphScale = saved.graphScale;
+      view.graphValEl.textContent = `${view.graphScale.toFixed(1)}x`;
+      view.mode2DBtn.classList.toggle("active", view.graphMode === "2d");
+      view.modeXYBtn.classList.toggle("active", view.graphMode === "xy");
+      view.normSameBtn.classList.toggle("active", view.graphNorm === "same");
+      view.normEachBtn.classList.toggle("active", view.graphNorm === "each");
+      view.showHandEl.checked = saved.showHand; view.showShoulderEl.checked = saved.showShoulder; view.showPelvisEl.checked = saved.showPelvis;
+      view.events = EVENT_DEFS.map((def, i) => ({ ...def, frame: saved.events[i].frame, locked: saved.events[i].locked }));
+      view.selectedEventKey = saved.selectedEventKey; view.scanCompleted = saved.scanCompleted; view.resumeAutoScan = saved.resumeAutoScan;
+      view.poseCache = new Map(saved.poseCache); view.trailByFrame = new Map(saved.trailByFrame);
+      view.finalHandTrail = saved.finalHandTrail; view.swingRange = saved.swingRange; view.addressAnchor = saved.addressAnchor;
+      view.lastValidPose = saved.lastValidPose; view.hist = saved.hist;
+      view.lastAnalysisReport = saved.lastAnalysisReport; view.analysisPanel.open = saved.analysisOpen;
+      view.refInfoEl.textContent = saved.analysis.ref; view.analysisInterpEl.textContent = saved.analysis.interp;
+      view.analysisMetricsEl.replaceChildren();
+      for (const fields of saved.analysis.metrics) {
+        const card = document.createElement("div"); card.className = "metric-card";
+        for (const field of fields) {
+          const el = document.createElement("div"); el.className = field.className; el.textContent = field.text; card.appendChild(el);
+        }
+        view.analysisMetricsEl.appendChild(card);
+      }
+      view.shiftTableEl.replaceChildren();
+      for (const cells of saved.analysis.table) {
+        const row = view.shiftTableEl.insertRow();
+        for (const cell of cells) {
+          const el = document.createElement(cell.tag === "TH" ? "th" : "td"); el.textContent = cell.text; row.appendChild(el);
+        }
+      }
+      if (view.lastAnalysisReport && view.lastAnalysisReport.graphDataUrl) {
+        view.snapPreviewEl.src = view.lastAnalysisReport.graphDataUrl; view.snapPreviewEl.style.display = "block";
+      } else {
+        view.snapPreviewEl.removeAttribute("src"); view.snapPreviewEl.style.display = "none";
+      }
+      updateTotalFrames(view); renderEventBar(view);
+      if (view.hasVideo) seekViewFrame(view, saved.frame, false);
+      else renderView(view, false);
+    }
+
+    function validateProject(project) {
+      const validNumber = n => typeof n === "number" && Number.isFinite(n);
+      const validPoint = p => p && validNumber(p.x) && validNumber(p.y);
+      const validPose = p => p && JOINTS.every(j => validPoint(p[j.id]));
+      const validCenters = c => c && ["hand", "shoulder", "pelvis"].every(k => validPoint(c[k]));
+      const validMap = (map, check) => Array.isArray(map) && map.every(entry =>
+        Array.isArray(entry) && entry.length === 2 && Number.isInteger(entry[0]) && entry[0] >= 0 && check(entry[1]));
+      const validBool = v => typeof v === "boolean";
+      const validText = v => typeof v === "string";
+      if (!project || project.format !== "SY-SwingTracer" || project.version !== 1 ||
+          !Number.isInteger(project.nextSlotIndex) || project.nextSlotIndex < 0 ||
+          !project.toggles || !["pose", "trail", "pin"].every(k => validBool(project.toggles[k])) ||
+          !Array.isArray(project.slots) || project.slots.length !== 2) throw new Error("지원하지 않는 작업 파일입니다.");
+      for (const s of project.slots) {
+        const a = s && s.analysis;
+        if (!s || !["fo", "dtl"].includes(s.role) || !Number.isInteger(s.frame) || s.frame < 0 ||
+            !validNumber(s.fps) || s.fps <= 0 || ![null, 30, 60, 120, 240].includes(s.fpsManual) ||
+            !validBool(s.fpsDetected) || !validText(s.fpsBadge) || !validNumber(s.zoom) || s.zoom < 1 || s.zoom > 4 ||
+            !validNumber(s.panX) || !validNumber(s.panY) || !["2d", "xy"].includes(s.graphMode) ||
+            !["same", "each"].includes(s.graphNorm) || !validNumber(s.graphScale) || s.graphScale < 0.5 || s.graphScale > 8 ||
+            !["showHand", "showShoulder", "showPelvis", "scanCompleted", "resumeAutoScan", "analysisOpen"].every(k => validBool(s[k])) ||
+            !Array.isArray(s.events) || s.events.length !== EVENT_DEFS.length ||
+            !s.events.every((e, i) => e && e.key === EVENT_DEFS[i].key && Number.isInteger(e.frame) && e.frame >= 0 && validBool(e.locked)) ||
+            !EVENT_DEFS.some(e => e.key === s.selectedEventKey) ||
+            !validMap(s.poseCache, validPose) || !validMap(s.trailByFrame, validCenters) ||
+            !Array.isArray(s.finalHandTrail) || !s.finalHandTrail.every(p => p && Number.isInteger(p.f) && p.f >= 0 &&
+              ["x", "y", "sy", "hipy", "flatS", "speed"].every(k => validNumber(p[k])) &&
+              ["hand", "shoulder", "pelvisCenter", "rHip", "lHip", "neck", "pelvis"].every(k => validPoint(p[k]))) ||
+            !(s.swingRange === null || (s.swingRange && Number.isInteger(s.swingRange.startF) && Number.isInteger(s.swingRange.endF))) ||
+            !(s.addressAnchor === null || (s.addressAnchor && Number.isInteger(s.addressAnchor.frame) &&
+              ["x", "y", "sy", "hipy"].every(k => validNumber(s.addressAnchor[k])) && validPoint(s.addressAnchor.pelvis))) ||
+            !(s.lastValidPose === null || validPose(s.lastValidPose)) || !Array.isArray(s.hist) || !s.hist.every(validPose) ||
+            !(s.lastAnalysisReport === null || (typeof s.lastAnalysisReport === "object" &&
+              typeof s.lastAnalysisReport.graphDataUrl === "string" && s.lastAnalysisReport.graphDataUrl.startsWith("data:image/png;base64,") &&
+              Array.isArray(s.lastAnalysisReport.rows) && s.lastAnalysisReport.rows.every(row => row && typeof row === "object"))) ||
+            !a || !validText(a.ref) || !validText(a.interp) ||
+            !Array.isArray(a.metrics) || !a.metrics.every(card => Array.isArray(card) && card.every(f => f && validText(f.className) && validText(f.text))) ||
+            !Array.isArray(a.table) || !a.table.every(row => Array.isArray(row) && row.every(c => c && ["TH", "TD"].includes(c.tag) && validText(c.text))) ||
+            !(s.video === null || (s.video && validText(s.video.name) && validText(s.video.type) &&
+              validNumber(s.video.lastModified) && Number.isInteger(s.video.size) && s.video.size > 0 &&
+              validText(s.video.data) && /^data:[^,]*;base64,/i.test(s.video.data)))) {
+          throw new Error("작업 파일의 영상 또는 분석 데이터가 올바르지 않습니다.");
+        }
+      }
+    }
+
+    async function saveProject() {
+      slots.forEach(view => {
+        view.resumeAutoScan = view.resumeAutoScan || (view.isPlaying && view.isAutoScanning);
+        stopViewPlay(view, false);
+      });
+      const project = {
+        format: "SY-SwingTracer", version: 1, nextSlotIndex,
+        toggles: Object.fromEntries(["pose", "trail", "pin"].map(k => [k, document.getElementById(`${k}Toggle`).checked])),
+        slots: slots.map(view => ({ ...captureViewState(view), video: null })),
+      };
+      const files = slots.map(view => view.sourceFile);
+      for (let i = 0; i < slots.length; i++) {
+        if (slots[i].hasVideo && !files[i]) throw new Error(`${slots[i].slotLabel}의 원본 영상을 읽을 수 없습니다.`);
+      }
+      statusEl.textContent = "영상과 작업 내용을 JSON으로 저장하는 중입니다. 파일이 클 경우 시간이 걸릴 수 있습니다.";
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file) project.slots[i].video = { name: file.name, type: file.type, lastModified: file.lastModified, size: file.size, data: await readFileAsDataUrl(file) };
+      }
+      const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = `SY-SwingTracer_${new Date().toISOString().slice(0, 10)}.json`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = "작업 JSON 저장 완료 — 영상과 분석 내용이 포함되었습니다.";
+    }
+
+    async function loadProject(file) {
+      const project = JSON.parse(await file.text());
+      validateProject(project);
+      const files = await Promise.all(project.slots.map(async saved => {
+        if (!saved.video) return null;
+        const response = await fetch(saved.video.data);
+        if (!response.ok) throw new Error("저장된 영상을 읽을 수 없습니다.");
+        const blob = await response.blob();
+        if (blob.size !== saved.video.size) throw new Error("저장된 영상이 손상되었습니다.");
+        return new File([blob], saved.video.name, { type: saved.video.type, lastModified: saved.video.lastModified });
+      }));
+      statusEl.textContent = "작업 내용을 복원하는 중입니다.";
+      nextSlotIndex = project.nextSlotIndex;
+      for (const key of ["pose", "trail", "pin"]) document.getElementById(`${key}Toggle`).checked = project.toggles[key];
+      const results = await Promise.allSettled(slots.map((view, i) => {
+        if (files[i]) {
+          return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+              if (view.pendingRestore === pending) view.pendingRestore = null;
+              reject(new Error(`${view.slotLabel}의 영상 복원 시간이 초과되었습니다.`));
+            }, 30000);
+            const pending = {
+              state: project.slots[i],
+              resolve: () => { clearTimeout(timer); resolve(); },
+              reject: error => { clearTimeout(timer); reject(error); },
+            };
+            try { loadFileIntoSlot(view, files[i], project.slots[i].role, pending); }
+            catch (error) { clearTimeout(timer); reject(error); }
+          });
+        }
+        stopViewPlay(view, false);
+        if (view.objectUrl) URL.revokeObjectURL(view.objectUrl);
+        view.objectUrl = ""; view.sourceFile = null; view.hasVideo = false; view.hasSnap = false; view.pendingRestore = null;
+        view.video.removeAttribute("src"); view.video.load();
+        view.fileBadge.textContent = "파일 없음"; view.fileBadge.title = "파일 미선택";
+        view.totalFrames = 0; view.slider.max = "100"; view.slider.value = "0"; view.frameInfo.textContent = "F: 0 / 0 (L:-)";
+        restoreViewState(view, project.slots[i]);
+        return Promise.resolve();
+      }));
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) throw failed.reason;
+      statusEl.textContent = "작업 JSON 불러오기 완료 — 영상은 정지 상태로 복원되었습니다.";
+    }
+
+    function loadFileIntoSlot(view, file, role, restoreState = null) {
       stopViewPlay(view, false);
       applyViewRole(view, role);
       if (view.objectUrl) URL.revokeObjectURL(view.objectUrl);
       view.objectUrl = URL.createObjectURL(file);
+      view.sourceFile = file; view.pendingRestore = restoreState;
+      view.resumeAutoScan = false; view.resumeFpsDetection = false;
       view.fileBadge.textContent = file.name; view.fileBadge.title = file.name;
       view.hasVideo = true; view.hasSnap = false; view.pendingSeekFrame = null; view.targetSeekFrame = null; view.lastMatchedPoseFrame = null; view.seekSeq++;
       view.poseCache.clear(); view.trailByFrame.clear(); view.finalHandTrail = []; view.swingRange = null; view.addressAnchor = null; view.scanCompleted = false; view.hist = []; view.lastValidPose = null;
@@ -1070,14 +1276,28 @@
       view.normEachBtn.onclick = () => { view.graphNorm = "each"; view.normEachBtn.classList.add("active"); view.normSameBtn.classList.remove("active"); renderTrajectoryGraph(view, view.lastRenderedFrame || 0); };
       view.analyzeBtn.onclick = () => runSnapshotAnalysis(view);
       view.pdfBtn.onclick = () => exportReportToPdf(view);
-      view.video.addEventListener("loadedmetadata", () => { startFpsAutoDetect(view); updateTotalFrames(view); renderEventBar(view); seekViewFrame(view, 0); startViewPlay(view, true); });
+      view.video.addEventListener("loadedmetadata", () => {
+        if (view.pendingRestore) {
+          const pending = view.pendingRestore; view.pendingRestore = null;
+          try { restoreViewState(view, pending.state); pending.resolve(); }
+          catch (error) { pending.reject(error); }
+          return;
+        }
+        startFpsAutoDetect(view); updateTotalFrames(view); renderEventBar(view); seekViewFrame(view, 0); startViewPlay(view, true);
+      });
+      view.video.addEventListener("error", () => {
+        if (view.pendingRestore) {
+          const pending = view.pendingRestore; view.pendingRestore = null;
+          pending.reject(new Error(`${view.slotLabel}의 저장된 영상을 열 수 없습니다.`));
+        }
+      });
       view.video.addEventListener("seeked", () => {
         if (view.isPlaying) return;
         const seq = view.seekSeq, target = view.targetSeekFrame;
         const finishDraw = () => {
           if (seq !== view.seekSeq || view.isPlaying) return;
           const drawFrame = Number.isInteger(target) ? target : Math.max(0, Math.round((view.video.currentTime || 0) * view.fps));
-          renderView(view, !view.scanCompleted, drawFrame);
+          renderView(view, view.detectOnSeek && !view.scanCompleted, drawFrame);
           view.pendingSeekFrame = null;
         };
         if (typeof view.video.requestVideoFrameCallback === "function") view.video.requestVideoFrameCallback(() => requestAnimationFrame(finishDraw));
@@ -1106,6 +1326,29 @@
     };
     foInput.onchange = handleRoleFile;
     dtlInput.onchange = handleRoleFile;
+
+    const saveProjectBtn = document.getElementById("saveProjectBtn");
+    const loadProjectBtn = document.getElementById("loadProjectBtn");
+    const projectInput = document.getElementById("projectInput");
+    async function runProjectAction(action) {
+      saveProjectBtn.disabled = true; loadProjectBtn.disabled = true;
+      document.getElementById("pickFo").disabled = true; document.getElementById("pickDtl").disabled = true;
+      try { await action(); }
+      catch (error) {
+        console.error("작업 파일 처리 실패:", error);
+        statusEl.textContent = `작업 파일 처리 실패: ${error.message}`;
+        alert(statusEl.textContent);
+      } finally {
+        saveProjectBtn.disabled = false; loadProjectBtn.disabled = false;
+        document.getElementById("pickFo").disabled = false; document.getElementById("pickDtl").disabled = false;
+      }
+    }
+    saveProjectBtn.onclick = () => runProjectAction(saveProject);
+    loadProjectBtn.onclick = () => { projectInput.value = ""; projectInput.click(); };
+    projectInput.onchange = () => {
+      const file = projectInput.files?.[0];
+      if (file) runProjectAction(() => loadProject(file));
+    };
 
     document.getElementById("syncPlayBtn").onclick = () => { slots.forEach(s => { if (s.hasVideo) startViewPlay(s, false); }); };
     document.getElementById("syncStopBtn").onclick = () => { slots.forEach(s => stopViewPlay(s)); };
