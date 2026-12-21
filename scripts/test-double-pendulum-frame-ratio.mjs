@@ -29,7 +29,8 @@ function setup(frames, fps = 120) {
     EQUAL_WEIGHT_SCORING_MODE: 'v8.3_s3_lag_s2_release_ratio_50_50_direct',
     ANGLE_70_FRAME_30_SCORING_MODE: 'v8.4_s3_lag_s2_release_ratio_70_30_direct',
     RELAXED_FRAME_RATIO_SCORING_MODE: 'v8.5_s3_lag_s2_release_ratio_70_30_50pct3_60pct0',
-    TIME_RATIO_SCORING_MODE: 'v8.6_aspect_time_ratio_70_30_50pct3_60pct0',
+    PREVIOUS_TIME_RATIO_SCORING_MODE: 'v8.6_aspect_time_ratio_70_30_50pct3_60pct0',
+    TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_ratio_70_30_50pct3_60pct0',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, videoAspectRatio: 1, timingMode: 'constant', lastResult: null, analysisDone: false },
@@ -292,10 +293,16 @@ test('importing a previous session preserves its historical score without recalc
     timingMode: 'constant',
     slots: previous.session.slots.map(slot => ({ ...slot, time_sec: slot.frame / c.state.fps })),
   };
-  for (const version of ['26.1219-f-v8.6', '26.1221-f-v8.7']) {
+  for (const [version, mode] of [
+    ['26.1219-f-v8.6', c.PREVIOUS_TIME_RATIO_SCORING_MODE],
+    ['26.1221-f-v8.7', c.PREVIOUS_TIME_RATIO_SCORING_MODE],
+    ['26.1221-f-v8.7', c.TIME_RATIO_SCORING_MODE],
+  ]) {
     current.version = version;
+    current.scoring_mode = mode;
     await c.jsonFile.onchange({ target: { files: [{ name: 'current.json', text: async () => JSON.stringify(current) }] } });
     assert.equal(c.state.lastResult.version, version);
+    assert.equal(c.state.lastResult.scoring_mode, mode);
     assert.equal(c.state.legacySession, false);
     assert.equal(c.state.lastResult.metrics.whip_score_10, current.metrics.whip_score_10);
   }
@@ -394,6 +401,7 @@ test('new saved analyses require a source aspect ratio and ordered timestamps', 
   };
   assert.equal(c.isSavedAnalysisResult(result), true);
   result.version = '26.1219-f-v8.6';
+  result.scoring_mode = c.PREVIOUS_TIME_RATIO_SCORING_MODE;
   assert.equal(c.isSavedAnalysisResult(result), true);
   result.session.videoAspectRatio = 0;
   assert.equal(c.isSavedAnalysisResult(result), false);
