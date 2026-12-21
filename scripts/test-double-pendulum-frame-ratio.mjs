@@ -7,6 +7,7 @@ const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-a
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const scoring = script.slice(script.indexOf('    function unwrapDegrees('), script.indexOf('    function renderMetrics('));
 const validation = script.slice(script.indexOf('    function isSavedAnalysisResult('), script.indexOf('    const setStatus'));
+const fpsGuard = script.slice(script.indexOf('    function fpsAnalysisError('), script.indexOf('    const translations ='));
 const keys = ['S0', 'S1', 'S2', 'S3', 'S4', 'S5'];
 const points = keys.map((slot, i) => ({
   slot, p0_x: 0, p0_y: 0, p1_x: Math.sin(i * 0.2), p1_y: Math.cos(i * 0.2),
@@ -34,7 +35,7 @@ function setup(frames, fps = 120) {
     TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_share_70_30_50pct3_60pct0',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
-    state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, videoAspectRatio: 1, timingMode: 'constant', lastResult: null, analysisDone: false },
+    state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, sourceFps: fps, videoAspectRatio: 1, timingMode: 'constant', lastResult: null, analysisDone: false },
     frameTime: (frame, slot) => c.state.timingMode === 'variable' ? slot?.time_sec : frame / c.state.fps,
     getSlotFrame: i => frames[i],
     isComplete: d => d && ['p0_x', 'p0_y', 'p1_x', 'p1_y', 'p2_x', 'p2_y'].every(k => Number.isFinite(d[k])),
@@ -49,7 +50,7 @@ function setup(frames, fps = 120) {
     invalidateResult() { c.state.lastResult = null; c.state.analysisDone = false; },
     isValidSavedSession: () => true,
   });
-  vm.runInContext(scoring + validation, c);
+  vm.runInContext(fpsGuard + scoring + validation, c);
   return c;
 }
 
@@ -205,6 +206,24 @@ test('doubling frames and fps preserves the ratio and score without the optional
   }
 });
 
+test('nominal 30 FPS or lower cannot be analyzed, including manual FPS overrides', () => {
+  for (const sourceFps of [24, 29.97, 30, 30.013, 30.499]) {
+    const c = setup([0, 10, 20, 25, 30, 35], 60);
+    c.state.sourceFps = sourceFps;
+    c.state.lastResult = { previous: true };
+    assert.equal(c.recalculate(), false);
+    assert.equal(c.state.lastResult, null);
+    assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+  }
+  const c = setup([0, 10, 20, 25, 30, 35], 60);
+  c.state.sourceFps = 30.5;
+  assert.equal(c.recalculate(), true);
+  assert.ok(c.state.lastResult);
+  c.state.sourceFps = null;
+  assert.equal(c.recalculate(), false);
+  assert.match(c.status, /FPS를 확인할 수 없어/);
+});
+
 test('slow-motion span is flagged but does not affect the score', () => {
   const slow = setup([0, 10, 20, 25, 30, 95], 60);
   const normal = setup([0, 10, 20, 25, 30, 95], 120);
@@ -333,6 +352,20 @@ test('importing a session recalculates when timing and aspect data are available
   assert.equal(c.state.lastResult, null);
   assert.match(c.status, /겹칩니다/);
 
+  const lowFps = JSON.parse(JSON.stringify(current));
+  lowFps.metrics.fps = 30;
+  lowFps.metrics.fps_exact = 30;
+  await c.jsonFile.onchange({ target: { files: [{ name: '30fps.json', text: async () => JSON.stringify(lowFps) }] } });
+  assert.equal(c.state.lastResult, null);
+  assert.equal(c.state.slotData[0].frame, lowFps.session.slots[0].frame);
+  assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+
+  lowFps.metrics.fps = 30.5;
+  lowFps.metrics.fps_exact = 30.4999;
+  await c.jsonFile.onchange({ target: { files: [{ name: 'rounded.json', text: async () => JSON.stringify(lowFps) }] } });
+  assert.equal(c.state.lastResult, null);
+  assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+
   delete previous.session;
   previous.metrics.whip_score_10 = 4.2;
   await c.jsonFile.onchange({ target: { files: [{ name: 'legacy.json', text: async () => JSON.stringify(previous) }] } });
@@ -342,11 +375,13 @@ test('importing a session recalculates when timing and aspect data are available
 });
 
 test('JSON validation accepts fractional FPS and rejects invalid FPS', () => {
-  const c = setup([0, 10, 20, 25, 30, 35], 29.97);
+  const c = setup([0, 10, 20, 25, 30, 35], 60);
   c.recalculate();
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
   result.version = '26.1219-f-v8.5';
   result.scoring_mode = c.RELAXED_FRAME_RATIO_SCORING_MODE;
+  result.metrics.fps = 29.97;
+  delete result.metrics.fps_exact;
   assert.equal(c.isSavedAnalysisResult(result), true);
   for (const fps of [0, -1, 1001]) {
     result.metrics.fps = fps;
@@ -370,7 +405,7 @@ test('half-frame selections retain their true intervals in scoring', () => {
 });
 
 test('70:30 scoring retains estimated frame intervals and applies the relaxed frame score', () => {
-  const c = setup([68, 71.5, 72, 74.5, 75, 77.5], 30);
+  const c = setup([68, 71.5, 72, 74.5, 75, 77.5], 60);
   c.recalculate();
   const m = c.state.lastResult.metrics;
   assert.equal(m.df_s0_s3, 6.5);
@@ -398,7 +433,7 @@ test('angle calculations respect the source aspect ratio and reject coincident p
 });
 
 test('variable-frame scoring uses elapsed time rather than frame counts', () => {
-  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  const c = setup([0, 1, 2, 3, 4, 5], 60);
   c.state.timingMode = 'variable';
   const times = [0, 0.04, 0.08, 0.2, 0.24, 0.3];
   c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
@@ -438,7 +473,7 @@ test('imported variable-frame span uses saved timestamps instead of average FPS'
 });
 
 test('reported 0.117s over a 0.317s full interval scores approximately 7.6', () => {
-  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  const c = setup([0, 1, 2, 3, 4, 5], 60);
   c.state.timingMode = 'variable';
   const times = [0, 0.04, 0.1, 0.2, 0.26, 0.317];
   c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
@@ -450,7 +485,7 @@ test('reported 0.117s over a 0.317s full interval scores approximately 7.6', () 
 });
 
 test('score display labels the current and previous denominators correctly', () => {
-  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  const c = setup([0, 1, 2, 3, 4, 5], 60);
   c.state.timingMode = 'variable';
   const times = [0, 0.04, 0.1, 0.2, 0.26, 0.317];
   c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
@@ -474,7 +509,7 @@ test('score display labels the current and previous denominators correctly', () 
 });
 
 test('new saved analyses require a source aspect ratio and ordered timestamps', () => {
-  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  const c = setup([0, 1, 2, 3, 4, 5], 60);
   c.recalculate();
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
   result.session = {

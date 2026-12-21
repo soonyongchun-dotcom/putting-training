@@ -152,7 +152,7 @@
       <label class="btn"><span data-i18n="selectVideo">동영상 선택</span> <input type="file" id="videoFile" accept="video/*" hidden /></label>
       <label class="btn"><span data-i18n="importJson">JSON 결과 불러오기</span> <input type="file" id="jsonFile" accept=".json,application/json" hidden /></label>
       <button id="demoBtn" data-i18n="runDemo">샘플 실행</button>
-      <label>FPS <input type="number" id="fpsSelect" title="영상 프레임 레이트" value="120" min="0.001" max="1000" step="any" list="fpsSuggestions" /></label>
+      <label>FPS <input type="number" id="fpsSelect" title="영상 프레임 레이트" value="60" min="0.001" max="1000" step="any" list="fpsSuggestions" /></label>
       <datalist id="fpsSuggestions">
         <option value="24"></option><option value="25"></option><option value="30"></option>
         <option value="50"></option><option value="60"></option><option value="120"></option><option value="240"></option>
@@ -381,7 +381,7 @@
     const mapList = document.getElementById("mechMap");
 
     const state = {
-      fps: 120, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
+      fps: 60, sourceFps: null, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
       slotData: Array(6).fill(null), lastResult: null, analysisDone: false,
       sourceVideoFileName: "",
       videoAspectRatio: null, timingMode: null, legacySession: false,
@@ -395,6 +395,7 @@
     };
     let fpsDetectionId = 0;
     let videoFpsDetectionId = 0;
+    let videoFpsDetection = null;
     let fpsInfoState = { kind: "manual" };
     let defaultVideoSlots = null;
     let sourceVideoFps = null;
@@ -407,15 +408,18 @@
       sliderSeekTimer = null;
     }
 
-    function updateFpsInfo(kind, fps) {
-      if (kind) fpsInfoState = { kind, fps };
+    function updateFpsInfo(kind, fps, frameCount) {
+      if (kind) fpsInfoState = { kind, fps, frameCount };
       const en = state.language === "en";
+      const count = Number.isFinite(fpsInfoState.frameCount)
+        ? (en ? ` · ${fpsInfoState.frameCount} frames` : ` · ${fpsInfoState.frameCount}프레임`) : "";
       const messages = {
         manual: en ? "FPS: manual selection" : "FPS: 직접 선택",
         loading: en ? "Checking video FPS..." : "영상 FPS 확인 중...",
-        detected: en ? `Video FPS: ${fpsInfoState.fps}` : `영상 FPS: ${fpsInfoState.fps}`,
-        variable: en ? `Average FPS: ${fpsInfoState.fps} (variable; source timestamps)` : `평균 FPS: ${fpsInfoState.fps} (가변 프레임 · 원본 시각 기준)`,
-        unavailable: en ? "FPS unavailable; select manually" : "FPS 확인 불가 · 직접 선택",
+        detected: en ? `Video FPS: ${fpsInfoState.fps}${count}` : `영상 FPS: ${fpsInfoState.fps}${count}`,
+        variable: en ? `Average FPS: ${fpsInfoState.fps} (variable; source timestamps)${count}` : `평균 FPS: ${fpsInfoState.fps} (가변 프레임 · 원본 시각 기준)${count}`,
+        timingUnsupported: en ? `Average FPS: ${fpsInfoState.fps} (timing unsupported)${count}` : `평균 FPS: ${fpsInfoState.fps} (프레임 시각 미지원)${count}`,
+        unavailable: en ? "FPS unavailable; analysis restricted" : "FPS 확인 불가 · 분석 제한",
       };
       fpsInfo.textContent = messages[fpsInfoState.kind];
     }
@@ -423,6 +427,16 @@
     function selectFps(fps) {
       fpsSelect.value = String(fps);
       state.fps = fps;
+    }
+
+    function fpsAnalysisError() {
+      if (!Number.isFinite(state.sourceFps)) return state.language === "en"
+        ? "Video FPS could not be verified; analysis is unavailable."
+        : "원본 영상의 FPS를 확인할 수 없어 분석할 수 없습니다.";
+      if (Math.round(state.sourceFps) <= 30) return state.language === "en"
+        ? `Analysis requires more than 30 FPS (detected: ${state.sourceFps.toFixed(3)} FPS).`
+        : `30fps 이하는 분석할 수 없습니다 (확인된 FPS: ${state.sourceFps.toFixed(3)}).`;
+      return "";
     }
 
     const translations = {
@@ -559,6 +573,9 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
+      if (metrics.fps_exact !== undefined &&
+          (!Number.isFinite(metrics.fps_exact) || metrics.fps_exact < 0.001 || metrics.fps_exact > 1000 ||
+           Math.abs(metrics.fps_exact - metrics.fps) > 0.000501)) return false;
       if (hasTimeRatioData &&
           (![PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE].includes(result.scoring_mode) ||
            !["dt_s0_s3","dt_s3_s5","df_s0_s3","df_s3_s5","frame_ratio_s3_s5_s0_s3","ratio_score_10",
@@ -695,6 +712,8 @@
         setStatus(state.language === "en" ? "Select the source video first." : "먼저 원본 영상을 불러오세요.");
         return false;
       }
+      const fpsError = fpsAnalysisError();
+      if (fpsError) { setStatus(fpsError); return false; }
       if (video.src && !state.timingMode) {
         setStatus(state.language === "en" ? "Video timing is not available for analysis." : "분석에 사용할 영상 시간 정보가 없습니다.");
         return false;
@@ -813,7 +832,7 @@
     }
 
     function initDefaultFrames(total) {
-      state.totalFrames = sourceVideoFps?.times ? Math.max(0, total) : Math.max(30, total);
+      state.totalFrames = sourceVideoFps?.sampleCount ? Math.max(0, total) : Math.max(30, total);
       frameSlider.max = String(state.totalFrames);
       const fStart = Math.round(state.totalFrames * 0.45);
       const fEnd = Math.min(state.totalFrames, Math.round(state.totalFrames * 0.94));
@@ -898,9 +917,14 @@
     markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
     markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
     fpsSelect.onchange = (e) => {
-      if (sourceVideoFps?.variable) {
+      if (Number.isFinite(state.sourceFps)) {
         e.target.value = String(state.fps);
-        setStatus(state.language === "en" ? "Variable-frame video uses detected timing; FPS cannot be changed." : "가변 프레임 영상은 감지된 시간 정보를 사용하므로 FPS를 변경할 수 없습니다.");
+        setStatus(state.language === "en" ? "Verified source FPS cannot be changed." : "확인된 원본 FPS는 변경할 수 없습니다.");
+        return;
+      }
+      if (video.src) {
+        e.target.value = String(state.fps);
+        setStatus(state.language === "en" ? "Source FPS must be verified before analysis." : "원본 FPS 확인 후 분석할 수 있습니다.");
         return;
       }
       const fps = Number(e.target.value);
@@ -956,11 +980,21 @@
       videoFpsDetectionId = ++fpsDetectionId;
       defaultVideoSlots = null;
       sourceVideoFps = null;
+      state.sourceFps = null;
+      selectFps(60);
       state.videoAspectRatio = null;
       state.timingMode = null;
       state.legacySession = false;
       interpolationGeneration++;
       updateFpsInfo("loading");
+      const detectionId = videoFpsDetectionId;
+      videoFpsDetection = {
+        id: detectionId,
+        promise: detectVideoFps(file).catch(error => {
+          if (detectionId === fpsDetectionId) console.warn("Video FPS detection failed:", error);
+          return null;
+        }),
+      };
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file);
       video.load();
@@ -1058,11 +1092,44 @@
               samples += sampleCount;
               ticks += sampleCount * delta;
             }
-            const fps = Math.round(samples * timescale / ticks * 1000) / 1000;
+            const fpsExact = samples * timescale / ticks;
+            const fps = Math.round(fpsExact * 1000) / 1000;
             if (fps > 0 && fps <= 1000) {
-              if (!variable) return { fps, variable };
+              const timing = { fps, fpsExact, sampleCount: samples, variable };
+              if (!variable) {
+                const ctts = find(stbl, "ctts");
+                if (ctts) {
+                  if (ctts.end - ctts.start < 8 || view.getUint8(ctts.start) > 1) return { ...timing, timingUnsupported: true };
+                  const entries = view.getUint32(ctts.start + 4);
+                  if (!entries || entries > Math.floor((ctts.end - ctts.start - 8) / 8)) return { ...timing, timingUnsupported: true };
+                  let compositionSamples = 0;
+                  for (let j = 0; j < entries; j++) {
+                    const compositionCount = view.getUint32(ctts.start + 8 + j * 8);
+                    if (!compositionCount) return { ...timing, timingUnsupported: true };
+                    compositionSamples += compositionCount;
+                    if (view.getUint32(ctts.start + 12 + j * 8) !== 0) return { ...timing, timingUnsupported: true };
+                  }
+                  if (compositionSamples !== samples) return { ...timing, timingUnsupported: true };
+                }
+                const edts = find(track, "edts");
+                if (edts) {
+                  const elst = find(edts, "elst"), mvhd = find({ start: 0, end: view.byteLength }, "mvhd");
+                  if (!elst || elst.end - elst.start < 20 || view.getUint8(elst.start) !== 0 ||
+                      view.getUint32(elst.start + 4) !== 1 || view.getInt32(elst.start + 12) !== 0 ||
+                      view.getInt16(elst.start + 16) !== 1 || view.getInt16(elst.start + 18) !== 0 || !mvhd) {
+                    return { ...timing, timingUnsupported: true };
+                  }
+                  const movieScaleOffset = mvhd.start + (view.getUint8(mvhd.start) === 1 ? 20 : 12);
+                  if (movieScaleOffset + 4 > mvhd.end) return { ...timing, timingUnsupported: true };
+                  const movieScale = view.getUint32(movieScaleOffset);
+                  if (!movieScale || Math.abs(view.getUint32(elst.start + 8) / movieScale - ticks / timescale) > 1 / movieScale) {
+                    return { ...timing, timingUnsupported: true };
+                  }
+                }
+                return { ...timing, duration: ticks / timescale };
+              }
               if (find(track, "edts") || find(stbl, "ctts") || samples > 2000000) {
-                return { fps, variable, timingUnsupported: true };
+                return { ...timing, timingUnsupported: true };
               }
               const times = [];
               let time = 0;
@@ -1074,7 +1141,7 @@
                   time += delta;
                 }
               }
-              return { fps, variable, times, duration: ticks / timescale };
+              return { ...timing, times, duration: ticks / timescale };
             }
           }
           return null;
@@ -1093,12 +1160,16 @@
         return index + 1 < times.length ? (times[index] + times[index + 1]) / 2 : NaN;
       }
       if (state.timingMode === "variable") return slot?.frame === frame ? slot.time_sec : NaN;
-      return state.timingMode === "constant" ? frame / state.fps : NaN;
+      if (state.timingMode === "constant") {
+        if (!sourceVideoFps && slot?.frame === frame && Number.isFinite(slot.time_sec)) return slot.time_sec;
+        return frame / (sourceVideoFps?.fpsExact ?? state.sourceFps ?? state.fps);
+      }
+      return NaN;
     }
 
     function frameAtTime(time) {
       const times = sourceVideoFps?.times;
-      if (!times) return Math.round(time * state.fps);
+      if (!times) return Math.floor(time * (sourceVideoFps?.fpsExact ?? state.fps) + 1e-9);
       let low = 0, high = times.length - 1;
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
@@ -1115,7 +1186,7 @@
       seekQueue = null;
       seekTargetFrame = null;
       if (video.readyState < 1 || !Number.isFinite(video.duration) || video.duration <= 0) return;
-      state.totalFrames = sourceVideoFps?.times ? sourceVideoFps.times.length - 1 : Math.max(30, Math.round(video.duration * state.fps));
+      state.totalFrames = sourceVideoFps?.sampleCount ? sourceVideoFps.sampleCount - 1 : Math.max(30, Math.round(video.duration * state.fps));
       frameSlider.max = String(state.totalFrames);
       state.currentFrame = Math.min(state.totalFrames, frameAtTime(video.currentTime));
       frameSlider.value = String(state.currentFrame);
@@ -1125,7 +1196,6 @@
 
     video.addEventListener("loadedmetadata", async () => {
       const detectionId = videoFpsDetectionId;
-      const file = videoFile.files?.[0];
       state.videoAspectRatio = video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : null;
       frameCache.clear();
       seekQueue = null;
@@ -1138,7 +1208,7 @@
       defaultVideoSlots = initialSlots;
       if (detectionId !== fpsDetectionId) return;
       try {
-        const detected = file && await detectVideoFps(file);
+        const detected = videoFpsDetection?.id === detectionId ? await videoFpsDetection.promise : null;
         if (detectionId !== fpsDetectionId) return;
         if (!detected) {
           updateFpsInfo("unavailable");
@@ -1146,14 +1216,16 @@
           return;
         }
         sourceVideoFps = detected;
+        state.sourceFps = detected.fpsExact;
+        selectFps(detected.fps);
         if (detected.timingUnsupported) {
           state.timingMode = null;
-          updateFpsInfo("unavailable");
-          setStatus(state.language === "en" ? "This variable-frame video's timing is unsupported. Convert it to constant FPS before analysis." : "이 가변 프레임 영상의 시간 정보는 지원하지 않습니다. 고정 FPS로 변환한 후 분석하세요.");
+          updateFpsInfo("timingUnsupported", detected.fps, detected.sampleCount);
+          const fpsError = fpsAnalysisError();
+          setStatus(fpsError || (state.language === "en" ? "This video's timing is unsupported. Convert it to constant FPS before analysis." : "이 영상의 시간 정보는 지원하지 않습니다. 고정 FPS로 변환한 후 분석하세요."));
           return;
         }
         state.timingMode = detected.variable ? "variable" : "constant";
-        selectFps(detected.fps);
         resizeVideoTimeline();
         if (JSON.stringify(state.slotData) === initialSlots && !state.slotLocked.some(Boolean)) {
           initDefaultFrames(state.totalFrames);
@@ -1162,7 +1234,9 @@
         }
         updateSpanSummary();
         if (state.lastResult && state.slotData.some(isComplete)) recalculate(state.analysisDone);
-        updateFpsInfo(detected.variable ? "variable" : "detected", detected.fps);
+        updateFpsInfo(detected.variable ? "variable" : "detected", detected.fps, detected.sampleCount);
+        const fpsError = fpsAnalysisError();
+        if (fpsError) { setStatus(fpsError); return; }
         const outOfRange = state.slotData.some(slot => slot && slot.frame > state.totalFrames);
         setStatus(state.language === "en"
           ? `Video FPS: ${detected.fps}${detected.variable ? " (variable, average)" : ""}. ${outOfRange ? "Adjust frames outside the video." : "Set S0 and S5."}`
@@ -1201,13 +1275,21 @@
     });
 
     video.addEventListener("error", () => {
-      fpsDetectionId++;
       interpolationGeneration++;
       updateFpsInfo("unavailable");
       const detail = video.error ? ` (code ${video.error.code})` : "";
       setStatus(state.language === "en"
         ? `Unable to load this video format${detail}.`
         : `이 동영상 형식을 불러올 수 없습니다${detail}.`);
+      const detection = videoFpsDetection;
+      if (detection) detection.promise.then(detected => {
+        if (detection.id !== fpsDetectionId || !video.error || !detected) return;
+        sourceVideoFps = detected;
+        state.sourceFps = detected.fpsExact;
+        selectFps(detected.fps);
+        updateFpsInfo(detected.timingUnsupported ? "timingUnsupported" : detected.variable ? "variable" : "detected",
+          detected.fps, detected.sampleCount);
+      });
     });
 
     video.addEventListener("seeked", () => {
@@ -1390,7 +1472,7 @@
         const next = sourceVideoFps?.times?.[target + 1] ?? sourceVideoFps?.duration;
         const t = sourceVideoFps?.times && Number.isFinite(next)
           ? Math.min((start + next) / 2, Math.max(0, video.duration - 0.00001))
-          : Math.min(target / state.fps, Math.max(0, video.duration - 1 / Math.max(1, state.fps)));
+          : Math.min((target + 0.5) / (sourceVideoFps?.fpsExact ?? state.fps), Math.max(0, video.duration - 0.00001));
         if (seekInFlight) {
           seekQueue = target === seekTargetFrame ? null : target;
           return;
@@ -1779,6 +1861,8 @@
     }
 
     function recalculate(markDone = false) {
+      const fpsError = fpsAnalysisError();
+      if (fpsError) { invalidateResult(); setStatus(fpsError); return false; }
       const warnings = [];
       const updatingPreviousTimeRatio = [PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE].includes(state.lastResult?.scoring_mode);
       const rows = state.slotData.map((d, i) => ({ ...d, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) })).filter(isComplete);
@@ -1895,7 +1979,7 @@
         version: "26.1221-f-v8.7",
         scoring_mode: TIME_RATIO_SCORING_MODE,
         metrics: {
-          fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
+          fps: state.fps, fps_exact: state.sourceFps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
           whip_score_raw_10,
           angle_score_10: +angle_score_10.toFixed(2),
@@ -2076,6 +2160,9 @@
     }
 
     demoBtn.onclick = () => {
+      if (!video.src && !state.lastResult) state.sourceFps = state.fps;
+      const fpsError = fpsAnalysisError();
+      if (fpsError) { setStatus(fpsError); return; }
       if (state.legacySession || (video.src && (!state.videoAspectRatio || !state.timingMode))) {
         setStatus("영상 시간 정보를 확인하거나 원본 영상을 다시 불러오세요.");
         return;
@@ -2134,6 +2221,7 @@
         stopAnimation();
         const savedSession = result.session;
         state.legacySession = !hasTimeRatioData;
+        state.sourceFps = sourceVideoFps?.fpsExact ?? result.metrics.fps_exact ?? result.metrics.fps;
         state.videoAspectRatio = state.legacySession ? null : savedSession.videoAspectRatio;
         state.timingMode = state.legacySession ? null : savedSession.timingMode;
         state.sourceVideoFileName = savedSession?.videoFileName ?? "";
@@ -2143,7 +2231,8 @@
         state.lastResult = result;
         state.analysisDone = savedSession ? savedSession.analysisDone : false;
         selectFps(result.metrics.fps);
-        updateFpsInfo(!state.legacySession && state.timingMode === "variable" ? "variable" : "manual", result.metrics.fps);
+        updateFpsInfo(!state.legacySession && state.timingMode === "variable" ? "variable" : "manual", result.metrics.fps,
+          sourceVideoFps?.sampleCount);
         useDfGuard.checked = result.metrics.ref_df_guard_applied;
         if (savedSession) {
           state.totalFrames = sourceVideoFps?.times && !state.legacySession
@@ -2172,6 +2261,13 @@
         setChartMode(savedSession ? savedSession.chartMode : state.chartMode);
         selectSlot(savedSession ? savedSession.activeSlot : 0, false);
         warnBox.classList.remove("show");
+        const fpsError = fpsAnalysisError();
+        if (fpsError) {
+          invalidateResult();
+          renderStage();
+          setStatus(fpsError);
+          return;
+        }
         const orderedSavedSlots = savedSession?.slots.filter(Boolean) ?? [];
         const requiredSavedSlotsPresent = ["S0", "S2", "S3", "S5"].every(key => {
           const index = SLOTS.findIndex(slot => slot.key === key);

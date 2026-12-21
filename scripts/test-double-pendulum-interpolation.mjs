@@ -8,6 +8,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const motion = script.slice(script.indexOf('    function estimateBlockMotion('), script.indexOf('    function waitForVideoEvent('));
 const validation = script.slice(script.indexOf('    function isValidSavedSession('), script.indexOf('    function isSavedAnalysisResult('));
 const readiness = script.slice(script.indexOf('    function hasUsableCurrentFrame('), script.indexOf('    setStartFromCurrent.onclick'));
+const fpsGuard = script.slice(script.indexOf('    function fpsAnalysisError('), script.indexOf('    const translations ='));
 const recordPoint = script.slice(script.indexOf('    function recordPointAtStageCoords('), script.indexOf('    // Pointer events for hover'));
 const c = vm.createContext({
   SLOTS: Array.from({ length: 6 }, (_, i) => ({ key: `S${i}` })),
@@ -63,7 +64,7 @@ function pointSelection(frame, slotFrame) {
     SLOTS: slots,
     state: {
       currentFrame: frame, activeSlot: 2, activePt: 'p1', lastResult: { metrics: {} },
-      analysisDone: true, language: 'ko', timingMode: 'constant', drawRect: { x: 0, y: 0, w: 100, h: 100 },
+      analysisDone: true, language: 'ko', timingMode: 'constant', sourceFps: 60, drawRect: { x: 0, y: 0, w: 100, h: 100 },
       slotData: frames.map((f, i) => ({ slot: `S${i}`, frame: f, p0_x: 0.1, p0_y: 0.1, p1_x: 0.2, p1_y: 0.2 })),
     },
     video: { src: 'blob:video', paused: true, seeking: false, readyState: 2 },
@@ -77,7 +78,7 @@ function pointSelection(frame, slotFrame) {
     setStatus(message) { context.status = message; },
     renderStage() {}, lockSlot() {}, selectSlot() {}, recalculate() {},
   });
-  vm.runInContext(readiness + recordPoint, context);
+  vm.runInContext(fpsGuard + readiness + recordPoint, context);
   return context;
 }
 
@@ -111,4 +112,14 @@ test('estimated frames still bind to their own frame and unavailable frames cann
   context.recordPointAtStageCoords(50, 60);
   assert.equal(context.state.slotData[2].frame, 72.5);
   assert.equal(context.state.slotData[2].p0_x, 0.5);
+});
+
+test('low or unverified FPS prevents selecting points on a frame', () => {
+  const context = pointSelection(72, 71);
+  for (const fps of [30.013, null]) {
+    context.state.sourceFps = fps;
+    context.recordPointAtStageCoords(50, 60);
+    assert.equal(context.state.slotData[2].frame, 71);
+    assert.match(context.status, /분석할 수 없/);
+  }
 });
