@@ -50,3 +50,39 @@ test('a damaged embedded video is rejected before either slot is changed', async
   await assert.rejects(context.loadProject({ text: async () => JSON.stringify(project) }), /손상/);
   assert.deepEqual(context.slots, [{ untouched: true }, { untouched: true }]);
 });
+
+test('analysis tooltips describe the current reference and displacement directions', () => {
+  const context = vm.createContext({});
+  vm.runInContext(script.slice(script.indexOf('    function applyAnalysisTooltips'), script.indexOf('    function runSnapshotAnalysis')), context);
+  const element = (tagName = 'DIV') => ({
+    tagName, classList: { add(name) { this.name = name; } },
+  });
+  const card = label => ({
+    ...element(),
+    querySelector: () => ({ textContent: label }),
+  });
+  const loop = card('FO 루프 폭비');
+  const dtl = card('DTL 기울기 차');
+  const hand = card('PS_LHIP 손중심 ΔX');
+  const rows = ['TH', 'TD'].map(tag => ({ cells: Array.from({ length: 6 }, () => element(tag)) }));
+  const view = {
+    refInfoEl: { textContent: '기준: ADR 골반 너비(100%)' },
+    analysisMetricsEl: { querySelectorAll: () => [loop, dtl, hand] },
+    shiftTableEl: { rows },
+  };
+  context.applyAnalysisTooltips(view);
+  assert.match(loop.title, /max\(0\.05/);
+  assert.equal(loop.tabIndex, 0);
+  assert.equal(dtl.title, undefined);
+  assert.match(hand.title, /ADR 골반 너비/);
+  assert.match(hand.title, /영상 방향에 따라/);
+  assert.match(rows[1].cells[2].title, /어깨 중심.*수평/);
+  assert.match(rows[1].cells[3].title, /\+는 위로 상승/);
+  assert.match(rows[1].cells[4].title, /코어\(골반\) 중심.*수평/);
+  assert.equal(rows[0].cells[2].tabIndex, 0);
+  assert.equal(rows[1].cells[2].tabIndex, undefined);
+  view.refInfoEl.textContent = '기준: ADR 상체 길이(100%)';
+  context.applyAnalysisTooltips(view);
+  assert.match(hand.title, /ADR 상체 길이/);
+  assert.doesNotMatch(hand.title, /골반 너비/);
+});

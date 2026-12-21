@@ -132,6 +132,8 @@
     .metric-label { font-size: 11px; color: var(--muted); }
     .metric-val { font-size: 14px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
     .metric-note { font-size: 11px; color: #94a3b8; margin-top: 3px; line-height: 1.35; }
+    .analysis-help { cursor: help; }
+    .analysis-help:focus-visible { outline: 2px solid var(--fo); outline-offset: -2px; }
     .shift-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11.5px; }
     .shift-table th, .shift-table td { border: 1px solid #26354d; padding: 5px 6px; text-align: center; }
     .shift-table th { background: #1e293b; color: #bae6fd; font-weight: 600; }
@@ -644,6 +646,33 @@
       return gains;
     }
 
+    function applyAnalysisTooltips(view) {
+      const ref = view.refInfoEl.textContent.replace(/^기준:\s*/, "");
+      const reference = `정규화 기준: ${ref}. ADR을 0%, 기준 길이를 100%로 계산합니다.${ref === "ADR 골반 너비(100%)" ? " 골반 너비는 ADR 좌우 골반점 사이의 거리입니다." : ""}`;
+      const horizontal = `${reference}\n+는 화면 오른쪽, -는 화면 왼쪽입니다. 타깃 방향은 영상 방향에 따라 다릅니다.`;
+      const vertical = `${reference}\n+는 위로 상승, -는 아래로 하강한 변위입니다.`;
+      const addHelp = (el, text, focusable = false) => {
+        el.title = text;
+        el.classList.add("analysis-help");
+        if (focusable) el.tabIndex = 0;
+      };
+      for (const card of view.analysisMetricsEl.querySelectorAll(".metric-card")) {
+        const label = card.querySelector(".metric-label")?.textContent;
+        if (label === "FO 루프 폭비") {
+          addHelp(card, "TOP과 DS_SH 양손 중심의 수평 분리 폭을 ADR~TOP 손의 수직 높이로 나눈 비율입니다.\n수식: |TOP.hand.x - DS_SH.hand.x| / max(0.05, |ADR.hand.y - TOP.hand.y|)\n값이 클수록 두 궤적의 수평 분리가 크고, 작을수록 밀착됩니다.", true);
+        } else if (label === "PS_LHIP 손중심 ΔX") {
+          addHelp(card, `임팩트 후 왼골반 앞(PS_LHIP) 손중심의 ADR 대비 수평 변위입니다.\n수식: (PS_LHIP.hand.x - ADR.hand.x) / 기준 길이 × 100\n${horizontal}`, true);
+        }
+      }
+      for (const row of view.shiftTableEl.rows) {
+        for (let i = 2; i < Math.min(row.cells.length, 6); i++) {
+          const part = i < 4 ? "어깨 중심" : "코어(골반) 중심";
+          const axis = i % 2 === 0 ? "수평" : "수직";
+          addHelp(row.cells[i], `${part}의 ADR 대비 ${axis} 변위입니다.\n${i % 2 === 0 ? horizontal : vertical}`, row.cells[i].tagName === "TH");
+        }
+      }
+    }
+
     function runSnapshotAnalysis(view) {
       const pts = getTrailSeries(view, Infinity, true);
       if (pts.length < 4) {
@@ -712,6 +741,7 @@
         <thead><tr><th>표시선</th><th>프레임</th><th>어깨 ΔX%</th><th>어깨 ΔY%</th><th>코어 ΔX%</th><th>코어 ΔY%</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td>${r.key} (${r.short})</td><td>F${r.frame}</td><td>${r.shDx}</td><td>${r.shDy}</td><td>${r.pvDx}</td><td>${r.pvDy}</td></tr>`).join("")}</tbody>
       `;
+      applyAnalysisTooltips(view);
 
       const notes = [];
       notes.push(Number(tempoRatio) >= 2.5 && Number(tempoRatio) <= 3.6 ? "템포 비율이 표준 대역에 근접합니다." : (Number(tempoRatio) > 3.6 ? "백스윙 대비 다운스윙 가속 구간이 길게 잡힙니다." : "전환 리듬이 빠른 편입니다."));
@@ -1125,6 +1155,7 @@
           const el = document.createElement(cell.tag === "TH" ? "th" : "td"); el.textContent = cell.text; row.appendChild(el);
         }
       }
+      applyAnalysisTooltips(view);
       if (view.lastAnalysisReport && view.lastAnalysisReport.graphDataUrl) {
         view.snapPreviewEl.src = view.lastAnalysisReport.graphDataUrl; view.snapPreviewEl.style.display = "block";
       } else {
