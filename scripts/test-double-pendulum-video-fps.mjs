@@ -126,6 +126,31 @@ test('reports variable timing as an average and rejects missing or corrupt timin
   await assert.rejects(context.detectVideoFps(new Blob([Buffer.from([0, 0, 0, 100, 109, 111, 111, 118])])));
 });
 
+test('variable video with a leading empty edit uses presentation timestamps', async () => {
+  const mvhd = Buffer.alloc(16);
+  mvhd.writeUInt32BE(10000, 12);
+  const elst = Buffer.alloc(32);
+  elst.writeUInt32BE(2, 4);
+  elst.writeUInt32BE(1171, 8);
+  elst.writeInt32BE(-1, 12);
+  elst.writeInt16BE(1, 16);
+  elst.writeUInt32BE(333, 20);
+  elst.writeInt16BE(1, 28);
+  const file = () => video(box('mvhd', mvhd),
+    track('vide', 90000, [[1, 1499], [1, 1500]], 0, [], [box('edts', box('elst', elst))]));
+  const result = await context.detectVideoFps(file());
+  assert.equal(result.timingUnsupported, undefined);
+  assert.equal(result.sampleCount, 2);
+  assert.equal(result.times[0], 0.1171);
+  assert.ok(Math.abs(result.times[1] - (0.1171 + 1499 / 90000)) < 1e-12);
+  assert.ok(Math.abs(result.duration - (0.1171 + 2999 / 90000)) < 1e-12);
+  elst.writeInt32BE(1, 24);
+  assert.equal((await context.detectVideoFps(file())).timingUnsupported, true);
+  elst.writeInt32BE(0, 24);
+  elst.writeUInt32BE(200, 20);
+  assert.equal((await context.detectVideoFps(file())).timingUnsupported, true);
+});
+
 test('CSV controls are removed while JSON actions remain available', () => {
   assert.doesNotMatch(html, /id="(?:csvFile|exportCsv)"/);
   assert.match(html, /id="jsonFile"/);

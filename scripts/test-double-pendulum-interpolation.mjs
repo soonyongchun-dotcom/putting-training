@@ -169,6 +169,22 @@ test('S0 and S5 selection waits for the requested frame to finish seeking', () =
   assert.equal(c.state.currentFrame, 40);
 });
 
+test('S0 and S5 buttons replace the initial span with the current original frames', () => {
+  const c = spanSelection();
+  c.state.totalFrames = 200;
+  c.spanStartInput.value = '84';
+  c.spanEndInput.value = '176';
+  c.state.currentFrame = 110;
+  c.seekInFlight = false;
+  c.setStartFromCurrent.onclick();
+  assert.equal(c.spanStartInput.value, '110');
+  c.state.currentFrame = 140;
+  c.setEndFromCurrent.onclick();
+  assert.equal(c.spanStartInput.value, '110');
+  assert.equal(c.spanEndInput.value, '140');
+  assert.equal(c.state.currentFrame, 110);
+});
+
 test('a pending frame selection follows the slider target and cancels if it changes', () => {
   const c = spanSelection();
   c.seekInFlight = false;
@@ -212,4 +228,67 @@ test('FPS restrictions and endpoint limits still prevent invalid frame selection
   c.setEndFromCurrent.onclick();
   assert.equal(c.spanEndInput.value, '70');
   assert.match(c.status, /첫 프레임/);
+});
+
+function frameNavigation(variable) {
+  const c = vm.createContext({
+    state: { currentFrame: 40, totalFrames: 100, fps: 60, timingMode: variable ? 'variable' : 'constant', language: 'ko' },
+    video: { src: 'blob:video', duration: 2, currentTime: 40.5 / 60, readyState: 2, pause() {} },
+    videoFile: { files: [{ name: 'video.mp4' }] },
+    sourceVideoFps: { fps: 60, fpsExact: 60, variable },
+    frameCache: new Map(), frameSlider: { value: '40' },
+    interpolationGeneration: 0, interpolationFailure: '', pendingSpanSelection: null,
+    seekQueue: null, seekInFlight: false, seekTargetFrame: null,
+    prevFrame: {}, nextFrame: {}, interpolateFrameBtn: {},
+    FRAME_CACHE_MAX: 180,
+    roundHalfFrame: value => Math.round(value * 2) / 2,
+    cancelSliderSeek() {}, cancelPendingSpanForFrame() {}, stopAnimation() {},
+    renderStage() {}, completePendingSpanSelection() {},
+    frameTime: frame => frame / 60,
+    setStatus(message) { c.status = message; },
+    generateMiddleFrame() { return Promise.reject(new Error('decode failed')); },
+  });
+  const guard = script.slice(script.indexOf('    function middleFrameError('), script.indexOf('    async function generateMiddleFrame('));
+  const navigation = script.slice(script.indexOf('    function seekFrame('), script.indexOf('    function animationSegmentDuration('));
+  vm.runInContext(guard + navigation, c);
+  return c;
+}
+
+test('slider offers half frames only for verified constant-frame video', () => {
+  const c = vm.createContext({
+    state: { language: 'ko', timingMode: 'constant' },
+    video: { src: 'blob:video' }, sourceVideoFps: { variable: false },
+    frameSlider: {}, fpsInfo: {}, fpsInfoState: { kind: 'manual' },
+  });
+  const updateFpsInfo = script.slice(script.indexOf('    function updateFpsInfo('), script.indexOf('    function selectFps('));
+  vm.runInContext(updateFpsInfo, c);
+  c.updateFpsInfo('detected', 60, 100);
+  assert.equal(c.frameSlider.step, '0.5');
+  c.sourceVideoFps.variable = true;
+  c.state.timingMode = 'variable';
+  c.updateFpsInfo('variable', 60, 100);
+  assert.equal(c.frameSlider.step, '1');
+  c.sourceVideoFps = null;
+  c.updateFpsInfo('unavailable');
+  assert.equal(c.frameSlider.step, '1');
+});
+
+test('unsupported middle frames leave the original frame available for navigation', () => {
+  const c = frameNavigation(true);
+  c.interpolateFrameBtn.onclick();
+  assert.equal(c.state.currentFrame, 40);
+  assert.equal(c.frameSlider.value, '40');
+  assert.match(c.status, /고정 프레임 영상이 필요/);
+  c.nextFrame.onclick();
+  assert.equal(c.state.currentFrame, 41);
+});
+
+test('failed middle-frame decoding restores the previous frame', async () => {
+  const c = frameNavigation(false);
+  c.interpolateFrameBtn.onclick();
+  assert.equal(c.state.currentFrame, 40.5);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(c.state.currentFrame, 40);
+  assert.equal(c.frameSlider.value, '40');
+  assert.match(c.status, /decode failed/);
 });

@@ -248,7 +248,7 @@
       <div class="scrubber-row">
         <div class="scrubber">
           <span class="muted" data-i18n="frameMove">프레임 이동</span>
-          <input type="range" id="frameSlider" min="0" max="600" value="0" step="0.5" />
+          <input type="range" id="frameSlider" min="0" max="600" value="0" step="1" />
           <span id="frameInfo" class="muted" style="min-width:120px; text-align:right;">F: 0 / 600</span>
         </div>
         <div class="frame-btns">
@@ -411,6 +411,8 @@
 
     function updateFpsInfo(kind, fps, frameCount) {
       if (kind) fpsInfoState = { kind, fps, frameCount };
+      frameSlider.step = video.src && sourceVideoFps && !sourceVideoFps.variable &&
+        !sourceVideoFps.timingUnsupported && state.timingMode === "constant" ? "0.5" : "1";
       const en = state.language === "en";
       const count = Number.isFinite(fpsInfoState.frameCount)
         ? (en ? ` · ${fpsInfoState.frameCount} frames` : ` · ${fpsInfoState.frameCount}프레임`) : "";
@@ -1182,8 +1184,27 @@
                 }
                 return { ...timing, duration: ticks / timescale };
               }
-              if (find(track, "edts") || find(stbl, "ctts") || samples > 2000000) {
+              if (find(stbl, "ctts") || samples > 2000000) {
                 return { ...timing, timingUnsupported: true };
+              }
+              let timeOffset = 0;
+              const edts = find(track, "edts");
+              if (edts) {
+                const elst = find(edts, "elst"), mvhd = find({ start: 0, end: view.byteLength }, "mvhd");
+                if (!elst || elst.end - elst.start < 32 || view.getUint8(elst.start) !== 0 ||
+                    view.getUint32(elst.start + 4) !== 2 || view.getInt32(elst.start + 12) !== -1 ||
+                    view.getInt16(elst.start + 16) !== 1 || view.getInt16(elst.start + 18) !== 0 ||
+                    view.getInt32(elst.start + 24) !== 0 || view.getInt16(elst.start + 28) !== 1 ||
+                    view.getInt16(elst.start + 30) !== 0 || !mvhd) {
+                  return { ...timing, timingUnsupported: true };
+                }
+                const movieScaleOffset = mvhd.start + (view.getUint8(mvhd.start) === 1 ? 20 : 12);
+                if (movieScaleOffset + 4 > mvhd.end) return { ...timing, timingUnsupported: true };
+                const movieScale = view.getUint32(movieScaleOffset);
+                if (!movieScale || Math.abs(view.getUint32(elst.start + 20) / movieScale - ticks / timescale) > 1 / movieScale) {
+                  return { ...timing, timingUnsupported: true };
+                }
+                timeOffset = view.getUint32(elst.start + 8) / movieScale;
               }
               const times = [];
               let time = 0;
@@ -1191,11 +1212,11 @@
                 const sampleCount = view.getUint32(stts.start + 8 + j * 8);
                 const delta = view.getUint32(stts.start + 12 + j * 8);
                 for (let k = 0; k < sampleCount; k++) {
-                  times.push(time / timescale);
+                  times.push(timeOffset + time / timescale);
                   time += delta;
                 }
               }
-              return { ...timing, times, duration: ticks / timescale };
+              return { ...timing, times, duration: timeOffset + ticks / timescale };
             }
           }
           return null;
@@ -1419,20 +1440,28 @@
       });
     }
 
-    async function generateMiddleFrame(frame, generation) {
-      if (!video.src || !videoFile.files?.[0] || !sourceVideoFps || sourceVideoFps.variable) {
-        throw new Error(state.language === "en" ? "A constant-FPS video with detected FPS is required." : "FPS가 확인된 고정 프레임 영상이 필요합니다.");
+    function middleFrameError(frame) {
+      if (!video.src || !videoFile.files?.[0] || !sourceVideoFps || sourceVideoFps.variable ||
+          sourceVideoFps.timingUnsupported || state.timingMode !== "constant") {
+        return state.language === "en" ? "A constant-FPS video with detected FPS is required." : "FPS가 확인된 고정 프레임 영상이 필요합니다.";
       }
       if (Math.abs(state.fps - sourceVideoFps.fps) > Math.max(0.01, sourceVideoFps.fps * 0.0001)) {
-        throw new Error(state.language === "en" ? "Set FPS to the detected source FPS first." : "먼저 FPS를 원본 영상의 감지된 FPS로 설정하세요.");
+        return state.language === "en" ? "Set FPS to the detected source FPS first." : "먼저 FPS를 원본 영상의 감지된 FPS로 설정하세요.";
       }
       if (state.sourceVideoFileName && state.sourceVideoFileName !== videoFile.files[0].name) {
-        throw new Error(state.language === "en" ? "Load the original video for this session first." : "이 분석의 원본 영상을 먼저 불러오세요.");
+        return state.language === "en" ? "Load the original video for this session first." : "이 분석의 원본 영상을 먼저 불러오세요.";
       }
       const first = Math.floor(frame);
       if ((first + 1) / state.fps >= video.duration - 0.00001) {
-        throw new Error(state.language === "en" ? "There is no following video frame." : "다음 원본 프레임이 없습니다.");
+        return state.language === "en" ? "There is no following video frame." : "다음 원본 프레임이 없습니다.";
       }
+      return "";
+    }
+
+    async function generateMiddleFrame(frame, generation) {
+      const error = middleFrameError(frame);
+      if (error) throw new Error(error);
+      const first = Math.floor(frame);
       const sampler = document.createElement("video");
       sampler.muted = true; sampler.playsInline = true; sampler.preload = "auto";
       try {
@@ -1494,9 +1523,17 @@
 
     function seekFrame(f) {
       cancelSliderSeek();
-      const generation = ++interpolationGeneration;
       const target = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(f)));
       cancelPendingSpanForFrame(target);
+      if (!Number.isInteger(target) && !frameCache.has(target)) {
+        const error = middleFrameError(target);
+        if (error) {
+          frameSlider.value = String(state.currentFrame);
+          setStatus(state.language === "en" ? `Cannot estimate frame: ${error}` : `중간 프레임을 만들 수 없습니다: ${error}`);
+          return;
+        }
+      }
+      const generation = ++interpolationGeneration;
       const previousFrame = state.currentFrame;
       interpolationFailure = "";
       state.currentFrame = target;
@@ -1519,6 +1556,9 @@
         }).catch(error => {
           if (generation !== interpolationGeneration) return;
           pendingSpanSelection = null;
+          const fallback = Number.isInteger(previousFrame) || frameCache.has(previousFrame)
+            ? previousFrame : Math.floor(previousFrame);
+          seekFrame(fallback);
           interpolationFailure = state.language === "en" ? `Cannot estimate frame: ${error.message}` : `중간 프레임을 만들 수 없습니다: ${error.message}`;
           setStatus(interpolationFailure);
         });
