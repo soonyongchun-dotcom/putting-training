@@ -30,7 +30,8 @@ function setup(frames, fps = 120) {
     ANGLE_70_FRAME_30_SCORING_MODE: 'v8.4_s3_lag_s2_release_ratio_70_30_direct',
     RELAXED_FRAME_RATIO_SCORING_MODE: 'v8.5_s3_lag_s2_release_ratio_70_30_50pct3_60pct0',
     PREVIOUS_TIME_RATIO_SCORING_MODE: 'v8.6_aspect_time_ratio_70_30_50pct3_60pct0',
-    TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_ratio_70_30_50pct3_60pct0',
+    PREVIOUS_V87_TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_ratio_70_30_50pct3_60pct0',
+    TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_share_70_30_50pct3_60pct0',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, videoAspectRatio: 1, timingMode: 'constant', lastResult: null, analysisDone: false },
@@ -68,7 +69,7 @@ function setupWithAngles(theta1, theta2, frames, fps = 120) {
   return c;
 }
 
-test('S3-to-S5 over S0-to-S3 ratio and 70:30 score weighting are used', () => {
+test('S3-to-S5 over S0-to-S5 time share and 70:30 score weighting are used', () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate(true);
   const m = c.state.lastResult.metrics;
@@ -79,7 +80,8 @@ test('S3-to-S5 over S0-to-S3 ratio and 70:30 score weighting are used', () => {
   assert.equal(m.frame_ratio_post_pre, 0.5);
   assert.equal(m.frame_share_pre, 0.6667);
   assert.equal(m.frame_ratio_s3_s5_s0_s3, 0.4);
-  assert.equal(m.ratio_score_10, 6.5);
+  assert.equal(m.time_share_s3_s5_s0_s5, 0.2857);
+  assert.equal(m.ratio_score_10, 10);
   assert.equal(m.vel_score_10, m.omega_ratio_score_10);
   assert.ok(Math.abs(m.whip_score_raw_10 - (m.angle_score_10 * 0.7 + m.ratio_score_10 * 0.3)) <= 0.055);
   assert.equal(m.whip_score_10, m.whip_score_raw_10);
@@ -95,8 +97,8 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
       frames: [55, 61, 62, 67, 69, 71],
       fps: 60,
       expectedAngle: 8.29,
-      expectedRatio: 8.83,
-      expectedWhip: 8.5,
+      expectedRatio: 10,
+      expectedWhip: 8.8,
     },
     {
       theta1: [180, 243.8973, 262.8039, 293.2373, 329.4161, 377.3353],
@@ -104,8 +106,8 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
       frames: [1404, 1445, 1456, 1490, 1504, 1519],
       fps: 240,
       expectedAngle: 4.8,
-      expectedRatio: 8.7,
-      expectedWhip: 6,
+      expectedRatio: 10,
+      expectedWhip: 6.4,
     },
   ];
 
@@ -149,8 +151,8 @@ test('current score remains direct while legacy interpolation preserves its anch
   );
   const metrics = c.state.lastResult.metrics;
   assert.equal(metrics.angle_score_10, 7.49);
-  assert.equal(metrics.ratio_score_10, 8.89);
-  assert.equal(metrics.whip_score_raw_10, 7.9);
+  assert.equal(metrics.ratio_score_10, 10);
+  assert.equal(metrics.whip_score_raw_10, 8.2);
   assert.equal(metrics.whip_score_10, metrics.whip_score_raw_10);
 
   const anchors = [[0, 0], [3.7, 3.7], [5.4, 7.5], [8.9, 8.9], [10, 10]];
@@ -176,9 +178,10 @@ test('changing omega estimates with the frame guard does not change the final sc
   assert.equal(unguarded.whip_score_10, guarded.whip_score_10);
 });
 
-test('frame ratio is 10 at 30%, 3 at 50%, and 0 at or above 60%', () => {
-  const score = (pre, post) => {
-    const c = setup([0, 10, 20, pre, pre + Math.floor(post / 2), pre + post]);
+test('time share is 10 at 30%, 3 at 50%, and 0 at or above 60%', () => {
+  const score = (total, post) => {
+    const pre = total - post;
+    const c = setup([0, 5, 10, pre, pre + Math.floor(post / 2), total]);
     c.recalculate();
     return c.state.lastResult.metrics.ratio_score_10;
   };
@@ -197,7 +200,7 @@ test('doubling frames and fps preserves the ratio and score without the optional
   const a = setup([0, 10, 20, 25, 30, 35], 120);
   const b = setup([0, 20, 40, 50, 60, 70], 240);
   a.recalculate(); b.recalculate();
-  for (const key of ['frame_ratio_pre_post', 'frame_ratio_post_pre', 'frame_ratio_s3_s5_s0_s3', 'frame_share_pre', 'ratio_score_10', 'omega_ratio_score_10', 'whip_score_10']) {
+  for (const key of ['frame_ratio_pre_post', 'frame_ratio_post_pre', 'frame_ratio_s3_s5_s0_s3', 'time_share_s3_s5_s0_s5', 'frame_share_pre', 'ratio_score_10', 'omega_ratio_score_10', 'whip_score_10']) {
     assert.equal(a.state.lastResult.metrics[key], b.state.lastResult.metrics[key], key);
   }
 });
@@ -218,6 +221,7 @@ test('S2 placement and the angular-speed guard do not affect the S3-based frame 
   assert.notEqual(a.state.lastResult.metrics.df_s0_s2, b.state.lastResult.metrics.df_s0_s2);
   assert.notEqual(a.state.lastResult.metrics.frame_ratio_pre_post, b.state.lastResult.metrics.frame_ratio_pre_post);
   assert.equal(a.state.lastResult.metrics.frame_ratio_s3_s5_s0_s3, b.state.lastResult.metrics.frame_ratio_s3_s5_s0_s3);
+  assert.equal(a.state.lastResult.metrics.time_share_s3_s5_s0_s5, b.state.lastResult.metrics.time_share_s3_s5_s0_s5);
   assert.equal(a.state.lastResult.metrics.ratio_score_10, b.state.lastResult.metrics.ratio_score_10);
   const unguardedScore = b.state.lastResult.metrics.ratio_score_10;
   b.useDfGuard.checked = true;
@@ -234,7 +238,8 @@ test('optional S1 and S4 may be omitted without changing the required frame rati
   assert.equal(c.state.lastResult.metrics.slots_used, 4);
   assert.equal(c.state.lastResult.metrics.frame_ratio_pre_post, 2);
   assert.equal(c.state.lastResult.metrics.frame_ratio_s3_s5_s0_s3, 0.4);
-  assert.equal(c.state.lastResult.metrics.ratio_score_10, 6.5);
+  assert.equal(c.state.lastResult.metrics.time_share_s3_s5_s0_s5, 0.2857);
+  assert.equal(c.state.lastResult.metrics.ratio_score_10, 10);
 });
 
 test('missing, duplicate, or reversed required frames invalidate any previous score', () => {
@@ -253,8 +258,11 @@ test('missing, duplicate, or reversed required frames invalidate any previous sc
   assert.match(c.status, /S3/);
 });
 
-test('importing a previous session preserves its historical score without recalculating', async () => {
+test('importing a session recalculates when timing and aspect data are available', async () => {
   const c = setup([0, 10, 20, 25, 30, 35]);
+  c.state.timingMode = 'variable';
+  const times = [0, 0.04, 0.1, 0.2, 0.26, 0.317];
+  c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
   c.recalculate();
   const current = JSON.parse(JSON.stringify(c.state.lastResult));
   const previous = JSON.parse(JSON.stringify(current));
@@ -290,22 +298,40 @@ test('importing a previous session preserves its historical score without recalc
   current.session = {
     ...previous.session,
     videoAspectRatio: 1,
-    timingMode: 'constant',
-    slots: previous.session.slots.map(slot => ({ ...slot, time_sec: slot.frame / c.state.fps })),
+    timingMode: 'variable',
+    slots: previous.session.slots,
   };
   for (const [version, mode] of [
     ['26.1219-f-v8.6', c.PREVIOUS_TIME_RATIO_SCORING_MODE],
     ['26.1221-f-v8.7', c.PREVIOUS_TIME_RATIO_SCORING_MODE],
+    ['26.1221-f-v8.7', c.PREVIOUS_V87_TIME_RATIO_SCORING_MODE],
     ['26.1221-f-v8.7', c.TIME_RATIO_SCORING_MODE],
   ]) {
-    current.version = version;
-    current.scoring_mode = mode;
-    await c.jsonFile.onchange({ target: { files: [{ name: 'current.json', text: async () => JSON.stringify(current) }] } });
-    assert.equal(c.state.lastResult.version, version);
-    assert.equal(c.state.lastResult.scoring_mode, mode);
+    const imported = JSON.parse(JSON.stringify(current));
+    imported.version = version;
+    imported.scoring_mode = mode;
+    imported.metrics.whip_score_10 = 1.2;
+    if (mode !== c.TIME_RATIO_SCORING_MODE) {
+      delete imported.metrics.dt_s0_s5;
+      delete imported.metrics.time_share_s3_s5_s0_s5;
+    }
+    await c.jsonFile.onchange({ target: { files: [{ name: 'current.json', text: async () => JSON.stringify(imported) }] } });
+    assert.equal(c.state.lastResult.version, '26.1221-f-v8.7');
+    assert.equal(c.state.lastResult.scoring_mode, c.TIME_RATIO_SCORING_MODE);
     assert.equal(c.state.legacySession, false);
+    assert.equal(c.state.lastResult.metrics.time_share_s3_s5_s0_s5, 0.3691);
+    assert.equal(c.state.lastResult.metrics.ratio_score_10, 7.58);
     assert.equal(c.state.lastResult.metrics.whip_score_10, current.metrics.whip_score_10);
+    assert.match(c.completeMeta.textContent, new RegExp(`점수 ${current.metrics.whip_score_10}/10`));
+    assert.match(c.status, /현재 점수 기준으로 다시 계산/);
   }
+
+  const invalid = JSON.parse(JSON.stringify(current));
+  invalid.session.slots[0].p2_x = invalid.session.slots[0].p1_x;
+  invalid.session.slots[0].p2_y = invalid.session.slots[0].p1_y;
+  await c.jsonFile.onchange({ target: { files: [{ name: 'invalid.json', text: async () => JSON.stringify(invalid) }] } });
+  assert.equal(c.state.lastResult, null);
+  assert.match(c.status, /겹칩니다/);
 
   delete previous.session;
   previous.metrics.whip_score_10 = 4.2;
@@ -350,7 +376,8 @@ test('70:30 scoring retains estimated frame intervals and applies the relaxed fr
   assert.equal(m.df_s0_s3, 6.5);
   assert.equal(m.df_s3_s5, 3);
   assert.equal(m.frame_ratio_s3_s5_s0_s3, 0.4615);
-  assert.equal(m.ratio_score_10, 4.35);
+  assert.equal(m.time_share_s3_s5_s0_s5, 0.3158);
+  assert.equal(m.ratio_score_10, 9.45);
   assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 * 0.7 + m.ratio_score_10 * 0.3)) <= 0.055);
 });
 
@@ -382,12 +409,68 @@ test('variable-frame scoring uses elapsed time rather than frame counts', () => 
   assert.equal(m.dt_s0_s3, 0.2);
   assert.ok(Math.abs(m.dt_s3_s5 - 0.1) < 1e-12);
   assert.equal(m.frame_ratio_s3_s5_s0_s3, 0.5);
-  assert.equal(m.ratio_score_10, 3);
-  assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 * 0.7 + 0.9)) <= 0.055);
+  assert.equal(m.time_share_s3_s5_s0_s5, 0.3333);
+  assert.equal(m.ratio_score_10, 8.83);
+  assert.ok(Math.abs(m.whip_score_10 - (m.angle_score_10 * 0.7 + 8.83 * 0.3)) <= 0.055);
   delete c.state.slotData[2].time_sec;
   c.recalculate();
   assert.equal(c.state.lastResult, null);
   assert.match(c.status, /실제 시각/);
+});
+
+test('imported variable-frame span uses saved timestamps instead of average FPS', () => {
+  const c = setup([0, 10, 20, 25, 30, 35]);
+  c.state.timingMode = 'variable';
+  c.state.slotData[0].time_sec = 1.0156;
+  c.state.slotData[5].time_sec = 1.2988333333333333;
+  Object.assign(c, {
+    spanStartInput: { value: '0' }, spanEndInput: { value: '35' }, spanSummary: {},
+    roundHalfFrame: value => Math.round(value * 2) / 2,
+    frameTime: (frame, slot) => slot?.frame === frame ? slot.time_sec : NaN,
+  });
+  const start = script.indexOf('    function updateSpanSummary(');
+  vm.runInContext(script.slice(start, script.indexOf('    function normalizeSpanFrames(', start)), c);
+  c.updateSpanSummary();
+  assert.equal(c.spanSummary.textContent, 'ΔF: 35F | Δt: 0.283s');
+  c.spanEndInput.value = '34';
+  c.updateSpanSummary();
+  assert.equal(c.spanSummary.textContent, 'ΔF: 34F | Δt: -');
+});
+
+test('reported 0.117s over a 0.317s full interval scores approximately 7.6', () => {
+  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  c.state.timingMode = 'variable';
+  const times = [0, 0.04, 0.1, 0.2, 0.26, 0.317];
+  c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
+  c.recalculate();
+  const m = c.state.lastResult.metrics;
+  assert.ok(Math.abs(m.dt_s0_s5 - 0.317) < 1e-12);
+  assert.equal(m.time_share_s3_s5_s0_s5, 0.3691);
+  assert.equal(m.ratio_score_10, 7.58);
+});
+
+test('score display labels the current and previous denominators correctly', () => {
+  const c = setup([0, 1, 2, 3, 4, 5], 30);
+  c.state.timingMode = 'variable';
+  const times = [0, 0.04, 0.1, 0.2, 0.26, 0.317];
+  c.state.slotData.forEach((slot, i) => { slot.time_sec = times[i]; });
+  c.recalculate();
+  for (const name of ['mBench', 'mD1Pre', 'mD2Pre', 'mD1Post', 'mD2Post', 'mSpan', 'bSpan', 'mWpeak', 'omegaLabel', 'omegaHint', 'phaseSummary', 'seriesBody', 'mapList']) {
+    c[name] = {};
+  }
+  c.slotName = slot => slot.name;
+  c.requestAnimationFrame = () => {};
+  const start = script.indexOf('    function renderMetrics(');
+  vm.runInContext(script.slice(start, script.indexOf('    function syncCanvasSize(', start)), c);
+  c.renderMetrics(c.state.lastResult);
+  assert.match(c.phaseSummary.innerHTML, /S3→S5 \/ S0→S5 시간:<\/b> 0\.117s \/ 0\.317s = 36\.9%/);
+  const previous = JSON.parse(JSON.stringify(c.state.lastResult));
+  previous.scoring_mode = c.PREVIOUS_V87_TIME_RATIO_SCORING_MODE;
+  delete previous.metrics.dt_s0_s5;
+  delete previous.metrics.time_share_s3_s5_s0_s5;
+  c.renderMetrics(previous);
+  assert.match(c.phaseSummary.innerHTML, /V8\.7 이전 기준/);
+  assert.match(c.phaseSummary.innerHTML, /S3→S5 \/ S0→S3 시간:<\/b> 0\.117s \/ 0\.200s = 58\.5%/);
 });
 
 test('new saved analyses require a source aspect ratio and ordered timestamps', () => {
@@ -400,6 +483,10 @@ test('new saved analyses require a source aspect ratio and ordered timestamps', 
     slots: c.state.slotData.map((slot, i) => ({ ...slot, time_sec: i * 0.04 })),
   };
   assert.equal(c.isSavedAnalysisResult(result), true);
+  const share = result.metrics.time_share_s3_s5_s0_s5;
+  delete result.metrics.time_share_s3_s5_s0_s5;
+  assert.equal(c.isSavedAnalysisResult(result), false);
+  result.metrics.time_share_s3_s5_s0_s5 = share;
   result.version = '26.1219-f-v8.6';
   result.scoring_mode = c.PREVIOUS_TIME_RATIO_SCORING_MODE;
   assert.equal(c.isSavedAnalysisResult(result), true);
