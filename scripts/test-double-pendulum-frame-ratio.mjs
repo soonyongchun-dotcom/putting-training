@@ -342,14 +342,14 @@ test('doubling frames and fps preserves the ratio and score without the optional
   }
 });
 
-test('nominal 30 FPS or lower cannot be analyzed, including manual FPS overrides', () => {
-  for (const sourceFps of [24, 29.97, 30, 30.013, 30.499]) {
+test('below 29.97 FPS cannot be analyzed, including manual FPS overrides', () => {
+  for (const sourceFps of [24, 25, 29.5, 29.9699]) {
     const c = setup([0, 10, 20, 25, 30, 35], 60);
     c.state.sourceFps = sourceFps;
     c.state.lastResult = { previous: true };
     assert.equal(c.recalculate(), false);
     assert.equal(c.state.lastResult, null);
-    assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+    assert.match(c.status, /30fps 미만은 분석할 수 없습니다/);
   }
   const c = setup([0, 10, 20, 25, 30, 35], 60);
   c.state.sourceFps = 30.5;
@@ -358,6 +358,19 @@ test('nominal 30 FPS or lower cannot be analyzed, including manual FPS overrides
   c.state.sourceFps = null;
   assert.equal(c.recalculate(), false);
   assert.match(c.status, /FPS를 확인할 수 없어/);
+});
+
+test('30 FPS including fractional timing is analyzed with a precision warning', () => {
+  for (const fps of [29.97, 30000 / 1001, 30, 30.013, 30.499]) {
+    const c = setup([0, 10, 20, 25, 30, 35], fps);
+    assert.equal(c.recalculate(), true);
+    assert.equal(c.state.lastResult.metrics.fps_exact, fps);
+    assert.match(c.warnBox.innerHTML, /시간·각속도 정밀도가 낮습니다/);
+    assert.equal(c.state.lastResult.metrics.span_sec, +(35 / fps).toFixed(3));
+  }
+  const c = setup([0, 10, 20, 25, 30, 35], 60);
+  assert.equal(c.recalculate(), true);
+  assert.equal(c.fpsAnalysisWarning(), '');
 });
 
 test('slow-motion span is flagged but does not affect the score', () => {
@@ -541,15 +554,21 @@ test('importing a session recalculates when timing and aspect data are available
   lowFps.metrics.fps = 30;
   lowFps.metrics.fps_exact = 30;
   await c.jsonFile.onchange({ target: { files: [{ name: '30fps.json', text: async () => JSON.stringify(lowFps) }] } });
-  assert.equal(c.state.lastResult, null);
+  assert.ok(c.state.lastResult);
   assert.equal(c.state.slotData[0].frame, lowFps.session.slots[0].frame);
-  assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+  assert.match(c.warnBox.innerHTML, /시간·각속도 정밀도가 낮습니다/);
 
   lowFps.metrics.fps = 30.5;
   lowFps.metrics.fps_exact = 30.4999;
   await c.jsonFile.onchange({ target: { files: [{ name: 'rounded.json', text: async () => JSON.stringify(lowFps) }] } });
+  assert.ok(c.state.lastResult);
+  assert.match(c.warnBox.innerHTML, /시간·각속도 정밀도가 낮습니다/);
+
+  lowFps.metrics.fps = 29.969;
+  lowFps.metrics.fps_exact = 29.969;
+  await c.jsonFile.onchange({ target: { files: [{ name: 'low-fps.json', text: async () => JSON.stringify(lowFps) }] } });
   assert.equal(c.state.lastResult, null);
-  assert.match(c.status, /30fps 이하는 분석할 수 없습니다/);
+  assert.match(c.status, /30fps 미만은 분석할 수 없습니다/);
 
   delete previous.session;
   previous.metrics.whip_score_10 = 4.2;

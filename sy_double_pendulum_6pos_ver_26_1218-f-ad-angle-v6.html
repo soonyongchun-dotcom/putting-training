@@ -157,7 +157,7 @@
         <option value="24"></option><option value="25"></option><option value="30"></option>
         <option value="50"></option><option value="60"></option><option value="120"></option><option value="240"></option>
       </datalist>
-      <span id="fpsInfo" class="muted" aria-live="polite" title="파일의 재생 FPS입니다. 슬로모션 영상은 촬영 FPS와 다를 수 있습니다."></span>
+      <span id="fpsInfo" class="muted" aria-live="polite" title="파일의 재생 FPS입니다. 30fps(29.97 포함)도 분석할 수 있지만 60fps 이상을 권장합니다. 슬로모션 영상은 촬영 FPS와 다를 수 있습니다."></span>
       <button id="exportJson" class="primary" data-i18n="saveJson">JSON 저장</button>
     </div>
   </header>
@@ -431,6 +431,10 @@
         unavailable: en ? "FPS unavailable; analysis restricted" : "FPS 확인 불가 · 분석 제한",
       };
       fpsInfo.textContent = messages[fpsInfoState.kind];
+      if (["manual", "detected", "variable"].includes(fpsInfoState.kind)) {
+        const warning = fpsAnalysisWarning();
+        if (warning) fpsInfo.textContent += ` · ${warning}`;
+      }
     }
 
     function selectFps(fps) {
@@ -442,10 +446,17 @@
       if (!Number.isFinite(state.sourceFps)) return state.language === "en"
         ? "Video FPS could not be verified; analysis is unavailable."
         : "원본 영상의 FPS를 확인할 수 없어 분석할 수 없습니다.";
-      if (Math.round(state.sourceFps) <= 30) return state.language === "en"
-        ? `Analysis requires more than 30 FPS (detected: ${state.sourceFps.toFixed(3)} FPS).`
-        : `30fps 이하는 분석할 수 없습니다 (확인된 FPS: ${state.sourceFps.toFixed(3)}).`;
+      if (state.sourceFps < 29.97) return state.language === "en"
+        ? `Analysis requires at least 30 FPS (29.97 supported; detected: ${state.sourceFps.toFixed(3)} FPS).`
+        : `30fps 미만은 분석할 수 없습니다 (29.97fps 지원 · 확인된 FPS: ${state.sourceFps.toFixed(3)}).`;
       return "";
+    }
+
+    function fpsAnalysisWarning() {
+      if (fpsAnalysisError() || Math.round(state.sourceFps) > 30) return "";
+      return state.language === "en"
+        ? "30 FPS: reduced timing/angular-velocity precision; 60 FPS or higher recommended."
+        : "30fps: 시간·각속도 정밀도가 낮습니다. 60fps 이상을 권장합니다.";
     }
 
     const translations = {
@@ -2052,6 +2063,8 @@
         const d1 = (t1Unw[i] - t1Unw[i - 1]) / dfEff, d2 = (theta2Arr[i] - theta2Arr[i - 1]) / dfEff;
         return { slot: r.slot, name: r.name, frame: r.frame, frame_source: Number.isInteger(r.frame) ? "original" : "estimated", df: dfRaw, df_eff: dfEff, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: d1, d_theta2: d2, w1_deg_s: Math.abs(d1 * dfEff) / dtS, w2_deg_s: Math.abs(d2 * dfEff) / dtS };
       });
+      const fpsWarning = fpsAnalysisWarning();
+      if (fpsWarning) warnings.push(fpsWarning);
       if (warnings.length) { warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show"); } else { warnBox.classList.remove("show"); }
 
       const maxW1 = Math.max(...series.map(s => s.w1_deg_s)), maxW2 = Math.max(...series.map(s => s.w2_deg_s));

@@ -116,7 +116,7 @@ test('estimated frames still bind to their own frame and unavailable frames cann
 
 test('low or unverified FPS prevents selecting points on a frame', () => {
   const context = pointSelection(72, 71);
-  for (const fps of [30.013, null]) {
+  for (const fps of [29.969, null]) {
     context.state.sourceFps = fps;
     context.recordPointAtStageCoords(50, 60);
     assert.equal(context.state.slotData[2].frame, 71);
@@ -214,10 +214,10 @@ test('a pending frame selection follows the slider target and cancels if it chan
 
 test('FPS restrictions and endpoint limits still prevent invalid frame selections', () => {
   const c = spanSelection();
-  c.state.sourceFps = 30;
+  c.state.sourceFps = 29.969;
   c.setStartFromCurrent.onclick();
   assert.equal(c.pendingSpanSelection, null);
-  assert.match(c.status, /30fps 이하는/);
+  assert.match(c.status, /30fps 미만은/);
   c.state.sourceFps = 60;
   c.seekInFlight = false;
   c.state.currentFrame = 100;
@@ -256,12 +256,12 @@ function frameNavigation(variable) {
 
 test('slider offers half frames only for verified constant-frame video', () => {
   const c = vm.createContext({
-    state: { language: 'ko', timingMode: 'constant' },
+    state: { language: 'ko', timingMode: 'constant', sourceFps: 60 },
     video: { src: 'blob:video' }, sourceVideoFps: { variable: false },
     frameSlider: {}, fpsInfo: {}, fpsInfoState: { kind: 'manual' },
   });
   const updateFpsInfo = script.slice(script.indexOf('    function updateFpsInfo('), script.indexOf('    function selectFps('));
-  vm.runInContext(updateFpsInfo, c);
+  vm.runInContext(fpsGuard + updateFpsInfo, c);
   c.updateFpsInfo('detected', 60, 100);
   assert.equal(c.frameSlider.step, '0.5');
   c.sourceVideoFps.variable = true;

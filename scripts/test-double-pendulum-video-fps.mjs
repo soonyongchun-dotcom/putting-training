@@ -111,6 +111,28 @@ test('manual FPS entry cannot override verified or unverified video timing', () 
   assert.match(c.status, /FPS 확인 후/);
 });
 
+test('FPS display warns for 30 FPS in both languages without warning for 60 FPS', () => {
+  const start = script.indexOf('    function updateFpsInfo(');
+  const c = vm.createContext({
+    state: { sourceFps: 30, language: 'ko', timingMode: 'constant' },
+    fpsInfoState: { kind: 'manual' }, fpsInfo: {}, fpsSelect: {},
+    frameSlider: {}, video: { src: 'blob:video' }, sourceVideoFps: null,
+  });
+  vm.runInContext(script.slice(start, script.indexOf('    const translations =', start)), c);
+  c.updateFpsInfo('detected', 30, 94);
+  assert.match(c.fpsInfo.textContent, /영상 FPS: 30 · 94프레임/);
+  assert.match(c.fpsInfo.textContent, /60fps 이상을 권장/);
+  c.state.language = 'en';
+  c.updateFpsInfo();
+  assert.match(c.fpsInfo.textContent, /reduced timing\/angular-velocity precision/);
+  c.state.sourceFps = 60;
+  c.updateFpsInfo('detected', 60, 188);
+  assert.equal(c.fpsInfo.textContent, 'Video FPS: 60 · 188 frames');
+  c.state.sourceFps = null;
+  c.updateFpsInfo('loading');
+  assert.equal(c.fpsInfo.textContent, 'Checking video FPS...');
+});
+
 test('reports variable timing as an average and rejects missing or corrupt timing', async () => {
   const result = await context.detectVideoFps(video(track('vide', 60000, [[60, 1000], [30, 2000]])));
   assert.equal(result.fps, 45);
