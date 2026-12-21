@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../sy_double_pendulum_6pos_ver_26_1218-f-ad-a
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const motion = script.slice(script.indexOf('    function estimateBlockMotion('), script.indexOf('    function waitForVideoEvent('));
 const validation = script.slice(script.indexOf('    function isValidSavedSession('), script.indexOf('    function isSavedAnalysisResult('));
-const readiness = script.slice(script.indexOf('    function hasUsableCurrentFrame('), script.indexOf('    setStartFromCurrent.onclick'));
+const readiness = script.slice(script.indexOf('    function isFrameLoading('), script.indexOf('    setStartFromCurrent.onclick'));
 const fpsGuard = script.slice(script.indexOf('    function fpsAnalysisError('), script.indexOf('    const translations ='));
 const recordPoint = script.slice(script.indexOf('    function recordPointAtStageCoords('), script.indexOf('    // Pointer events for hover'));
 const c = vm.createContext({
@@ -122,4 +122,94 @@ test('low or unverified FPS prevents selecting points on a frame', () => {
     assert.equal(context.state.slotData[2].frame, 71);
     assert.match(context.status, /분석할 수 없/);
   }
+});
+
+function spanSelection() {
+  const c = vm.createContext({
+    SLOTS: Array.from({ length: 6 }, (_, i) => ({ key: `S${i}` })),
+    SPAN_RATIOS: [0, 0.36, 0.45, 0.75, 0.87, 1],
+    state: { currentFrame: 40, totalFrames: 100, sourceFps: 60, timingMode: 'constant', language: 'ko', slotLocked: Array(6).fill(false) },
+    video: { src: 'blob:video', paused: true, seeking: false, readyState: 2 },
+    frameCache: new Map(), sliderSeekTimer: null, seekInFlight: true, seekQueue: null,
+    interpolationFailure: '', pendingSpanSelection: null,
+    spanStartInput: { value: '10' }, spanEndInput: { value: '70' }, frameSlider: { value: '40' },
+    setStartFromCurrent: {}, setEndFromCurrent: {}, applySpanBtn: {},
+    roundHalfFrame: value => Math.round(value * 2) / 2,
+    syncSlotFrame(i, f) {
+      if (i === 0) c.spanStartInput.value = String(f);
+      if (i === 5) c.spanEndInput.value = String(f);
+    },
+    selectSlot(i) { c.selectedSlot = i; c.state.currentFrame = Number(c.spanStartInput.value); },
+    refreshLockUI() {}, updateSpanSummary() {}, updateGuide() {}, renderStage() {},
+    setStatus(msg) { c.status = msg; },
+  });
+  const span = script.slice(script.indexOf('    function normalizeSpanFrames('), script.indexOf('    function refreshLockUI('));
+  vm.runInContext(fpsGuard + span, c);
+  return c;
+}
+
+test('S0 and S5 selection waits for the requested frame to finish seeking', () => {
+  const c = spanSelection();
+  c.setStartFromCurrent.onclick();
+  assert.equal(c.spanStartInput.value, '10');
+  assert.match(c.status, /40F 화면이 표시되면 S0/);
+  c.seekInFlight = false;
+  c.completePendingSpanSelection();
+  assert.equal(c.spanStartInput.value, '40');
+  assert.match(c.status, /40F로 설정/);
+
+  c.state.currentFrame = 65;
+  c.seekInFlight = true;
+  c.setEndFromCurrent.onclick();
+  assert.equal(c.spanEndInput.value, '70');
+  c.seekInFlight = false;
+  c.completePendingSpanSelection();
+  assert.equal(c.spanEndInput.value, '65');
+  assert.equal(c.selectedSlot, 0);
+  assert.equal(c.state.currentFrame, 40);
+});
+
+test('a pending frame selection follows the slider target and cancels if it changes', () => {
+  const c = spanSelection();
+  c.seekInFlight = false;
+  c.sliderSeekTimer = 1;
+  c.frameSlider.value = '40.5';
+  c.setStartFromCurrent.onclick();
+  c.completePendingSpanSelection();
+  assert.equal(c.spanStartInput.value, '10');
+  c.sliderSeekTimer = null;
+  c.state.currentFrame = 40.5;
+  c.completePendingSpanSelection();
+  assert.equal(c.spanStartInput.value, '10');
+  c.frameCache.set(40.5, {});
+  c.completePendingSpanSelection();
+  assert.equal(c.spanStartInput.value, '40.5');
+
+  c.state.currentFrame = 55;
+  c.seekInFlight = true;
+  c.setEndFromCurrent.onclick();
+  c.cancelPendingSpanForFrame(56);
+  c.seekInFlight = false;
+  c.state.currentFrame = 56;
+  c.completePendingSpanSelection();
+  assert.equal(c.spanEndInput.value, '70');
+  assert.match(c.status, /선택을 취소/);
+});
+
+test('FPS restrictions and endpoint limits still prevent invalid frame selections', () => {
+  const c = spanSelection();
+  c.state.sourceFps = 30;
+  c.setStartFromCurrent.onclick();
+  assert.equal(c.pendingSpanSelection, null);
+  assert.match(c.status, /30fps 이하는/);
+  c.state.sourceFps = 60;
+  c.seekInFlight = false;
+  c.state.currentFrame = 100;
+  c.setStartFromCurrent.onclick();
+  assert.equal(c.spanStartInput.value, '10');
+  assert.match(c.status, /마지막 프레임/);
+  c.state.currentFrame = 0;
+  c.setEndFromCurrent.onclick();
+  assert.equal(c.spanEndInput.value, '70');
+  assert.match(c.status, /첫 프레임/);
 });

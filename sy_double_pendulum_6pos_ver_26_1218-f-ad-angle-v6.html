@@ -402,6 +402,7 @@
     let interpolationGeneration = 0;
     let interpolationFailure = "";
     let sliderSeekTimer = null;
+    let pendingSpanSelection = null;
 
     function cancelSliderSeek() {
       clearTimeout(sliderSeekTimer);
@@ -703,6 +704,11 @@
       }
     }
 
+    function isFrameLoading() {
+      return sliderSeekTimer !== null || seekInFlight || seekQueue !== null ||
+        (video.src && (video.seeking || video.readyState < 2));
+    }
+
     function hasUsableCurrentFrame() {
       if (state.legacySession) {
         setStatus(state.language === "en" ? "Reload the source video and analyze again; legacy frame timing cannot be verified." : "이전 JSON의 프레임 시각은 확인할 수 없습니다. 원본 영상을 다시 불러와 분석하세요.");
@@ -722,7 +728,7 @@
         setStatus(state.language === "en" ? "Pause the video before selecting a frame." : "프레임을 선택하기 전에 영상을 일시정지하세요.");
         return false;
       }
-      if (sliderSeekTimer !== null || seekInFlight || seekQueue !== null || (video.src && (video.seeking || video.readyState < 2))) {
+      if (isFrameLoading()) {
         setStatus(state.language === "en" ? "Wait until the selected frame is displayed." : "선택한 프레임이 표시될 때까지 기다리세요.");
         return false;
       }
@@ -733,9 +739,51 @@
       return false;
     }
 
-    setStartFromCurrent.onclick = () => {
-      if (!hasUsableCurrentFrame()) return;
+    function requestSpanSelection(slot) {
+      if (!hasUsableCurrentFrame()) {
+        const estimating = !Number.isInteger(state.currentFrame) && !frameCache.has(state.currentFrame) && !interpolationFailure;
+        if (!state.legacySession && video.src && !fpsAnalysisError() && state.timingMode && video.paused &&
+            (isFrameLoading() || estimating)) {
+          const frame = sliderSeekTimer !== null ? Number(frameSlider.value) : state.currentFrame;
+          if (!Number.isFinite(frame)) return;
+          pendingSpanSelection = { slot, frame };
+          setStatus(state.language === "en"
+            ? `Waiting for ${frame}F to select ${slot}.`
+            : `${frame}F 화면이 표시되면 ${slot}으로 설정합니다.`);
+        }
+        return;
+      }
+      pendingSpanSelection = null;
+      if (slot === "S0") setStartFromCurrentFrame();
+      else setEndFromCurrentFrame();
+    }
+
+    function completePendingSpanSelection() {
+      if (!pendingSpanSelection || sliderSeekTimer !== null) return;
+      if (state.currentFrame !== pendingSpanSelection.frame) {
+        pendingSpanSelection = null;
+        setStatus(state.language === "en" ? "Frame selection cancelled because the frame changed." : "프레임이 변경되어 대기 중인 선택을 취소했습니다.");
+        return;
+      }
+      if (isFrameLoading() || (!Number.isInteger(state.currentFrame) && !frameCache.has(state.currentFrame))) return;
+      const { slot } = pendingSpanSelection;
+      pendingSpanSelection = null;
+      requestSpanSelection(slot);
+    }
+
+    function cancelPendingSpanForFrame(frame) {
+      if (pendingSpanSelection && pendingSpanSelection.frame !== frame) {
+        pendingSpanSelection = null;
+        setStatus(state.language === "en" ? "Frame selection cancelled because the frame changed." : "프레임이 변경되어 대기 중인 선택을 취소했습니다.");
+      }
+    }
+
+    function setStartFromCurrentFrame() {
       const f = state.currentFrame;
+      if (f >= state.totalFrames) {
+        setStatus(state.language === "en" ? "The last frame cannot be S0; select an earlier frame." : "마지막 프레임은 S0으로 지정할 수 없습니다. 이전 프레임을 선택하세요.");
+        return;
+      }
       spanStartInput.value = String(f);
       syncSlotFrame(0, f);
       state.slotLocked[0] = true;
@@ -747,10 +795,13 @@
       }
       applyTwoFrameSpan(false);
       setStatus(`S0(백스윙탑)을 ${f}F로 설정했습니다.`);
-    };
-    setEndFromCurrent.onclick = () => {
-      if (!hasUsableCurrentFrame()) return;
+    }
+    function setEndFromCurrentFrame() {
       const f = state.currentFrame;
+      if (f <= 0) {
+        setStatus(state.language === "en" ? "The first frame cannot be S5; select a later frame." : "첫 프레임은 S5로 지정할 수 없습니다. 이후 프레임을 선택하세요.");
+        return;
+      }
       spanEndInput.value = String(f);
       syncSlotFrame(5, f);
       state.slotLocked[5] = true;
@@ -762,10 +813,12 @@
       }
       applyTwoFrameSpan(true);
       setStatus(`S5(임팩이후)를 ${f}F로 설정하고 S0(${spanStartInput.value}F)으로 복귀했습니다.`);
-    };
-    applySpanBtn.onclick = () => applyTwoFrameSpan(true);
-    spanStartInput.onchange = () => applyTwoFrameSpan(false);
-    spanEndInput.onchange = () => applyTwoFrameSpan(false);
+    }
+    setStartFromCurrent.onclick = () => requestSpanSelection("S0");
+    setEndFromCurrent.onclick = () => requestSpanSelection("S5");
+    applySpanBtn.onclick = () => { pendingSpanSelection = null; applyTwoFrameSpan(true); };
+    spanStartInput.onchange = () => { pendingSpanSelection = null; applyTwoFrameSpan(false); };
+    spanEndInput.onchange = () => { pendingSpanSelection = null; applyTwoFrameSpan(false); };
 
     function refreshLockUI() {
       let cnt = 0;
@@ -976,6 +1029,7 @@
 
     videoFile.onchange = (e) => {
       const file = e.target.files?.[0]; if (!file) return;
+      pendingSpanSelection = null;
       cancelSliderSeek();
       videoFpsDetectionId = ++fpsDetectionId;
       defaultVideoSlots = null;
@@ -1260,6 +1314,8 @@
     });
 
     video.addEventListener("play", () => {
+      if (pendingSpanSelection) setStatus(state.language === "en" ? "Frame selection cancelled because playback started." : "영상이 재생되어 대기 중인 프레임 선택을 취소했습니다.");
+      pendingSpanSelection = null;
       cancelSliderSeek();
       interpolationGeneration++;
       videoPlayBtn.textContent = translations[state.language].pause;
@@ -1275,6 +1331,7 @@
     });
 
     video.addEventListener("error", () => {
+      pendingSpanSelection = null;
       interpolationGeneration++;
       updateFpsInfo("unavailable");
       const detail = video.error ? ` (code ${video.error.code})` : "";
@@ -1301,8 +1358,12 @@
         const nextF = seekQueue;
         seekQueue = null;
         seekFrame(nextF);
+      } else {
+        completePendingSpanSelection();
       }
     });
+    video.addEventListener("loadeddata", completePendingSpanSelection);
+    video.addEventListener("canplay", completePendingSpanSelection);
 
     function estimateBlockMotion(from, to, width, height) {
       const block = 8, range = 24;
@@ -1435,6 +1496,7 @@
       cancelSliderSeek();
       const generation = ++interpolationGeneration;
       const target = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(f)));
+      cancelPendingSpanForFrame(target);
       const previousFrame = state.currentFrame;
       interpolationFailure = "";
       state.currentFrame = target;
@@ -1442,7 +1504,7 @@
       if (!Number.isInteger(target)) {
         seekQueue = null;
         video.pause();
-        if (frameCache.has(target)) { renderStage(); return; }
+        if (frameCache.has(target)) { renderStage(); completePendingSpanSelection(); return; }
         renderStage();
         setStatus(state.language === "en" ? "Estimating middle frame..." : "중간 추정 프레임 생성 중...");
         generateMiddleFrame(target, generation).then(canvas => {
@@ -1453,8 +1515,10 @@
           setStatus(state.language === "en"
             ? `Estimated frame ${target}F. Select points; the estimate may be distorted.`
             : `${target}F 추정 화면입니다. 3점을 선택하세요. 손·클럽이 왜곡될 수 있습니다.`);
+          completePendingSpanSelection();
         }).catch(error => {
           if (generation !== interpolationGeneration) return;
+          pendingSpanSelection = null;
           interpolationFailure = state.language === "en" ? `Cannot estimate frame: ${error.message}` : `중간 프레임을 만들 수 없습니다: ${error.message}`;
           setStatus(interpolationFailure);
         });
@@ -1486,11 +1550,13 @@
         }
       }
       renderStage();
+      completePendingSpanSelection();
     }
     frameSlider.oninput = (e) => {
       stopAnimation();
       cancelSliderSeek();
       const frame = Number(e.target.value);
+      cancelPendingSpanForFrame(frame);
       if (Number.isInteger(frame)) seekFrame(frame);
       else sliderSeekTimer = setTimeout(() => seekFrame(frame), 120);
     };
@@ -1593,6 +1659,7 @@
     };
 
     clearPts.onclick = () => {
+      pendingSpanSelection = null;
       stopAnimation(); state.slotData = Array(6).fill(null); state.lastResult = null; state.analysisDone = false;
       state.legacySession = false;
       state.slotLocked = [false, false, false, false, false, false];
@@ -2215,6 +2282,7 @@
           }
         }
         fpsDetectionId++;
+        pendingSpanSelection = null;
         cancelSliderSeek();
         interpolationGeneration++;
         frameCache.clear();
