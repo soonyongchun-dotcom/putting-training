@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%2338bdf8'/%3E%3Cpath d='M27 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1221-f-v8.7</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1221-f-v8.9</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -142,7 +142,7 @@
 <body>
   <header>
     <div>
-      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.7</span></h1>
+      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.9</span></h1>
     </div>
     <div class="controls" style="margin:0;">
       <select id="languageSelect" title="Language / 언어">
@@ -166,7 +166,7 @@
     <section class="card">
       <div class="intro-banner">
         <span data-i18n="intro"><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
-        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 70% + 시간 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점</span>
+        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 70% + 시간 비율 10% + 각속도비 20% · S1→S2·S2→S3 각도 증가 감점</span>
       </div>
 
       <div class="span-bar">
@@ -298,7 +298,7 @@
         <div class="kpi"><div class="label">Δθ1_post (S4→S5)</div><div class="val" id="mD1Post">-</div><div class="hint">임팩트 후 1차</div></div>
         <div class="kpi"><div class="label">Δθ2_post (S4→S5)</div><div class="val" id="mD2Post">-</div><div class="hint">임팩트 후 2차</div></div>
         <div class="kpi"><div class="label">다운스윙 ΔF / Δt</div><div class="val" id="mSpan">-</div><div class="hint" id="bSpan">2프레임 기준</div></div>
-        <div class="kpi"><div class="label" id="omegaLabel">피크 ω2/ω1 비 (참고)</div><div class="val" id="mWpeak">-</div><div class="hint" id="omegaHint">구간별 각속도 추정치 · 점수 미반영</div></div>
+        <div class="kpi"><div class="label" id="omegaLabel">피크 ω2/ω1 비</div><div class="val" id="mWpeak">-</div><div class="hint" id="omegaHint">구간별 각속도 추정치 · 점수 20% 반영</div></div>
       </div>
 
       <div class="phase-box" id="phaseSummary">
@@ -308,7 +308,7 @@
       <div class="chart-tabs">
         <button id="tabBoth" class="active">둘 다 보기</button>
         <button id="tabAngle">각도 추이</button>
-        <button id="tabOmega">각속도 프로파일(참고)</button>
+        <button id="tabOmega">각속도 프로파일(추정)</button>
       </div>
 
       <div class="chart-grid" id="chartGrid">
@@ -322,7 +322,7 @@
 
       <div class="table-wrap">
         <table>
-          <thead><tr><th>포지션</th><th>F</th><th>ΔF</th><th>θ1°(U)</th><th>θ2°</th><th>ω1°/s(참)</th><th>ω2°/s(참)</th></tr></thead>
+          <thead><tr><th>포지션</th><th>F</th><th>ΔF</th><th>θ1°(U)</th><th>θ2°</th><th>ω1°/s(추정)</th><th>ω2°/s(추정)</th></tr></thead>
           <tbody id="seriesBody"></tbody>
         </table>
       </div>
@@ -348,6 +348,8 @@
     const PREVIOUS_TIME_RATIO_SCORING_MODE = "v8.6_aspect_time_ratio_70_30_50pct3_60pct0";
     const PREVIOUS_V87_TIME_RATIO_SCORING_MODE = "v8.7_aspect_time_ratio_70_30_50pct3_60pct0";
     const TIME_RATIO_SCORING_MODE = "v8.7_aspect_time_share_70_30_50pct3_60pct0";
+    const TIME_OMEGA_SCORING_MODE = "v8.8_aspect_time_share_omega_70_10_20";
+    const ANGLE_INCREASE_SCORING_MODE = "v8.9_angle_increase_30_70_time_omega_70_10_20";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
@@ -444,12 +446,12 @@
 
     const translations = {
       ko: {
-        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.7</span>',
+        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.9</span>',
         selectVideo: "동영상 선택",
         importJson: "JSON 결과 불러오기",
         runDemo: "샘플 실행",
         intro: "<b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동",
-        introTag: "새 분석: 각도 70% + 시간 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점",
+        introTag: "새 분석: 각도 70% + 시간 비율 10% + 각속도비 20% · S1→S2·S2→S3 각도 증가 감점",
         frameMove: "프레임 이동",
         play: "▶ 재생",
         pause: "Ⅱ 일시정지",
@@ -474,12 +476,12 @@
         impactScore: "임팩효율 점수",
       },
       en: {
-        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1221-f-v8.7</span>',
+        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1221-f-v8.9</span>',
         selectVideo: "Select Video",
         importJson: "Import JSON",
         runDemo: "Run Demo",
         intro: "<b>Start guide:</b> Set <b>S0 (Top)</b> and <b>S5 (After Impact)</b> -> return to S0 -> 3 clicks advance to the next position",
-        introTag: "New: 70% angle + 30% time ratio · S2 retention + S3 hand-at-waist lag · widened S3 lag is penalized",
+        introTag: "New: 70% angle + 10% time ratio + 20% angular-speed ratio · S1→S2 and S2→S3 angle-increase penalty",
         frameMove: "Move Frame",
         play: "▶ Play",
         pause: "Ⅱ Pause",
@@ -558,9 +560,9 @@
     }
     function isSavedAnalysisResult(result) {
       if (!result || typeof result !== "object" ||
-          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3", "26.1219-f-v8.4", "26.1219-f-v8.5", "26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version)) return false;
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3", "26.1219-f-v8.4", "26.1219-f-v8.5", "26.1219-f-v8.6", "26.1221-f-v8.7", "26.1221-f-v8.8", "26.1221-f-v8.9"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
-      const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version);
+      const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7", "26.1221-f-v8.8", "26.1221-f-v8.9"].includes(result.version);
       if (hasTimeRatioData &&
           (!result.session || !Number.isFinite(result.session.videoAspectRatio) || result.session.videoAspectRatio <= 0 ||
            !["constant", "variable"].includes(result.session.timingMode) ||
@@ -580,16 +582,26 @@
           (!Number.isFinite(metrics.fps_exact) || metrics.fps_exact < 0.001 || metrics.fps_exact > 1000 ||
            Math.abs(metrics.fps_exact - metrics.fps) > 0.000501)) return false;
       if (hasTimeRatioData &&
-          (![PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE].includes(result.scoring_mode) ||
+          (![PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE, TIME_OMEGA_SCORING_MODE, ANGLE_INCREASE_SCORING_MODE].includes(result.scoring_mode) ||
            !["dt_s0_s3","dt_s3_s5","df_s0_s3","df_s3_s5","frame_ratio_s3_s5_s0_s3","ratio_score_10",
              "angle_q_peak_10","angle_q_drop_10","angle_q_seq_10","early_release_penalty",
              "angle_score_raw_10","angle_lag_gate","whip_score_raw_10"].every(k => Number.isFinite(metrics[k])) ||
            metrics.dt_s0_s3 <= 0 || metrics.dt_s3_s5 <= 0 ||
            typeof metrics.slow_motion_flag !== "boolean" || typeof metrics.frame_order_warn !== "boolean")) return false;
-      if (result.scoring_mode === TIME_RATIO_SCORING_MODE &&
+      if ([TIME_RATIO_SCORING_MODE, TIME_OMEGA_SCORING_MODE, ANGLE_INCREASE_SCORING_MODE].includes(result.scoring_mode) &&
           (!Number.isFinite(metrics.dt_s0_s5) || metrics.dt_s0_s5 <= 0 ||
            !Number.isFinite(metrics.time_share_s3_s5_s0_s5) ||
            metrics.time_share_s3_s5_s0_s5 < 0 || metrics.time_share_s3_s5_s0_s5 > 1)) return false;
+      if ([TIME_OMEGA_SCORING_MODE, ANGLE_INCREASE_SCORING_MODE].includes(result.scoring_mode) &&
+          (!Number.isFinite(metrics.omega_ratio_score_10) || metrics.omega_ratio_score_10 < 0 || metrics.omega_ratio_score_10 > 10)) return false;
+      if (result.scoring_mode === ANGLE_INCREASE_SCORING_MODE &&
+          (!["s1_theta2_for_penalty", "s1_frame_for_penalty", "angle_increase_s1_s2", "angle_increase_s2_s3",
+             "angle_increase_penalty_s1_s2", "angle_increase_penalty_s2_s3", "angle_increase_penalty_10"]
+             .every(k => Number.isFinite(metrics[k])) ||
+           metrics.s1_theta2_for_penalty < 0 || metrics.s1_theta2_for_penalty > 180 ||
+           !isHalfFrame(metrics.s1_frame_for_penalty) ||
+           !["current", "saved"].includes(metrics.s1_angle_source) ||
+           metrics.angle_increase_penalty_10 < 0 || metrics.angle_increase_penalty_10 > 5)) return false;
       if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
@@ -1967,11 +1979,24 @@
       return 10;
     }
 
+    function angleIncreasePenalty(degrees) {
+      const anchors = [[0, 0], [3, 1], [5, 2], [10, 3], [20, 5]];
+      if (degrees <= 0) return 0;
+      for (let i = 1; i < anchors.length; i++) {
+        const [upperAngle, upperPenalty] = anchors[i];
+        if (degrees <= upperAngle) {
+          const [lowerAngle, lowerPenalty] = anchors[i - 1];
+          return lowerPenalty + (upperPenalty - lowerPenalty) * (degrees - lowerAngle) / (upperAngle - lowerAngle);
+        }
+      }
+      return 5;
+    }
+
     function recalculate(markDone = false) {
       const fpsError = fpsAnalysisError();
       if (fpsError) { invalidateResult(); setStatus(fpsError); return false; }
       const warnings = [];
-      const updatingPreviousTimeRatio = [PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE].includes(state.lastResult?.scoring_mode);
+      const updatingPreviousTimeRatio = [PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE, TIME_OMEGA_SCORING_MODE].includes(state.lastResult?.scoring_mode);
       const rows = state.slotData.map((d, i) => ({ ...d, slot: SLOTS[i].key, name: SLOTS[i].name, frame: getSlotFrame(i) })).filter(isComplete);
       const requiredSlots = ["S0", "S2", "S3", "S5"];
       const missing = requiredSlots.filter(key => !rows.some(row => row.slot === key));
@@ -2025,20 +2050,46 @@
       });
       if (warnings.length) { warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show"); } else { warnBox.classList.remove("show"); }
 
-      const eps = 1e-3;
-      const maxW1 = Math.max(...series.map(s => s.w1_deg_s), eps), maxW2 = Math.max(...series.map(s => s.w2_deg_s), eps);
+      const maxW1 = Math.max(...series.map(s => s.w1_deg_s)), maxW2 = Math.max(...series.map(s => s.w2_deg_s));
+      if (maxW1 < 1e-3) {
+        invalidateResult();
+        setStatus(state.language === "en"
+          ? "Angular-speed ratio cannot be calculated because the primary angle does not change. Check the selected points."
+          : "1차 각도 변화가 없어 각속도비를 계산할 수 없습니다. 선택한 점을 확인하세요.");
+        return false;
+      }
       const W_peak_ratio = maxW2 / maxW1;
       const span_frames = Math.max(0.5, series[series.length - 1].frame - series[0].frame);
       const span_sec = times[times.length - 1] - times[0];
       const s0 = series.find(s => s.slot === "S0"), s2 = series.find(s => s.slot === "S2");
       const s3 = series.find(s => s.slot === "S3"), s4 = series.find(s => s.slot === "S4");
       const s5 = series.find(s => s.slot === "S5");
+      const s1 = series.find(s => s.slot === "S1");
+      const previous = state.lastResult;
+      const savedS1Row = previous?.series?.find(row => row.slot === "S1");
+      const savedS1 = savedS1Row
+        ? { theta2: savedS1Row.theta2, frame: savedS1Row.frame }
+        : { theta2: previous?.metrics?.s1_theta2_for_penalty, frame: previous?.metrics?.s1_frame_for_penalty };
+      const partialS1 = state.slotData[1];
+      const canUseSavedS1 = ["26.1219-f-v8.6", "26.1221-f-v8.7", "26.1221-f-v8.8", "26.1221-f-v8.9"].includes(previous?.version) &&
+        Number.isFinite(savedS1.theta2) && savedS1.theta2 >= 0 && savedS1.theta2 <= 180 &&
+        isHalfFrame(savedS1.frame) && savedS1.frame > s0.frame && savedS1.frame < s2.frame &&
+        (!partialS1 || (partialS1.frame === savedS1.frame &&
+          !["p0_x", "p0_y", "p1_x", "p1_y", "p2_x", "p2_y"].some(key => Number.isFinite(partialS1[key]))));
+      if (!s1 && !canUseSavedS1) {
+        setStatus(state.language === "en"
+          ? "S1 points or a previously calculated S1 angle are required. The previous score is preserved."
+          : "새 점수에는 S1의 3점 또는 이전에 계산된 S1 각도가 필요합니다. 기존 점수는 보존됩니다.");
+        return false;
+      }
+      const s1Angle = s1 ? s1.theta2 : savedS1.theta2;
+      const s1Frame = s1 ? s1.frame : savedS1.frame;
       const d_theta1_pre_unw = (s4?.theta1_unwrap ?? s5.theta1_unwrap) - s0.theta1_unwrap;
       const d_theta1_post_unw = s4 ? s5.theta1_unwrap - s4.theta1_unwrap : 0;
       const d_theta2_pre = (s4?.theta2 ?? s5.theta2) - s0.theta2;
       const d_theta2_post = s4 ? s5.theta2 - s4.theta2 : 0;
 
-      const lagPeakTheta2 = Math.max(...series.filter(s => ["S0", "S1", "S2"].includes(s.slot)).map(s => s.theta2));
+      const lagPeakTheta2 = Math.max(s0.theta2, s1Angle, s2.theta2);
       const lagS2Theta2 = s2.theta2;
       const lagEffectiveTheta2 = 0.7 * lagPeakTheta2 + 0.3 * lagS2Theta2;
       const lagBuild = Math.max(0, lagEffectiveTheta2 - (theta2Arr[0] ?? 0));
@@ -2054,10 +2105,14 @@
       const releaseShareS3 = Math.max(0, s2.theta2 - s3.theta2) / Math.max(1, releaseDrop);
       const postArmDelta = s4 ? Math.abs(d_theta1_post_unw) : 30;
       const qSeq = 10 * clamp01(releaseShareS3 / 0.65) * (1 - 0.25 * clamp01(postArmDelta / 60));
-      const s1 = series.find(s => s.slot === "S1");
-      const earlyLoss = s1 ? Math.max(0, (s1.theta2 - s2.theta2) - 15) : 0;
+      const earlyLoss = Math.max(0, (s1Angle - s2.theta2) - 15);
       const earlyPenalty = Math.min(2.5, earlyLoss / 18);
-      const angle_score_raw_10 = Math.max(0, Math.min(10, 0.35 * qPeak + 0.35 * qDrop + 0.30 * qSeq - earlyPenalty));
+      const increaseS1S2 = Math.max(0, s2.theta2 - s1Angle);
+      const increaseS2S3 = Math.max(0, s3.theta2 - s2.theta2);
+      const penaltyS1S2 = angleIncreasePenalty(increaseS1S2);
+      const penaltyS2S3 = angleIncreasePenalty(increaseS2S3);
+      const increasePenalty = 0.3 * penaltyS1S2 + 0.7 * penaltyS2S3;
+      const angle_score_raw_10 = Math.max(0, Math.min(10, 0.35 * qPeak + 0.35 * qDrop + 0.30 * qSeq - earlyPenalty - increasePenalty));
       const s2RetentionGate = clamp01(1 - clamp01(lagSpread / 70));
       const s3LagGate = clamp01(s3.theta2 / 45);
       const angle_lag_gate = s2RetentionGate * s3LagGate;
@@ -2079,12 +2134,12 @@
         : 3 * clamp01((0.6 - time_share_s3_s5_s0_s5) / 0.1);
       const omega_ratio_score_10 = Math.min(1, Math.max(0, W_peak_ratio / 1.5)) * 10;
 
-      const whip_score_raw_10 = Number((angle_score_10 * 0.7 + ratio_score_10 * 0.3).toFixed(1));
+      const whip_score_raw_10 = Number((angle_score_10 * 0.7 + ratio_score_10 * 0.1 + omega_ratio_score_10 * 0.2).toFixed(1));
       const whip_score_10 = Number(Math.max(0, Math.min(10, whip_score_raw_10)).toFixed(1));
 
       state.lastResult = {
-        version: "26.1221-f-v8.7",
-        scoring_mode: TIME_RATIO_SCORING_MODE,
+        version: "26.1221-f-v8.9",
+        scoring_mode: ANGLE_INCREASE_SCORING_MODE,
         metrics: {
           fps: state.fps, fps_exact: state.sourceFps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
@@ -2092,7 +2147,6 @@
           angle_score_10: +angle_score_10.toFixed(2),
           angle_score_raw_10: +angle_score_raw_10.toFixed(2),
           angle_lag_gate: +angle_lag_gate.toFixed(4),
-          // Retained for older JSON consumers; this omega reference is not part of the score.
           vel_score_10: +omega_ratio_score_10.toFixed(2),
           df_s0_s2, df_s0_s3, df_s3_s5,
           dt_s0_s3, dt_s3_s5, dt_s0_s5,
@@ -2107,6 +2161,14 @@
           angle_q_drop_10: +qDrop.toFixed(2),
           angle_q_seq_10: +qSeq.toFixed(2),
           early_release_penalty: +earlyPenalty.toFixed(2),
+          s1_theta2_for_penalty: s1Angle,
+          s1_frame_for_penalty: s1Frame,
+          s1_angle_source: s1 ? "current" : "saved",
+          angle_increase_s1_s2: +increaseS1S2.toFixed(4),
+          angle_increase_s2_s3: +increaseS2S3.toFixed(4),
+          angle_increase_penalty_s1_s2: +penaltyS1S2.toFixed(4),
+          angle_increase_penalty_s2_s3: +penaltyS2S3.toFixed(4),
+          angle_increase_penalty_10: +increasePenalty.toFixed(4),
           slow_motion_flag: span_sec > 0.85,
           frame_order_warn: false,
             lag_peak_theta2: +lagPeakTheta2.toFixed(2),
@@ -2136,7 +2198,7 @@
         completeBox.classList.add("show");
         setStatus(`분석종료 — ${whip_score_10} / 10`);
       } else if (updatingPreviousTimeRatio) {
-        setStatus("전체 시간(S0→S5)을 기준으로 점수를 다시 계산했습니다. JSON 저장 시 새 기준이 적용됩니다.");
+        setStatus("각도 증가 감점을 포함한 새 기준으로 점수를 다시 계산했습니다. JSON 저장 시 새 기준이 적용됩니다.");
       }
       updateGuide();
       return true;
@@ -2146,9 +2208,9 @@
       if (!res) {
         ["mD1Pre","mD2Pre","mD1Post","mD2Post","mSpan","mWpeak"].forEach(id => { document.getElementById(id).textContent = "-"; });
         bSpan.textContent = "2프레임 기준";
-        omegaLabel.textContent = "피크 ω2/ω1 비 (참고)";
-        omegaHint.textContent = "구간별 각속도 추정치 · 점수 미반영";
-        phaseSummary.textContent = "분석 실행 후 각도 및 시간 비율 점수가 표시됩니다.";
+        omegaLabel.textContent = "피크 ω2/ω1 비";
+        omegaHint.textContent = "구간별 각속도 추정치 · 점수 20% 반영";
+        phaseSummary.textContent = "분석 실행 후 각도, 시간 비율 및 각속도비 점수가 표시됩니다.";
         mBench.textContent = "- / 10"; seriesBody.innerHTML = ""; mapList.innerHTML = "";
         actx.clearRect(0,0,angleChart.width,angleChart.height); octx.clearRect(0,0,omegaChart.width,omegaChart.height); return;
       }
@@ -2165,9 +2227,14 @@
       omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
       omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
+        : [TIME_OMEGA_SCORING_MODE, ANGLE_INCREASE_SCORING_MODE].includes(res.scoring_mode)
+        ? `구간별 각속도 추정치 · 점수 20% 반영 · 가드 ${m.ref_df_guard_applied ? "켜짐" : "꺼짐"}`
         : "구간별 각속도 추정치 · 이전 저장 산식";
-      phaseSummary.innerHTML = [PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE].includes(res.scoring_mode)
-        ? `<b>${res.version === "26.1219-f-v8.6" ? "V8.6" : "V8.7"}${res.scoring_mode === TIME_RATIO_SCORING_MODE ? "" : " 이전 기준"} 구간 점수(각도 70% + 시간 비율 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 시간 비율 ${m.ratio_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S3→S5 / ${res.scoring_mode === TIME_RATIO_SCORING_MODE ? "S0→S5" : "S0→S3"} 시간:</b> ${m.dt_s3_s5.toFixed(3)}s / ${(res.scoring_mode === TIME_RATIO_SCORING_MODE ? m.dt_s0_s5 : m.dt_s0_s3).toFixed(3)}s = ${((res.scoring_mode === TIME_RATIO_SCORING_MODE ? m.time_share_s3_s5_s0_s5 : m.frame_ratio_s3_s5_s0_s3) * 100).toFixed(1)}% (30% 만점·50% 3점·60% 0점)`
+      const currentScore = res.scoring_mode === ANGLE_INCREASE_SCORING_MODE;
+      const usesOmega = currentScore || res.scoring_mode === TIME_OMEGA_SCORING_MODE;
+      const fullSpanRatio = usesOmega || res.scoring_mode === TIME_RATIO_SCORING_MODE;
+      phaseSummary.innerHTML = [PREVIOUS_TIME_RATIO_SCORING_MODE, PREVIOUS_V87_TIME_RATIO_SCORING_MODE, TIME_RATIO_SCORING_MODE, TIME_OMEGA_SCORING_MODE, ANGLE_INCREASE_SCORING_MODE].includes(res.scoring_mode)
+        ? `<b>${currentScore ? "V8.9" : res.version === "26.1221-f-v8.8" ? "V8.8 이전 기준" : res.version === "26.1219-f-v8.6" ? "V8.6 이전 기준" : "V8.7 이전 기준"} 구간 점수(${usesOmega ? "각도 70% + 시간 비율 10% + 각속도비 20%" : "각도 70% + 시간 비율 30%"}):</b> 각도 ${m.angle_score_10.toFixed(1)} / 시간 비율 ${m.ratio_score_10.toFixed(1)}${usesOmega ? ` / 각속도비 ${m.omega_ratio_score_10.toFixed(1)} (가드 ${m.ref_df_guard_applied ? "켜짐" : "꺼짐"}, 가속도 아님)` : ""}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%${currentScore ? `<br><b>각도 증가 감점(원점수·0점 하한):</b> S1→S2 +${m.angle_increase_s1_s2.toFixed(1)}° (${m.angle_increase_penalty_s1_s2.toFixed(1)}점 × 30%) · S2→S3 +${m.angle_increase_s2_s3.toFixed(1)}° (${m.angle_increase_penalty_s2_s3.toFixed(1)}점 × 70%) = ${m.angle_increase_penalty_10.toFixed(2)}점${m.s1_angle_source === "saved" ? " · 저장된 S1 각도 사용, 각속도는 좌표가 있는 포지션만 사용" : ""}` : ""}<br><b>S3→S5 / ${fullSpanRatio ? "S0→S5" : "S0→S3"} 시간:</b> ${m.dt_s3_s5.toFixed(3)}s / ${(fullSpanRatio ? m.dt_s0_s5 : m.dt_s0_s3).toFixed(3)}s = ${((fullSpanRatio ? m.time_share_s3_s5_s0_s5 : m.frame_ratio_s3_s5_s0_s3) * 100).toFixed(1)}% (30% 만점·50% 3점·60% 0점)`
         : [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
         ? `<b>${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "V8.5 구간 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === ANGLE_70_FRAME_30_SCORING_MODE ? "이전 V8.4 직선 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "이전 V8.3 직선 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S2 래그 유지:</b> 피크 ${m.lag_peak_theta2?.toFixed(1) ?? "-"}° · S2 ${m.lag_s2_theta2?.toFixed(1) ?? "-"}° · 이탈 ${m.lag_spread_theta2?.toFixed(1) ?? "-"}°<br><b>S3 손 허리위치 래그 게이트:</b> ${(m.lag_s3_gate * 100).toFixed(1)}% · S2 유지 ${(m.lag_s2_retention_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "30% 만점·50% 3점·60% 0점" : "30% 만점·50% 0점"}):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === CALIBRATED_V8_SCORING_MODE
@@ -2263,7 +2330,7 @@
     function drawCharts(series) {
       const fStart = series[0]?.frame ?? 206, fEnd = series[series.length - 1]?.frame ?? 252;
       if (state.chartMode !== "omega") drawSinglePlot(angleChart, series, `6포지션 각도 추이 (${fStart}→${fEnd}F)`, "deg", "theta1_unwrap", "theta2", "theta1_unwrap", "theta2");
-      if (state.chartMode !== "angle") drawSinglePlot(omegaChart, series, `각속도 참고 프로파일 (${state.fps}fps)`, "deg/s", "w1_deg_s", "w2_deg_s", "ω1 (참고)", "ω2 (참고)");
+      if (state.chartMode !== "angle") drawSinglePlot(omegaChart, series, `각속도 추정 프로파일 (${state.fps}fps)`, "deg/s", "w1_deg_s", "w2_deg_s", "ω1 (추정)", "ω2 (추정)");
     }
 
     demoBtn.onclick = () => {
@@ -2307,7 +2374,7 @@
           setStatus("지원하지 않는 JSON 결과 형식이거나 세션 데이터가 손상되었습니다. 분석기에서 저장한 결과 파일을 선택하세요.");
           return;
         }
-        const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version);
+        const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7", "26.1221-f-v8.8", "26.1221-f-v8.9"].includes(result.version);
         if (hasTimeRatioData && video.src) {
           const saved = result.session;
           if (!state.timingMode || !video.videoWidth || !video.videoHeight ||
@@ -2384,7 +2451,15 @@
         const canRecalculateSavedResult = !!savedSession && requiredSavedSlotsPresent &&
           orderedSavedSlots.every((slot, i) => i === 0 || slot.frame > orderedSavedSlots[i - 1].frame);
         const scoringNeedsRefresh = canRecalculateSavedResult && !state.legacySession;
-        if (scoringNeedsRefresh && !recalculate(false)) return;
+        if (scoringNeedsRefresh && !recalculate(false)) {
+          if (state.lastResult === result) {
+            completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 임팩효율 점수 ${result.metrics.whip_score_10}/10 · ΔF ${result.metrics.span_frames}F (${result.metrics.span_sec.toFixed(2)}s)`;
+            completeBox.classList.add("show");
+            renderStage();
+            renderMetrics(result);
+          }
+          return;
+        }
         const displayedResult = state.lastResult || result;
         completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 임팩효율 점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
         completeBox.classList.add("show");
