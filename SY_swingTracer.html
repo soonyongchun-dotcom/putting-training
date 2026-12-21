@@ -143,6 +143,13 @@
       background: rgba(15, 23, 42, 0.85); border-left: 3px solid var(--ev);
       color: #e2e8f0; line-height: 1.45;
     }
+    .cross-judgment {
+      max-width: 1648px; margin: 12px auto 0; padding: 10px 12px;
+      background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--ev);
+      border-radius: 8px; font-size: 12.5px; line-height: 1.5;
+    }
+    .cross-judgment strong { color: #fde047; }
+    .cross-judgment p { margin: 4px 0 0; }
     .snap-preview {
       width: 100%; max-height: 180px; object-fit: contain; margin-top: 8px;
       border-radius: 8px; border: 1px solid #26354d; background: #050a14; display: none;
@@ -176,6 +183,11 @@
 
   <div class="status" id="status">엔진 초기화 중 (A·B 독립 인스턴스 생성)...</div>
   <div class="status">작업 JSON에는 영상도 포함되어 파일 크기가 클 수 있으며, 불러온 영상은 정지 상태로 표시됩니다.</div>
+  <section class="cross-judgment" id="crossJudgment" aria-live="polite" hidden>
+    <strong id="crossJudgmentTitle"></strong>
+    <p id="crossJudgmentMeaning"></p>
+    <p id="crossJudgmentValues"></p>
+  </section>
 
   <main class="grid">
     <section class="card role-fo" id="slotACard">
@@ -673,9 +685,55 @@
       }
     }
 
+    function getCrossViewJudgment(views) {
+      const fo = views.find(view => view.role === "fo" && view.hasVideo);
+      const dtl = views.find(view => view.role === "dtl" && view.hasVideo);
+      if (!fo?.lastAnalysisReport || !dtl?.lastAnalysisReport) return null;
+      const readNumber = (value, percent = false) => {
+        if (typeof value !== "string" || !(percent ? /^[+-]?\d+(?:\.\d+)?%$/ : /^[+-]?\d+(?:\.\d+)?$/).test(value)) return null;
+        const n = Number(percent ? value.slice(0, -1) : value);
+        return Number.isFinite(n) ? n : null;
+      };
+      const readCore = report => readNumber(report.rows?.find(row => row.key === "PS_LHIP")?.pvDy, true);
+      const foLoop = readNumber(fo.lastAnalysisReport.secondVal);
+      const dtlSlope = readNumber(dtl.lastAnalysisReport.secondVal);
+      const foCore = readCore(fo.lastAnalysisReport), dtlCore = readCore(dtl.lastAnalysisReport);
+      if ([foLoop, dtlSlope, foCore, dtlCore].some(value => value === null)) return null;
+      const coreSum = (Math.round(foCore * 10) + Math.round(dtlCore * 10)) / 10;
+      let title, meaning;
+      if (foLoop < 0.22 && dtlSlope > 0.25) {
+        title = "오버더탑·가파른 진입 주의";
+        meaning = "정면 루프가 좁고 측면 하강 기울기가 가팔라 아웃-인·다운블로 과다 위험이 있습니다.";
+      } else if (coreSum > 24) {
+        title = "포스트업 리프트/얼리익스텐션 교차검증 필요";
+        meaning = "임팩트 후 골반 상방 거상이 커 의도된 포스트업인지 보상성 들림인지 확인이 필요합니다.";
+      } else if (foLoop > 0.35 && dtlSlope < -0.25) {
+        title = "언더플레인·스턱 주의";
+        meaning = "측면 하강이 과도하게 완만해 인-투-아웃 과다·푸시/훅 위험이 있습니다.";
+      } else {
+        title = "균형적 샬로잉·동조 조합";
+        meaning = "현재 주의 판정 임계값에 해당하지 않는 기본 조합입니다.";
+      }
+      return { title, meaning, foLoop, dtlSlope, foCore, dtlCore, coreSum };
+    }
+
+    function renderCrossViewJudgment() {
+      const result = getCrossViewJudgment(slots);
+      const panel = document.getElementById("crossJudgment");
+      panel.hidden = !result;
+      if (!result) return;
+      document.getElementById("crossJudgmentTitle").textContent = `정면·측면 교차 판정: ${result.title}`;
+      document.getElementById("crossJudgmentMeaning").textContent = result.meaning;
+      document.getElementById("crossJudgmentValues").textContent =
+        `분석 스냅샷 기준 · FO 루프 폭비 ${result.foLoop.toFixed(2)} · DTL 기울기 차 ${result.dtlSlope.toFixed(2)} · 코어 ΔY 합 ${result.coreSum.toFixed(1)}% (FO ${result.foCore.toFixed(1)}% + DTL ${result.dtlCore.toFixed(1)}%)`;
+    }
+
     function runSnapshotAnalysis(view) {
       const pts = getTrailSeries(view, Infinity, true);
       if (pts.length < 4) {
+        view.lastAnalysisReport = null;
+        view.snapPreviewEl.style.display = "none";
+        renderCrossViewJudgment();
         view.analysisMetricsEl.innerHTML = "";
         view.shiftTableEl.innerHTML = "";
         view.analysisInterpEl.textContent = "스윙 궤적 데이터가 부족합니다. 먼저 영상을 스캔하세요.";
@@ -762,6 +820,7 @@
         followDxPct: `${followDxPct}%`, rows, interpText, graphDataUrl,
         timestamp: new Date().toLocaleString("ko-KR"),
       };
+      renderCrossViewJudgment();
       view.analysisPanel.open = true;
       statusEl.textContent = `[${view.slotLabel}·${view.label}] 현재 그래프 스냅샷 기반 분석 완료`;
     }
@@ -1140,6 +1199,7 @@
       view.finalHandTrail = saved.finalHandTrail; view.swingRange = saved.swingRange; view.addressAnchor = saved.addressAnchor;
       view.lastValidPose = saved.lastValidPose; view.hist = saved.hist;
       view.lastAnalysisReport = saved.lastAnalysisReport; view.analysisPanel.open = saved.analysisOpen;
+      renderCrossViewJudgment();
       view.refInfoEl.textContent = saved.analysis.ref; view.analysisInterpEl.textContent = saved.analysis.interp;
       view.analysisMetricsEl.replaceChildren();
       for (const fields of saved.analysis.metrics) {
@@ -1294,6 +1354,7 @@
       view.hasVideo = true; view.hasSnap = false; view.pendingSeekFrame = null; view.targetSeekFrame = null; view.lastMatchedPoseFrame = null; view.seekSeq++;
       view.poseCache.clear(); view.trailByFrame.clear(); view.finalHandTrail = []; view.swingRange = null; view.addressAnchor = null; view.scanCompleted = false; view.hist = []; view.lastValidPose = null;
       view.lastAnalysisReport = null; view.snapPreviewEl.style.display = "none";
+      renderCrossViewJudgment();
       view.events = EVENT_DEFS.map(d => ({ ...d, frame: 0, locked: false }));
       view.video.src = view.objectUrl; view.video.load();
       statusEl.textContent = `[${view.slotLabel} ← ${view.label}] ${file.name} 로드 — 사전 좌표 스캔·필터링 시작`;

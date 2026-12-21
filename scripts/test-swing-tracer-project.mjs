@@ -86,3 +86,61 @@ test('analysis tooltips describe the current reference and displacement directio
   assert.match(hand.title, /ADR 상체 길이/);
   assert.doesNotMatch(hand.title, /골반 너비/);
 });
+
+test('cross-view judgment applies strict thresholds and priority to displayed snapshot values', () => {
+  const context = vm.createContext({});
+  vm.runInContext(script.slice(script.indexOf('    function getCrossViewJudgment'), script.indexOf('    function renderCrossViewJudgment')), context);
+  const view = (role, secondVal, pvDy) => ({
+    role, hasVideo: true, lastAnalysisReport: { secondVal, rows: [{ key: 'PS_LHIP', pvDy }] },
+  });
+  const fo = view('fo', '0.21', '+13.0%');
+  const dtl = view('dtl', '0.26', '+13.0%');
+  const judgment = () => context.getCrossViewJudgment([dtl, fo]);
+  assert.equal(judgment().title, '오버더탑·가파른 진입 주의');
+  fo.lastAnalysisReport.secondVal = '0.36';
+  dtl.lastAnalysisReport.secondVal = '-0.26';
+  assert.equal(judgment().title, '포스트업 리프트/얼리익스텐션 교차검증 필요');
+  fo.lastAnalysisReport.rows[0].pvDy = '+12.1%';
+  dtl.lastAnalysisReport.rows[0].pvDy = '+11.9%';
+  assert.equal(judgment().coreSum, 24);
+  assert.equal(judgment().title, '언더플레인·스턱 주의');
+  fo.lastAnalysisReport.secondVal = '0.35';
+  assert.equal(judgment().title, '균형적 샬로잉·동조 조합');
+  fo.lastAnalysisReport.secondVal = '0.36';
+  dtl.lastAnalysisReport.secondVal = '-0.25';
+  assert.equal(judgment().title, '균형적 샬로잉·동조 조합');
+  fo.lastAnalysisReport.secondVal = '0.22';
+  dtl.lastAnalysisReport.secondVal = '0.26';
+  assert.equal(judgment().title, '균형적 샬로잉·동조 조합');
+  fo.lastAnalysisReport.secondVal = '0.21';
+  dtl.lastAnalysisReport.secondVal = '0.25';
+  assert.equal(judgment().title, '균형적 샬로잉·동조 조합');
+  dtl.lastAnalysisReport.rows[0].pvDy = 'invalid';
+  assert.equal(judgment(), null);
+  dtl.lastAnalysisReport = null;
+  assert.equal(judgment(), null);
+  dtl.role = 'fo';
+  assert.equal(judgment(), null);
+  dtl.role = 'dtl';
+  dtl.hasVideo = false;
+  assert.equal(judgment(), null);
+});
+
+test('cross-view display clears when a snapshot is unavailable', () => {
+  const elements = Object.fromEntries(['crossJudgment', 'crossJudgmentTitle', 'crossJudgmentMeaning', 'crossJudgmentValues'].map(id => [id, {}]));
+  const views = ['fo', 'dtl'].map(role => ({
+    role, hasVideo: true, lastAnalysisReport: {
+      secondVal: role === 'fo' ? '0.21' : '0.26',
+      rows: [{ key: 'PS_LHIP', pvDy: '+1.0%' }],
+    },
+  }));
+  const context = vm.createContext({ slots: views, document: { getElementById: id => elements[id] } });
+  vm.runInContext(script.slice(script.indexOf('    function getCrossViewJudgment'), script.indexOf('    function runSnapshotAnalysis')), context);
+  context.renderCrossViewJudgment();
+  assert.equal(elements.crossJudgment.hidden, false);
+  assert.match(elements.crossJudgmentTitle.textContent, /오버더탑/);
+  assert.match(elements.crossJudgmentValues.textContent, /코어 ΔY 합 2\.0%/);
+  views[0].lastAnalysisReport = null;
+  context.renderCrossViewJudgment();
+  assert.equal(elements.crossJudgment.hidden, true);
+});
