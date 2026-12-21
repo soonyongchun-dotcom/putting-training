@@ -17,7 +17,7 @@ function box(type, ...contents) {
   return Buffer.concat([header, body]);
 }
 
-function track(handler, timescale, entries, version = 0) {
+function track(handler, timescale, entries, version = 0, extra = []) {
   const hdlr = Buffer.alloc(12);
   hdlr.write(handler, 8, 'ascii');
   const mdhd = Buffer.alloc(version === 1 ? 24 : 16);
@@ -30,7 +30,7 @@ function track(handler, timescale, entries, version = 0) {
     stts.writeUInt32BE(delta, 12 + i * 8);
   });
   return box('trak', box('mdia', box('hdlr', hdlr), box('mdhd', mdhd),
-    box('minf', box('stbl', box('stts', stts)))));
+    box('minf', box('stbl', box('stts', stts), ...extra))));
 }
 
 function video(...tracks) {
@@ -51,6 +51,12 @@ test('reports variable timing as an average and rejects missing or corrupt timin
   const result = await context.detectVideoFps(video(track('vide', 60000, [[60, 1000], [30, 2000]])));
   assert.equal(result.fps, 45);
   assert.equal(result.variable, true);
+  assert.equal(result.times.length, 90);
+  assert.equal(result.times[60], 1);
+  assert.equal(result.times[61], 1 + 1 / 30);
+  const reordered = await context.detectVideoFps(video(track('vide', 60000, [[60, 1000], [30, 2000]], 0, [box('ctts', Buffer.alloc(8))])));
+  assert.equal(reordered.timingUnsupported, true);
+  assert.equal(reordered.times, undefined);
   assert.equal(await context.detectVideoFps(video(track('soun', 48000, [[1, 1024]]))), null);
   assert.equal(await context.detectVideoFps(video(track('vide', 60000, []))), null);
   await assert.rejects(context.detectVideoFps(new Blob([Buffer.from([0, 0, 0, 100, 109, 111, 111, 118])])));

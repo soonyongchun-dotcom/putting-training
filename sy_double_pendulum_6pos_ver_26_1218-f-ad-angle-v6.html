@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%2338bdf8'/%3E%3Cpath d='M27 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E" />
-  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1219-f-v8.5</title>
+  <title>SY-GSAP 이중진자 6포지션 분석기 ver 26.1221-f-v8.7</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220;
@@ -142,7 +142,7 @@
 <body>
   <header>
     <div>
-      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.5</span></h1>
+      <h1 data-i18n="appTitle">SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.7</span></h1>
     </div>
     <div class="controls" style="margin:0;">
       <select id="languageSelect" title="Language / 언어">
@@ -166,7 +166,7 @@
     <section class="card">
       <div class="intro-banner">
         <span data-i18n="intro"><b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동</span>
-        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 70% + 프레임 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점</span>
+        <span class="intro-tag" data-i18n="introTag">새 분석: 각도 70% + 시간 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점</span>
       </div>
 
       <div class="span-bar">
@@ -259,7 +259,7 @@
           <button id="updateSlotFrameBtn" data-i18n="updateFrame">현재F 갱신</button>
         </div>
       </div>
-      <div class="muted" data-i18n="interpolationWarning" style="margin-top:5px; font-size:12px;">FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.</div>
+      <div class="muted" data-i18n="interpolationWarning" style="margin-top:5px; font-size:12px;">중간 화면 추정은 FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.</div>
 
       <details class="frame-details">
         <summary>
@@ -345,6 +345,7 @@
     const EQUAL_WEIGHT_SCORING_MODE = "v8.3_s3_lag_s2_release_ratio_50_50_direct";
     const ANGLE_70_FRAME_30_SCORING_MODE = "v8.4_s3_lag_s2_release_ratio_70_30_direct";
     const RELAXED_FRAME_RATIO_SCORING_MODE = "v8.5_s3_lag_s2_release_ratio_70_30_50pct3_60pct0";
+    const TIME_RATIO_SCORING_MODE = "v8.6_aspect_time_ratio_70_30_50pct3_60pct0";
     const PREVIOUS_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_50";
     const LEGACY_FRAME_RATIO_MODE = "v7_angle_50_frame_ratio_25_omega_ratio_25";
 
@@ -381,6 +382,7 @@
       fps: 120, totalFrames: 600, currentFrame: 0, activeSlot: 0, activePt: "p0",
       slotData: Array(6).fill(null), lastResult: null, analysisDone: false,
       sourceVideoFileName: "",
+      videoAspectRatio: null, timingMode: null, legacySession: false,
       language: "ko",
       slotLocked: [false, false, false, false, false, false],
       drawRect: { x: 0, y: 0, w: stage.width, h: stage.height },
@@ -410,7 +412,7 @@
         manual: en ? "FPS: manual selection" : "FPS: 직접 선택",
         loading: en ? "Checking video FPS..." : "영상 FPS 확인 중...",
         detected: en ? `Video FPS: ${fpsInfoState.fps}` : `영상 FPS: ${fpsInfoState.fps}`,
-        variable: en ? `Average FPS: ${fpsInfoState.fps} (variable; frame steps are approximate)` : `평균 FPS: ${fpsInfoState.fps} (가변 프레임 · 이동은 근사치)`,
+        variable: en ? `Average FPS: ${fpsInfoState.fps} (variable; source timestamps)` : `평균 FPS: ${fpsInfoState.fps} (가변 프레임 · 원본 시각 기준)`,
         unavailable: en ? "FPS unavailable; select manually" : "FPS 확인 불가 · 직접 선택",
       };
       fpsInfo.textContent = messages[fpsInfoState.kind];
@@ -423,12 +425,12 @@
 
     const translations = {
       ko: {
-        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1219-f-v8.5</span>',
+        appTitle: 'SY-GSAP 이중진자 6포지션 분석기 <span class="version">ver 26.1221-f-v8.7</span>',
         selectVideo: "동영상 선택",
         importJson: "JSON 결과 불러오기",
         runDemo: "샘플 실행",
         intro: "<b>시작 안내:</b> <b>S0(탑)</b>·<b>S5(임팩이후)</b> 2프레임 반영 → S0 자동 복귀 → 3점 클릭마다 다음 포지션 자동 이동",
-        introTag: "새 분석: 각도 70% + 프레임 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점",
+        introTag: "새 분석: 각도 70% + 시간 비율 30% · S2 유지 + S3 손 허리 래그 반영 · S3 레깅이 벌어지면 감점",
         frameMove: "프레임 이동",
         play: "▶ 재생",
         pause: "Ⅱ 일시정지",
@@ -448,17 +450,17 @@
         reset: "초기화",
         updateFrame: "현재F 갱신",
         interpolateFrame: "현재~다음 중간 추정",
-        interpolationWarning: "FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.",
+        interpolationWarning: "중간 화면 추정은 FPS가 확인된 고정 프레임 영상만 지원합니다. 추정 화면은 실제 촬영 화면이 아니며 손·클럽이 왜곡될 수 있습니다.",
         saveJson: "JSON 저장",
         impactScore: "임팩효율 점수",
       },
       en: {
-        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1219-f-v8.5</span>',
+        appTitle: 'SY-GSAP Double Pendulum 6-Position Analyzer <span class="version">ver 26.1221-f-v8.7</span>',
         selectVideo: "Select Video",
         importJson: "Import JSON",
         runDemo: "Run Demo",
         intro: "<b>Start guide:</b> Set <b>S0 (Top)</b> and <b>S5 (After Impact)</b> -> return to S0 -> 3 clicks advance to the next position",
-        introTag: "New: 70% angle + 30% frame ratio · S2 retention + S3 hand-at-waist lag · widened S3 lag is penalized",
+        introTag: "New: 70% angle + 30% time ratio · S2 retention + S3 hand-at-waist lag · widened S3 lag is penalized",
         frameMove: "Move Frame",
         play: "▶ Play",
         pause: "Ⅱ Pause",
@@ -478,7 +480,7 @@
         reset: "Reset",
         updateFrame: "Update to Current F",
         interpolateFrame: "Estimate middle frame",
-        interpolationWarning: "Requires detected constant FPS. Estimated frames are not captured images; hands and clubs may be distorted.",
+        interpolationWarning: "Middle-frame estimation requires detected constant FPS. Estimated frames are not captured images; hands and clubs may be distorted.",
         saveJson: "Save JSON",
         impactScore: "Impact Efficiency Score",
       }
@@ -537,8 +539,17 @@
     }
     function isSavedAnalysisResult(result) {
       if (!result || typeof result !== "object" ||
-          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3", "26.1219-f-v8.4", "26.1219-f-v8.5"].includes(result.version)) return false;
+          !["26.1218-f-ad-v6", "26.1218-f-ad-v7", "26.1219-f-v7", "26.1219-f-v8", "26.1219-f-v8.1", "26.1219-f-v8.2", "26.1219-f-v8.3", "26.1219-f-v8.4", "26.1219-f-v8.5", "26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version)) return false;
       if (result.session !== undefined && !isValidSavedSession(result.session)) return false;
+      const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version);
+      if (hasTimeRatioData &&
+          (!result.session || !Number.isFinite(result.session.videoAspectRatio) || result.session.videoAspectRatio <= 0 ||
+           !["constant", "variable"].includes(result.session.timingMode) ||
+           !result.session.slots.filter(isComplete).every(slot => Number.isFinite(slot.time_sec) && slot.time_sec >= 0))) return false;
+      if (hasTimeRatioData) {
+        const complete = result.session.slots.filter(isComplete);
+        if (complete.some((slot, i) => i > 0 && (slot.frame <= complete[i - 1].frame || slot.time_sec <= complete[i - 1].time_sec))) return false;
+      }
       const metrics = result.metrics;
       const metricKeys = [
         "fps","slots_used","span_frames","span_sec","whip_score_10","angle_score_10","vel_score_10",
@@ -546,6 +557,13 @@
         "d_theta2_pre","d_theta2_post","ref_W_peak_ratio"
       ];
       if (!metrics || typeof metrics !== "object" || !metricKeys.every(k => Number.isFinite(metrics[k]))) return false;
+      if (hasTimeRatioData &&
+          (result.scoring_mode !== TIME_RATIO_SCORING_MODE ||
+           !["dt_s0_s3","dt_s3_s5","df_s0_s3","df_s3_s5","frame_ratio_s3_s5_s0_s3","ratio_score_10",
+             "angle_q_peak_10","angle_q_drop_10","angle_q_seq_10","early_release_penalty",
+             "angle_score_raw_10","angle_lag_gate","whip_score_raw_10"].every(k => Number.isFinite(metrics[k])) ||
+           metrics.dt_s0_s3 <= 0 || metrics.dt_s3_s5 <= 0 ||
+           typeof metrics.slow_motion_flag !== "boolean" || typeof metrics.frame_order_warn !== "boolean")) return false;
       if ([RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE, LEGACY_FRAME_RATIO_MODE].includes(result.scoring_mode) &&
           !["df_s0_s2","df_s3_s5","frame_ratio_pre_post","frame_share_pre","ratio_score_10","omega_ratio_score_10"]
             .every(k => Number.isFinite(metrics[k]))) return false;
@@ -623,7 +641,8 @@
       const fStart = Math.max(0, roundHalfFrame(Number(spanStartInput.value) || 0));
       const fEnd = Math.max(fStart + 0.5, roundHalfFrame(Number(spanEndInput.value) || fStart + 0.5));
       const df = fEnd - fStart;
-      const dt = df / state.fps;
+      const start = frameTime(fStart), end = frameTime(fEnd);
+      const dt = Number.isFinite(start) && Number.isFinite(end) ? end - start : df / state.fps;
       spanSummary.textContent = `ΔF: ${df}F | Δt: ${dt.toFixed(3)}s`;
     }
 
@@ -661,6 +680,18 @@
     }
 
     function hasUsableCurrentFrame() {
+      if (state.legacySession) {
+        setStatus(state.language === "en" ? "Reload the source video and analyze again; legacy frame timing cannot be verified." : "이전 JSON의 프레임 시각은 확인할 수 없습니다. 원본 영상을 다시 불러와 분석하세요.");
+        return false;
+      }
+      if (!video.src) {
+        setStatus(state.language === "en" ? "Select the source video first." : "먼저 원본 영상을 불러오세요.");
+        return false;
+      }
+      if (video.src && !state.timingMode) {
+        setStatus(state.language === "en" ? "Video timing is not available for analysis." : "분석에 사용할 영상 시간 정보가 없습니다.");
+        return false;
+      }
       if (video.src && !video.paused) {
         setStatus(state.language === "en" ? "Pause the video before selecting a frame." : "프레임을 선택하기 전에 영상을 일시정지하세요.");
         return false;
@@ -751,8 +782,9 @@
       const f = Math.max(0, Math.min(state.totalFrames, roundHalfFrame(frame)));
       if (state.animRunning && state.slotData[i]?.frame !== f) stopAnimation();
       if (state.lastResult && state.slotData[i]?.frame !== f) invalidateResult();
-      if (!Number.isInteger(f) && state.slotData[i] && state.slotData[i].frame !== f) {
+      if (state.slotData[i] && state.slotData[i].frame !== f) {
         ["p0_x", "p0_y", "p1_x", "p1_y", "p2_x", "p2_y"].forEach(key => delete state.slotData[i][key]);
+        delete state.slotData[i].time_sec;
         if (state.activeSlot === i) state.activePt = "p0";
       }
       document.getElementById(`slotFrame_${i}`).value = String(f);
@@ -774,7 +806,7 @@
     }
 
     function initDefaultFrames(total) {
-      state.totalFrames = Math.max(30, total);
+      state.totalFrames = sourceVideoFps?.times ? Math.max(0, total) : Math.max(30, total);
       frameSlider.max = String(state.totalFrames);
       const fStart = Math.round(state.totalFrames * 0.45);
       const fEnd = Math.min(state.totalFrames, Math.round(state.totalFrames * 0.94));
@@ -859,6 +891,11 @@
     markP1.onclick = () => { state.activePt = "p1"; updateGuide(); };
     markP2.onclick = () => { state.activePt = "p2"; updateGuide(); };
     fpsSelect.onchange = (e) => {
+      if (sourceVideoFps?.variable) {
+        e.target.value = String(state.fps);
+        setStatus(state.language === "en" ? "Variable-frame video uses detected timing; FPS cannot be changed." : "가변 프레임 영상은 감지된 시간 정보를 사용하므로 FPS를 변경할 수 없습니다.");
+        return;
+      }
       const fps = Number(e.target.value);
       if (!e.target.value || !Number.isFinite(fps) || fps < 0.001 || fps > 1000) {
         e.target.value = String(state.fps);
@@ -869,6 +906,7 @@
         JSON.stringify(state.slotData) === defaultVideoSlots && !state.slotLocked.some(Boolean);
       fpsDetectionId++;
       selectFps(fps);
+      state.timingMode = "constant";
       updateFpsInfo("manual");
       resizeVideoTimeline();
       if (useDefaultFrames && video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
@@ -911,6 +949,9 @@
       videoFpsDetectionId = ++fpsDetectionId;
       defaultVideoSlots = null;
       sourceVideoFps = null;
+      state.videoAspectRatio = null;
+      state.timingMode = null;
+      state.legacySession = false;
       interpolationGeneration++;
       updateFpsInfo("loading");
       stopAnimation(); if (video.src) URL.revokeObjectURL(video.src);
@@ -1011,13 +1052,53 @@
               ticks += sampleCount * delta;
             }
             const fps = Math.round(samples * timescale / ticks * 1000) / 1000;
-            if (fps > 0 && fps <= 1000) return { fps, variable };
+            if (fps > 0 && fps <= 1000) {
+              if (!variable) return { fps, variable };
+              if (find(track, "edts") || find(stbl, "ctts") || samples > 2000000) {
+                return { fps, variable, timingUnsupported: true };
+              }
+              const times = [];
+              let time = 0;
+              for (let j = 0; j < count; j++) {
+                const sampleCount = view.getUint32(stts.start + 8 + j * 8);
+                const delta = view.getUint32(stts.start + 12 + j * 8);
+                for (let k = 0; k < sampleCount; k++) {
+                  times.push(time / timescale);
+                  time += delta;
+                }
+              }
+              return { fps, variable, times, duration: ticks / timescale };
+            }
           }
           return null;
         }
         offset += size;
       }
       return null;
+    }
+
+    function frameTime(frame, slot) {
+      if (sourceVideoFps?.variable && sourceVideoFps.times) {
+        const times = sourceVideoFps.times;
+        const index = Math.floor(frame);
+        if (index < 0 || index >= times.length) return NaN;
+        if (Number.isInteger(frame)) return times[index];
+        return index + 1 < times.length ? (times[index] + times[index + 1]) / 2 : NaN;
+      }
+      if (state.timingMode === "variable") return slot?.frame === frame ? slot.time_sec : NaN;
+      return state.timingMode === "constant" ? frame / state.fps : NaN;
+    }
+
+    function frameAtTime(time) {
+      const times = sourceVideoFps?.times;
+      if (!times) return Math.round(time * state.fps);
+      let low = 0, high = times.length - 1;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (times[mid] <= time) low = mid;
+        else high = mid - 1;
+      }
+      return low;
     }
 
     function resizeVideoTimeline() {
@@ -1027,9 +1108,9 @@
       seekQueue = null;
       seekTargetFrame = null;
       if (video.readyState < 1 || !Number.isFinite(video.duration) || video.duration <= 0) return;
-      state.totalFrames = Math.max(30, Math.round(video.duration * state.fps));
+      state.totalFrames = sourceVideoFps?.times ? sourceVideoFps.times.length - 1 : Math.max(30, Math.round(video.duration * state.fps));
       frameSlider.max = String(state.totalFrames);
-      state.currentFrame = Math.min(state.totalFrames, Math.round(video.currentTime * state.fps));
+      state.currentFrame = Math.min(state.totalFrames, frameAtTime(video.currentTime));
       frameSlider.value = String(state.currentFrame);
       renderStage();
       updateGuide();
@@ -1038,6 +1119,7 @@
     video.addEventListener("loadedmetadata", async () => {
       const detectionId = videoFpsDetectionId;
       const file = videoFile.files?.[0];
+      state.videoAspectRatio = video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : null;
       frameCache.clear();
       seekQueue = null;
       seekInFlight = false;
@@ -1053,10 +1135,17 @@
         if (detectionId !== fpsDetectionId) return;
         if (!detected) {
           updateFpsInfo("unavailable");
-          setStatus(state.language === "en" ? "Could not read video FPS. Select it manually." : "영상 FPS를 확인할 수 없습니다. 직접 선택하세요.");
+          setStatus(state.language === "en" ? "Could not read video FPS. Manual entry requires a confirmed constant-FPS video." : "영상 FPS를 확인할 수 없습니다. 수동 입력은 고정 프레임이 확인된 영상에만 사용하세요.");
           return;
         }
         sourceVideoFps = detected;
+        if (detected.timingUnsupported) {
+          state.timingMode = null;
+          updateFpsInfo("unavailable");
+          setStatus(state.language === "en" ? "This variable-frame video's timing is unsupported. Convert it to constant FPS before analysis." : "이 가변 프레임 영상의 시간 정보는 지원하지 않습니다. 고정 FPS로 변환한 후 분석하세요.");
+          return;
+        }
+        state.timingMode = detected.variable ? "variable" : "constant";
         selectFps(detected.fps);
         resizeVideoTimeline();
         if (JSON.stringify(state.slotData) === initialSlots && !state.slotLocked.some(Boolean)) {
@@ -1075,14 +1164,14 @@
         if (detectionId !== fpsDetectionId) return;
         console.warn("Video FPS detection failed:", error);
         updateFpsInfo("unavailable");
-        setStatus(state.language === "en" ? "Could not read video FPS. Select it manually." : "영상 FPS를 확인할 수 없습니다. 직접 선택하세요.");
+        setStatus(state.language === "en" ? "Could not read video FPS. Manual entry requires a confirmed constant-FPS video." : "영상 FPS를 확인할 수 없습니다. 수동 입력은 고정 프레임이 확인된 영상에만 사용하세요.");
       }
     });
 
     video.addEventListener("timeupdate", () => {
       if (!video.src || state.animRunning) return;
       if (video.paused && (seekInFlight || seekQueue !== null || sliderSeekTimer !== null || !Number.isInteger(state.currentFrame))) return;
-      const nextFrame = Math.max(0, Math.min(state.totalFrames, Math.round((video.currentTime || 0) * state.fps)));
+      const nextFrame = Math.max(0, Math.min(state.totalFrames, frameAtTime(video.currentTime || 0)));
       if (nextFrame === state.currentFrame) return;
       state.currentFrame = nextFrame;
       frameSlider.value = String(nextFrame);
@@ -1290,7 +1379,11 @@
       }
       if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
         video.pause();
-        const t = Math.min(target / state.fps, Math.max(0, video.duration - 1 / Math.max(1, state.fps)));
+        const start = frameTime(target);
+        const next = sourceVideoFps?.times?.[target + 1] ?? sourceVideoFps?.duration;
+        const t = sourceVideoFps?.times && Number.isFinite(next)
+          ? Math.min((start + next) / 2, Math.max(0, video.duration - 0.00001))
+          : Math.min(target / state.fps, Math.max(0, video.duration - 1 / Math.max(1, state.fps)));
         if (seekInFlight) {
           seekQueue = target === seekTargetFrame ? null : target;
           return;
@@ -1320,6 +1413,10 @@
     };
 
     function animationSegmentDuration(a, b) {
+      if (state.timingMode === "variable") {
+        const start = frameTime(a.frame, a), end = frameTime(b.frame, b);
+        if (Number.isFinite(start) && Number.isFinite(end)) return Math.max(0.25, Math.abs(end - start));
+      }
       return Math.max(0.25, Math.abs(b.frame - a.frame) / state.fps);
     }
 
@@ -1408,6 +1505,7 @@
 
     clearPts.onclick = () => {
       stopAnimation(); state.slotData = Array(6).fill(null); state.lastResult = null; state.analysisDone = false;
+      state.legacySession = false;
       state.slotLocked = [false, false, false, false, false, false];
       setZoom(1.0);
       refreshLockUI(); completeBox.classList.remove("show"); warnBox.classList.remove("show"); renderMetrics(null); initDefaultFrames(state.totalFrames); selectSlot(0, true);
@@ -1439,6 +1537,7 @@
       const slotFrame = Number.isFinite(state.slotData[i]?.frame) ? state.slotData[i].frame : getSlotFrame(i);
       const rec = state.slotData[i] || { slot: s.key, name: s.name, frame: slotFrame };
       rec.frame = slotFrame;
+      rec.time_sec = frameTime(slotFrame);
       rec[`${state.activePt}_x`] = +nx.toFixed(4);
       rec[`${state.activePt}_y`] = +ny.toFixed(4);
       state.slotData[i] = rec;
@@ -1682,6 +1781,13 @@
         const message = `점수 계산에 필요한 ${missing.join(", ")} 포지션의 3점을 먼저 선택하세요.`;
         warnBox.textContent = message; warnBox.classList.add("show"); setStatus(message); updateGuide(); return;
       }
+      if (state.legacySession || !Number.isFinite(state.videoAspectRatio) || state.videoAspectRatio <= 0 ||
+          !["constant", "variable"].includes(state.timingMode)) {
+        setStatus(state.legacySession
+          ? "이전 JSON은 영상 비율과 프레임 시각이 없어 재계산할 수 없습니다. 원본 영상을 불러와 다시 분석하세요."
+          : "영상 비율과 시간 정보가 필요합니다. 원본 영상을 불러오세요.");
+        return;
+      }
       for (let i = 1; i < rows.length; i++) {
         if (rows[i].frame <= rows[i - 1].frame) warnings.push(`⚠ 프레임 역전: ${rows[i - 1].slot}(${rows[i - 1].frame}F) ≥ ${rows[i].slot}(${rows[i].frame}F)`);
       }
@@ -1690,10 +1796,22 @@
         warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show");
         setStatus("포지션 프레임을 시간순으로 중복 없이 지정하세요."); updateGuide(); return;
       }
+      const times = rows.map(r => frameTime(r.frame, r));
+      if (times.some((time, i) => !Number.isFinite(time) || (i > 0 && time <= times[i - 1]))) {
+        invalidateResult();
+        setStatus("선택한 프레임의 실제 시각을 확인할 수 없습니다. 원본 영상에서 다시 선택하세요.");
+        return;
+      }
       const rawT1 = [], theta2Arr = [];
       for (const r of rows) {
-        const v1x = r.p1_x - r.p0_x, v1y = r.p1_y - r.p0_y, v2x = r.p2_x - r.p1_x, v2y = r.p2_y - r.p1_y;
-        const n1 = Math.hypot(v1x, v1y) || 1e-9, n2 = Math.hypot(v2x, v2y) || 1e-9;
+        const v1x = (r.p1_x - r.p0_x) * state.videoAspectRatio, v1y = r.p1_y - r.p0_y;
+        const v2x = (r.p2_x - r.p1_x) * state.videoAspectRatio, v2y = r.p2_y - r.p1_y;
+        const n1 = Math.hypot(v1x, v1y), n2 = Math.hypot(v2x, v2y);
+        if (n1 < 1e-9 || n2 < 1e-9) {
+          invalidateResult();
+          setStatus(`${r.slot}의 어깨·손목·샤프트 점이 겹칩니다. 다시 선택하세요.`);
+          return;
+        }
         rawT1.push(Math.atan2(v1x, v1y) * 180 / Math.PI);
         theta2Arr.push(Math.acos(Math.max(-1, Math.min(1, (v1x*v2x + v1y*v2y) / (n1 * n2)))) * 180 / Math.PI);
       }
@@ -1702,7 +1820,8 @@
         if (i === 0) return { slot: r.slot, name: r.name, frame: r.frame, frame_source: Number.isInteger(r.frame) ? "original" : "estimated", df: 0, df_eff: 0, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: 0, d_theta2: 0, w1_deg_s: 0, w2_deg_s: 0 };
         const minGuard = state.fps <= 60 ? 2 : 4;
         const dfRaw = Math.max(0.5, r.frame - rows[i - 1].frame), dfEff = useGuard ? Math.max(minGuard, dfRaw) : dfRaw;
-        const dtS = dfEff / state.fps, d1 = (t1Unw[i] - t1Unw[i - 1]) / dfEff, d2 = (theta2Arr[i] - theta2Arr[i - 1]) / dfEff;
+        const dtS = useGuard ? Math.max(times[i] - times[i - 1], minGuard / state.fps) : times[i] - times[i - 1];
+        const d1 = (t1Unw[i] - t1Unw[i - 1]) / dfEff, d2 = (theta2Arr[i] - theta2Arr[i - 1]) / dfEff;
         return { slot: r.slot, name: r.name, frame: r.frame, frame_source: Number.isInteger(r.frame) ? "original" : "estimated", df: dfRaw, df_eff: dfEff, theta1_raw: rawT1[i], theta1_unwrap: t1Unw[i], theta2: theta2Arr[i], d_theta1_unwrap: d1, d_theta2: d2, w1_deg_s: Math.abs(d1 * dfEff) / dtS, w2_deg_s: Math.abs(d2 * dfEff) / dtS };
       });
       if (warnings.length) { warnBox.innerHTML = warnings.join("<br>"); warnBox.classList.add("show"); } else { warnBox.classList.remove("show"); }
@@ -1711,7 +1830,7 @@
       const maxW1 = Math.max(...series.map(s => s.w1_deg_s), eps), maxW2 = Math.max(...series.map(s => s.w2_deg_s), eps);
       const W_peak_ratio = maxW2 / maxW1;
       const span_frames = Math.max(0.5, series[series.length - 1].frame - series[0].frame);
-      const span_sec = span_frames / state.fps;
+      const span_sec = times[times.length - 1] - times[0];
       const s0 = series.find(s => s.slot === "S0"), s2 = series.find(s => s.slot === "S2");
       const s3 = series.find(s => s.slot === "S3"), s4 = series.find(s => s.slot === "S4");
       const s5 = series.find(s => s.slot === "S5");
@@ -1751,7 +1870,9 @@
       const frame_ratio_pre_post = df_s0_s2 / df_s3_s5;
       const frame_ratio_post_pre = df_s3_s5 / df_s0_s2;
       const frame_share_pre = df_s0_s2 / Math.max(1, df_s0_s2 + df_s3_s5);
-      const frame_ratio_s3_s5_s0_s3 = df_s3_s5 / df_s0_s3;
+      const timeOf = slot => times[series.indexOf(slot)];
+      const dt_s0_s3 = timeOf(s3) - timeOf(s0), dt_s3_s5 = timeOf(s5) - timeOf(s3);
+      const frame_ratio_s3_s5_s0_s3 = dt_s3_s5 / dt_s0_s3;
       const ratio_score_10 = frame_ratio_s3_s5_s0_s3 <= 0.5
         ? 3 + 7 * clamp01((0.5 - frame_ratio_s3_s5_s0_s3) / 0.2)
         : 3 * clamp01((0.6 - frame_ratio_s3_s5_s0_s3) / 0.1);
@@ -1761,8 +1882,8 @@
       const whip_score_10 = Number(Math.max(0, Math.min(10, whip_score_raw_10)).toFixed(1));
 
       state.lastResult = {
-        version: "26.1219-f-v8.5",
-        scoring_mode: RELAXED_FRAME_RATIO_SCORING_MODE,
+        version: "26.1221-f-v8.7",
+        scoring_mode: TIME_RATIO_SCORING_MODE,
         metrics: {
           fps: state.fps, slots_used: series.length, span_frames, span_sec: +span_sec.toFixed(3),
           whip_score_10,
@@ -1773,6 +1894,7 @@
           // Retained for older JSON consumers; this omega reference is not part of the score.
           vel_score_10: +omega_ratio_score_10.toFixed(2),
           df_s0_s2, df_s0_s3, df_s3_s5,
+          dt_s0_s3, dt_s3_s5,
           frame_ratio_pre_post: +frame_ratio_pre_post.toFixed(4),
           frame_ratio_post_pre: +frame_ratio_post_pre.toFixed(4),
           frame_ratio_s3_s5_s0_s3: +frame_ratio_s3_s5_s0_s3.toFixed(4),
@@ -1819,7 +1941,7 @@
         bSpan.textContent = "2프레임 기준";
         omegaLabel.textContent = "피크 ω2/ω1 비 (참고)";
         omegaHint.textContent = "구간별 각속도 추정치 · 점수 미반영";
-        phaseSummary.textContent = "분석 실행 후 각도 및 프레임 비율 점수가 표시됩니다.";
+        phaseSummary.textContent = "분석 실행 후 각도 및 시간 비율 점수가 표시됩니다.";
         mBench.textContent = "- / 10"; seriesBody.innerHTML = ""; mapList.innerHTML = "";
         actx.clearRect(0,0,angleChart.width,angleChart.height); octx.clearRect(0,0,omegaChart.width,omegaChart.height); return;
       }
@@ -1832,12 +1954,14 @@
       mSpan.textContent = `${m.span_frames}F`;
       bSpan.textContent = `${m.span_sec.toFixed(2)}s @ ${m.fps}fps`;
       mWpeak.textContent = m.ref_W_peak_ratio.toFixed(2);
-      const omegaIsReference = [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
+      const omegaIsReference = [TIME_RATIO_SCORING_MODE, RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE, CALIBRATED_V8_SCORING_MODE, DISCRIMINATIVE_ANGLE_FRAME_RATIO_MODE, PREVIOUS_V7_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_DISCRIMINATIVE_FRAME_RATIO_MODE, PREVIOUS_TARGET_30_FRAME_RATIO_MODE, PREVIOUS_60_FRAME_RATIO_MODE, PREVIOUS_CORRECTED_ANGLE_FRAME_RATIO_MODE, FRAME_RATIO_MODE, PREVIOUS_FRAME_RATIO_MODE].includes(res.scoring_mode);
       omegaLabel.textContent = omegaIsReference ? "피크 ω2/ω1 비 (참고)" : "피크 ω2/ω1 비";
       omegaHint.textContent = omegaIsReference
         ? "구간별 각속도 추정치 · 점수 미반영"
         : "구간별 각속도 추정치 · 이전 저장 산식";
-      phaseSummary.innerHTML = [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
+      phaseSummary.innerHTML = res.scoring_mode === TIME_RATIO_SCORING_MODE
+        ? `<b>${res.version === "26.1219-f-v8.6" ? "V8.6" : "V8.7"} 구간 점수(각도 70% + 시간 비율 30%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 시간 비율 ${m.ratio_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 시간:</b> ${m.dt_s3_s5.toFixed(3)}s / ${m.dt_s0_s3.toFixed(3)}s = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% (30% 만점·50% 3점·60% 0점)`
+        : [RELAXED_FRAME_RATIO_SCORING_MODE, ANGLE_70_FRAME_30_SCORING_MODE, EQUAL_WEIGHT_SCORING_MODE, LINEAR_FRAME_RATIO_SCORING_MODE].includes(res.scoring_mode)
         ? `<b>${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "V8.5 구간 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === ANGLE_70_FRAME_30_SCORING_MODE ? "이전 V8.4 직선 점수(각도 70% + 프레임 비율 30%)" : res.scoring_mode === EQUAL_WEIGHT_SCORING_MODE ? "이전 V8.3 직선 점수(각도 50% + 프레임 비율 50%)" : "이전 V8 보간 점수(각도 65% + 프레임 비율 35%)"}:</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S2 래그 유지:</b> 피크 ${m.lag_peak_theta2?.toFixed(1) ?? "-"}° · S2 ${m.lag_s2_theta2?.toFixed(1) ?? "-"}° · 이탈 ${m.lag_spread_theta2?.toFixed(1) ?? "-"}°<br><b>S3 손 허리위치 래그 게이트:</b> ${(m.lag_s3_gate * 100).toFixed(1)}% · S2 유지 ${(m.lag_s2_retention_gate * 100).toFixed(1)}%<br><b>S3→S5 / S0→S3 (${res.scoring_mode === RELAXED_FRAME_RATIO_SCORING_MODE ? "30% 만점·50% 3점·60% 0점" : "30% 만점·50% 0점"}):</b> ${m.df_s3_s5}F / ${m.df_s0_s3}F = ${(m.frame_ratio_s3_s5_s0_s3 * 100).toFixed(1)}% · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
         : res.scoring_mode === CALIBRATED_V8_SCORING_MODE
         ? `<b>이전 V8 가우스 보간 점수(각도 65% + 프레임 비율 35%):</b> 각도 ${m.angle_score_10.toFixed(1)} / 프레임 비율 ${m.ratio_score_10.toFixed(1)}<br><b>전체 점수 보간:</b> 원점수 ${m.whip_score_raw_10.toFixed(1)} → ${m.whip_score_10.toFixed(1)}<br><b>각도 세부:</b> 피크 ${m.angle_q_peak_10.toFixed(1)} · 방출 ${m.angle_q_drop_10.toFixed(1)} · 시퀀스 ${m.angle_q_seq_10.toFixed(1)} · 조기감점 ${m.early_release_penalty.toFixed(1)} · 래그 게이트 ${(m.angle_lag_gate * 100).toFixed(1)}%<br><b>S0→S2 / S3→S5:</b> ${m.df_s0_s2}F / ${m.df_s3_s5}F = ${m.frame_ratio_pre_post.toFixed(2)}:1 · ${m.slow_motion_flag ? "느린 동작 구간 참고" : "정상 구간"}`
@@ -1936,8 +2060,21 @@
     }
 
     demoBtn.onclick = () => {
-      initDefaultFrames(600);
-      const frames = [206, 231, 232, 244, 248, 252];
+      if (state.legacySession || (video.src && (!state.videoAspectRatio || !state.timingMode))) {
+        setStatus("영상 시간 정보를 확인하거나 원본 영상을 다시 불러오세요.");
+        return;
+      }
+      if (!video.src) {
+        state.videoAspectRatio = 1;
+        state.timingMode = "constant";
+      }
+      if (video.src && state.totalFrames < 10) {
+        setStatus("샘플을 실행하기에는 영상 프레임이 부족합니다.");
+        return;
+      }
+      const frames = video.src
+        ? [0.2, 0.3, 0.4, 0.6, 0.7, 0.8].map(r => Math.round(state.totalFrames * r))
+        : [206, 231, 232, 244, 248, 252];
       const coords = [
         [0.4439,0.4500,0.4996,0.3429,0.7686,0.3794],
         [0.4671,0.4771,0.3558,0.4091,0.5924,0.3647],
@@ -1949,6 +2086,7 @@
       state.slotData = coords.map((c, i) => { syncSlotFrame(i, frames[i]); return { slot: SLOTS[i].key, name: SLOTS[i].name, frame: frames[i], p0_x:c[0], p0_y:c[1], p1_x:c[2], p1_y:c[3], p2_x:c[4], p2_y:c[5] }; });
       state.slotLocked = [false, false, false, false, false, false];
       refreshLockUI(); selectSlot(0, false); renderStage(); recalculate(true);
+      setStatus("샘플 좌표로 계산한 예시입니다. 실제 영상 분석 결과가 아닙니다.");
     };
 
     jsonFile.onchange = async (e) => {
@@ -1959,12 +2097,29 @@
           setStatus("지원하지 않는 JSON 결과 형식이거나 세션 데이터가 손상되었습니다. 분석기에서 저장한 결과 파일을 선택하세요.");
           return;
         }
+        const hasTimeRatioData = ["26.1219-f-v8.6", "26.1221-f-v8.7"].includes(result.version);
+        if (hasTimeRatioData && video.src) {
+          const saved = result.session;
+          if (!state.timingMode || !video.videoWidth || !video.videoHeight ||
+              saved.videoFileName !== videoFile.files?.[0]?.name ||
+              Math.abs(saved.videoAspectRatio - video.videoWidth / video.videoHeight) > 1e-6 ||
+              saved.timingMode !== state.timingMode || Math.abs(result.metrics.fps - state.fps) > 0.001 ||
+              (sourceVideoFps?.times && saved.totalFrames !== sourceVideoFps.times.length - 1) ||
+              (sourceVideoFps?.times && saved.slots.filter(isComplete).some(slot =>
+                !Number.isFinite(frameTime(slot.frame)) || Math.abs(frameTime(slot.frame) - slot.time_sec) > 0.0001))) {
+            setStatus("불러온 영상과 JSON의 영상 또는 시간 정보가 일치하지 않습니다.");
+            return;
+          }
+        }
         fpsDetectionId++;
         cancelSliderSeek();
         interpolationGeneration++;
         frameCache.clear();
         stopAnimation();
         const savedSession = result.session;
+        state.legacySession = !hasTimeRatioData;
+        state.videoAspectRatio = state.legacySession ? null : savedSession.videoAspectRatio;
+        state.timingMode = state.legacySession ? null : savedSession.timingMode;
         state.sourceVideoFileName = savedSession?.videoFileName ?? "";
         state.slotData = savedSession
           ? savedSession.slots.map((slot, i) => slot ? { ...slot, name: SLOTS[i].name } : null)
@@ -1972,10 +2127,12 @@
         state.lastResult = result;
         state.analysisDone = savedSession ? savedSession.analysisDone : false;
         selectFps(result.metrics.fps);
-        updateFpsInfo("manual");
+        updateFpsInfo(!state.legacySession && state.timingMode === "variable" ? "variable" : "manual", result.metrics.fps);
         useDfGuard.checked = result.metrics.ref_df_guard_applied;
         if (savedSession) {
-          state.totalFrames = Math.max(30, savedSession.totalFrames, ...savedSession.slots.filter(Boolean).map(slot => slot.frame));
+          state.totalFrames = sourceVideoFps?.times && !state.legacySession
+            ? sourceVideoFps.times.length - 1
+            : Math.max(30, savedSession.totalFrames, ...savedSession.slots.filter(Boolean).map(slot => slot.frame));
           state.slotLocked = [...savedSession.slotLocked];
           state.chartMode = savedSession.chartMode;
           showAllOverlay.checked = savedSession.showAllOverlay;
@@ -2006,15 +2163,17 @@
         });
         const canRecalculateSavedResult = !!savedSession && requiredSavedSlotsPresent &&
           orderedSavedSlots.every((slot, i) => i === 0 || slot.frame > orderedSavedSlots[i - 1].frame);
-        const scoringNeedsRefresh = canRecalculateSavedResult && result.scoring_mode !== RELAXED_FRAME_RATIO_SCORING_MODE;
+        const scoringNeedsRefresh = canRecalculateSavedResult && !state.legacySession && result.scoring_mode !== TIME_RATIO_SCORING_MODE;
         if (scoringNeedsRefresh) recalculate(false);
         const displayedResult = state.lastResult || result;
         completeMeta.textContent = `${state.analysisDone ? "분석종료" : "저장된 JSON 결과"} · 임팩효율 점수 ${displayedResult.metrics.whip_score_10}/10 · ΔF ${displayedResult.metrics.span_frames}F (${displayedResult.metrics.span_sec.toFixed(2)}s)`;
         completeBox.classList.add("show");
-        if (savedSession) seekFrame(state.currentFrame);
+        if (savedSession && !state.legacySession && video.src) seekFrame(state.currentFrame);
         renderStage();
         renderMetrics(displayedResult);
-        setStatus(scoringNeedsRefresh
+        setStatus(state.legacySession
+          ? `이전 점수를 보존했습니다: ${file.name}. 영상 비율과 프레임 시각이 없어 원본 영상을 다시 불러와 분석해야 합니다.`
+          : scoringNeedsRefresh
           ? `저장된 포지션 데이터를 현재 점수 기준으로 다시 계산했습니다: ${file.name}`
           : savedSession
           ? `분석 결과와 선택 포지션 애니메이션 데이터를 불러왔습니다: ${file.name}`
@@ -2045,12 +2204,16 @@
           version: [state.currentFrame, ...state.slotData.filter(Boolean).map(slot => slot.frame)]
             .some(frame => !Number.isInteger(frame)) ? 2 : 1,
           videoFileName: sourceVideoFileName(),
+          videoAspectRatio: state.videoAspectRatio,
+          timingMode: state.timingMode,
           totalFrames: state.totalFrames,
           currentFrame: state.currentFrame,
           activeSlot: state.activeSlot,
           analysisDone: state.analysisDone,
           slots: state.slotData.map((slot, i) => slot
-            ? { ...slot, slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i), frame_source: Number.isInteger(getSlotFrame(i)) ? "original" : "estimated" }
+            ? { ...slot, slot: SLOTS[i].key, name: slotName(SLOTS[i]), frame: getSlotFrame(i),
+                ...(isComplete(slot) && !state.legacySession ? { time_sec: frameTime(getSlotFrame(i), slot) } : {}),
+                frame_source: Number.isInteger(getSlotFrame(i)) ? "original" : "estimated" }
             : null),
           slotLocked: [...state.slotLocked],
           chartMode: state.chartMode,

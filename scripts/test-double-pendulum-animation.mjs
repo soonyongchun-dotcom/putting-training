@@ -140,6 +140,8 @@ test('JSON export uses the selected or restored video filename', async () => {
     },
     videoFile: { files: [{ name: '스윙.연습.MP4' }] },
     getSlotFrame: i => poses[i].frame,
+    isComplete: () => true,
+    frameTime: frame => frame / 120,
     slotName: slot => slot.name,
     showAllOverlay: { checked: false }, fixedShaftLen: { checked: false },
     showTrailPath: { checked: false }, animSpeed: { value: '1' },
