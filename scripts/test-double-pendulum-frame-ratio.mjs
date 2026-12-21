@@ -34,7 +34,8 @@ function setup(frames, fps = 120) {
     PREVIOUS_V87_TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_ratio_70_30_50pct3_60pct0',
     TIME_RATIO_SCORING_MODE: 'v8.7_aspect_time_share_70_30_50pct3_60pct0',
     TIME_OMEGA_SCORING_MODE: 'v8.8_aspect_time_share_omega_70_10_20',
-    ANGLE_INCREASE_SCORING_MODE: 'v8.9_angle_increase_30_70_time_omega_70_10_20',
+    PREVIOUS_ANGLE_INCREASE_SCORING_MODE: 'v8.9_angle_increase_30_70_time_omega_70_10_20',
+    ANGLE_INCREASE_SCORING_MODE: 'v8.10_interior_angle_increase_30_70_time_omega_70_10_20',
     PREVIOUS_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_50',
     LEGACY_FRAME_RATIO_MODE: 'v7_angle_50_frame_ratio_25_omega_ratio_25',
     state: { slotData: points.map((p, i) => p && { ...p, frame: frames[i] }), fps, sourceFps: fps, videoAspectRatio: 1, timingMode: 'constant', lastResult: null, analysisDone: false },
@@ -81,7 +82,7 @@ test('angle increase penalty interpolates the agreed anchors and clamps decrease
 });
 
 test('angle increase penalties use 30:70 weights before the lag gate and preserve the score weights', () => {
-  const c = setupWithAngles([0, 20, 40, 60, 80, 100], [70, 80, 85, 95, 60, 30], [0, 10, 20, 30, 40, 50], 120);
+  const c = setupWithAngles([0, 20, 40, 60, 80, 100], [110, 100, 95, 85, 60, 30], [0, 10, 20, 30, 40, 50], 120);
   const m = c.state.lastResult.metrics;
   assert.equal(m.angle_increase_s1_s2, 5);
   assert.equal(m.angle_increase_s2_s3, 10);
@@ -95,11 +96,21 @@ test('angle increase penalties use 30:70 weights before the lag gate and preserv
   assert.ok(Math.abs(m.whip_score_10 - (0.7 * m.angle_score_10 + 0.1 * m.ratio_score_10 +
     0.2 * m.omega_ratio_score_10)) < 0.11);
 
-  const decreasing = setupWithAngles([0, 20, 40, 60, 80, 100], [110, 110, 100, 90, 60, 30],
+  const decreasing = setupWithAngles([0, 20, 40, 60, 80, 100], [70, 80, 85, 95, 60, 30],
     [0, 10, 20, 30, 40, 50], 120).state.lastResult.metrics;
   assert.equal(decreasing.angle_increase_s1_s2, 0);
   assert.equal(decreasing.angle_increase_s2_s3, 0);
   assert.equal(decreasing.angle_increase_penalty_10, 0);
+});
+
+test('a large S2-to-S3 interior-angle increase receives the maximum segment penalty', () => {
+  const c = setupWithAngles([0, 20, 40, 60, 80, 100], [96, 104.3, 95.0, 41.3, 2, 32],
+    [0, 8, 10, 15, 18, 23], 60);
+  const m = c.state.lastResult.metrics;
+  assert.ok(Math.abs(m.angle_increase_s1_s2 - 9.3) < 0.001);
+  assert.ok(Math.abs(m.angle_increase_s2_s3 - 53.7) < 0.001);
+  assert.equal(m.angle_increase_penalty_s2_s3, 5);
+  assert.ok(Math.abs(m.angle_increase_penalty_10 - (0.3 * 2.86 + 0.7 * 5)) < 0.001);
 });
 
 test('a missing or changed S1 does not overwrite the previous result without a valid saved angle', () => {
@@ -140,25 +151,25 @@ test('S3-to-S5 over S0-to-S5 time share and 70:10:20 score weighting are used', 
   assert.equal(c.state.analysisDone, true);
 });
 
-test('tour and beginner JSONs separate strongly through the lag-quality gate', () => {
+test('tour and beginner examples both receive a maximum S2-to-S3 segment penalty', () => {
   const examples = [
     {
       theta1: [-160.3500, -107.4464, -88.4475, -46.9476, 23.6223, 52.0047],
       theta2: [107.7323, 154.1013, 156.1260, 44.3595, 65.1961, 16.8374],
       frames: [55, 61, 62, 67, 69, 71],
       fps: 60,
-      expectedAngle: 8.09,
+      expectedAngle: 4.84,
       expectedRatio: 10,
-      expectedWhip: 7.6,
+      expectedWhip: 5.3,
     },
     {
       theta1: [180, 243.8973, 262.8039, 293.2373, 329.4161, 377.3353],
       theta2: [83.5729, 131.9808, 123.5093, 27.3183, 14.8234, 18.3354],
       frames: [1404, 1445, 1456, 1490, 1504, 1519],
       fps: 240,
-      expectedAngle: 4.8,
+      expectedAngle: 2.5,
       expectedRatio: 10,
-      expectedWhip: 5.5,
+      expectedWhip: 3.9,
     },
   ];
 
@@ -168,6 +179,7 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
     assert.equal(metrics.angle_score_10, example.expectedAngle);
     assert.equal(metrics.ratio_score_10, example.expectedRatio);
     assert.equal(metrics.whip_score_10, example.expectedWhip);
+    assert.equal(metrics.angle_increase_penalty_s2_s3, 5);
     assert.ok(metrics.angle_score_raw_10 > metrics.angle_score_10);
     assert.ok(metrics.angle_lag_gate >= 0 && metrics.angle_lag_gate <= 1);
     assert.ok(metrics.angle_q_peak_10 >= 0 && metrics.angle_q_peak_10 <= 10);
@@ -178,7 +190,7 @@ test('tour and beginner JSONs separate strongly through the lag-quality gate', (
     assert.equal(metrics.frame_order_warn, false);
   }
 
-  assert.ok(examples[0].expectedWhip - examples[1].expectedWhip > 2);
+  assert.ok(examples[0].expectedWhip > examples[1].expectedWhip);
 
   const withoutS4 = setupWithAngles(examples[0].theta1, examples[0].theta2, examples[0].frames);
   withoutS4.state.slotData[4] = null;
@@ -201,9 +213,9 @@ test('current score remains direct while legacy interpolation preserves its anch
     120,
   );
   const metrics = c.state.lastResult.metrics;
-  assert.equal(metrics.angle_score_10, 7.49);
+  assert.equal(metrics.angle_score_10, 3.98);
   assert.equal(metrics.ratio_score_10, 10);
-  assert.equal(metrics.whip_score_raw_10, 7.7);
+  assert.equal(metrics.whip_score_raw_10, 5.2);
   assert.equal(metrics.whip_score_10, metrics.whip_score_raw_10);
 
   const anchors = [[0, 0], [3.7, 3.7], [5.4, 7.5], [8.9, 8.9], [10, 10]];
@@ -400,18 +412,19 @@ test('importing a session recalculates when timing and aspect data are available
     ['26.1221-f-v8.7', c.PREVIOUS_V87_TIME_RATIO_SCORING_MODE],
     ['26.1221-f-v8.7', c.TIME_RATIO_SCORING_MODE],
     ['26.1221-f-v8.8', c.TIME_OMEGA_SCORING_MODE],
-    ['26.1221-f-v8.9', c.ANGLE_INCREASE_SCORING_MODE],
+    ['26.1221-f-v8.9', c.PREVIOUS_ANGLE_INCREASE_SCORING_MODE],
+    ['26.1221-f-v8.10', c.ANGLE_INCREASE_SCORING_MODE],
   ]) {
     const imported = JSON.parse(JSON.stringify(current));
     imported.version = version;
     imported.scoring_mode = mode;
     imported.metrics.whip_score_10 = 1.2;
-    if (![c.TIME_RATIO_SCORING_MODE, c.TIME_OMEGA_SCORING_MODE, c.ANGLE_INCREASE_SCORING_MODE].includes(mode)) {
+    if (![c.TIME_RATIO_SCORING_MODE, c.TIME_OMEGA_SCORING_MODE, c.PREVIOUS_ANGLE_INCREASE_SCORING_MODE, c.ANGLE_INCREASE_SCORING_MODE].includes(mode)) {
       delete imported.metrics.dt_s0_s5;
       delete imported.metrics.time_share_s3_s5_s0_s5;
     }
     await c.jsonFile.onchange({ target: { files: [{ name: 'current.json', text: async () => JSON.stringify(imported) }] } });
-    assert.equal(c.state.lastResult.version, '26.1221-f-v8.9');
+    assert.equal(c.state.lastResult.version, '26.1221-f-v8.10');
     assert.equal(c.state.lastResult.scoring_mode, c.ANGLE_INCREASE_SCORING_MODE);
     assert.equal(c.state.legacySession, false);
     assert.equal(c.state.lastResult.metrics.time_share_s3_s5_s0_s5, 0.3691);
@@ -603,7 +616,16 @@ test('score display labels the current and previous denominators correctly', () 
   assert.match(c.phaseSummary.innerHTML, /S3→S5 \/ S0→S5 시간:<\/b> 0\.117s \/ 0\.317s = 36\.9%/);
   assert.match(c.phaseSummary.innerHTML, /각도 70% \+ 시간 비율 10% \+ 각속도비 20%/);
   assert.match(c.phaseSummary.innerHTML, /가속도 아님/);
+  assert.match(c.phaseSummary.innerHTML, /V8\.10 구간 점수/);
+  assert.match(c.phaseSummary.innerHTML, /안쪽 각도 증가 감점/);
   assert.match(c.omegaHint.textContent, /점수 20% 반영 · 가드 꺼짐/);
+  const oldIncrease = JSON.parse(JSON.stringify(c.state.lastResult));
+  oldIncrease.scoring_mode = c.PREVIOUS_ANGLE_INCREASE_SCORING_MODE;
+  oldIncrease.version = '26.1221-f-v8.9';
+  c.renderMetrics(oldIncrease);
+  assert.match(c.phaseSummary.innerHTML, /V8\.9 이전 기준/);
+  assert.match(c.phaseSummary.innerHTML, /벡터 각도 증가 감점/);
+  assert.match(c.omegaHint.textContent, /점수 20% 반영/);
   const oldFullSpan = JSON.parse(JSON.stringify(c.state.lastResult));
   oldFullSpan.scoring_mode = c.TIME_RATIO_SCORING_MODE;
   oldFullSpan.version = '26.1221-f-v8.7';
@@ -652,7 +674,7 @@ test('new JSON requires ratio metrics while older saved scores remain readable',
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate();
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
-  assert.equal(result.version, '26.1221-f-v8.9');
+  assert.equal(result.version, '26.1221-f-v8.10');
   result.version = '26.1219-f-v8.5';
   result.scoring_mode = c.RELAXED_FRAME_RATIO_SCORING_MODE;
   assert.equal(c.isSavedAnalysisResult(result), true);
