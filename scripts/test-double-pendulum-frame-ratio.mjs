@@ -85,6 +85,31 @@ test('angle increase penalty is zero through 20 degrees and increases linearly t
   }
 });
 
+test('S3 interior angle below 90 exempts only the S2-to-S3 increase penalty', () => {
+  for (const [s3Theta2, expectedS2S3, expectedTotal] of [
+    [90.1, 0, 0.75],
+    [90, 5, 3],
+    [89.9, 5, 3],
+  ]) {
+    const c = setupWithAngles([0, 20, 40, 60, 80, 100], [150, 180, 150, s3Theta2, 60, 30],
+      [0, 10, 20, 30, 40, 50]);
+    const m = c.state.lastResult.metrics;
+    assert.ok(m.angle_increase_s2_s3 > 40);
+    assert.equal(m.angle_increase_penalty_s1_s2, 2.5);
+    assert.equal(m.angle_increase_penalty_s2_s3, expectedS2S3);
+    assert.equal(m.angle_increase_penalty_10, expectedTotal);
+    assert.equal(m.angle_q_seq_10, 0);
+    const raw = Math.max(0, Math.min(10, 0.35 * m.angle_q_peak_10 + 0.35 * m.angle_q_drop_10 +
+      0.30 * m.angle_q_seq_10 - m.early_release_penalty - expectedTotal + m.s4_retention_bonus_10));
+    assert.ok(Math.abs(m.angle_score_raw_10 - raw) < 0.02);
+  }
+  const example = setupWithAngles([0, 20, 40, 60, 80, 100], [150, 150, 144.1, 103.3, 60, 30],
+    [0, 10, 20, 30, 40, 50]).state.lastResult.metrics;
+  assert.equal(example.angle_increase_s1_s2, 5.9);
+  assert.equal(example.angle_increase_s2_s3, 40.8);
+  assert.equal(example.angle_increase_penalty_10, 0);
+});
+
 test('sequence favors S2-to-S3 retention or narrowing, with the agreed 20-to-40 degree transition', () => {
   for (const [s3, expected] of [[120, 9.17], [110, 9.17], [100, 9.17], [90, 9.17], [80, 4.58], [70, 0]]) {
     const c = setupWithAngles([0, 20, 40, 60, 80, 100], [120, 120, 110, s3, 60, 30],
@@ -168,8 +193,8 @@ test('a large S2-to-S3 interior-angle increase receives the maximum segment pena
 
 test('angle increase weighting remains linear below the cap and caps at 3', () => {
   for (const [s1, s2, s3, expected] of [
-    [120, 119.7, 108.8, 0],
-    [150, 120, 95, 1.625],
+    [100, 99.7, 88.8, 0],
+    [140, 110, 85, 1.625],
     [150, 120, 90, 2.5],
     [150, 120, 87.2, 2.99],
     [150, 120, 87.1, 3],
@@ -503,6 +528,7 @@ test('importing a session recalculates when timing and aspect data are available
     ['26.1221-f-v8.12', c.PREVIOUS_SEQUENCE_SCORING_MODE],
     ['26.1221-f-v8.13', c.PREVIOUS_S4_BONUS_SCORING_MODE],
     ['26.1221-f-v8.14', c.ANGLE_INCREASE_SCORING_MODE],
+    ['26.1221-f-v8.15', c.ANGLE_INCREASE_SCORING_MODE],
   ]) {
     const imported = JSON.parse(JSON.stringify(current));
     imported.version = version;
@@ -513,7 +539,7 @@ test('importing a session recalculates when timing and aspect data are available
       delete imported.metrics.time_share_s3_s5_s0_s5;
     }
     await c.jsonFile.onchange({ target: { files: [{ name: 'current.json', text: async () => JSON.stringify(imported) }] } });
-    assert.equal(c.state.lastResult.version, '26.1221-f-v8.14');
+    assert.equal(c.state.lastResult.version, '26.1221-f-v8.15');
     assert.equal(c.state.lastResult.scoring_mode, c.ANGLE_INCREASE_SCORING_MODE);
     assert.equal(c.state.legacySession, false);
     assert.equal(c.state.lastResult.metrics.time_share_s3_s5_s0_s5, 0.3691);
@@ -723,13 +749,19 @@ test('score display labels the current and previous denominators correctly', () 
   assert.match(c.phaseSummary.innerHTML, /S3→S5 \/ S0→S5 시간:<\/b> 0\.117s \/ 0\.317s = 36\.9%/);
   assert.match(c.phaseSummary.innerHTML, /각도 70% \+ 시간 비율 10% \+ 각속도비 20%/);
   assert.match(c.phaseSummary.innerHTML, /가속도 아님/);
-  assert.match(c.phaseSummary.innerHTML, /V8\.14 구간 점수/);
+  assert.match(c.phaseSummary.innerHTML, /V8\.15 구간 점수/);
   assert.match(c.phaseSummary.innerHTML, /S2→S3 각도 유지·S4→S5 팔 회전 반영/);
   assert.match(c.phaseSummary.innerHTML, /S3→S4 안쪽 각도 증가 가점/);
   assert.match(c.phaseSummary.innerHTML, /안쪽 각도 증가 감점/);
   assert.match(c.phaseSummary.innerHTML, /20° 이하 0점, 40° 이상 5점, 구간 직선 보간/);
   assert.match(c.phaseSummary.innerHTML, /최대 감점 3점/);
+  assert.match(c.phaseSummary.innerHTML, /S3 내각 90° 미만이면 S2→S3 감점 제외/);
   assert.match(c.omegaHint.textContent, /점수 20% 반영 · 가드 꺼짐/);
+  const oldCap = JSON.parse(JSON.stringify(c.state.lastResult));
+  oldCap.version = '26.1221-f-v8.14';
+  c.renderMetrics(oldCap);
+  assert.match(c.phaseSummary.innerHTML, /V8\.14 이전 기준/);
+  assert.doesNotMatch(c.phaseSummary.innerHTML, /S3 내각 90° 미만이면/);
   const oldS4Bonus = JSON.parse(JSON.stringify(c.state.lastResult));
   oldS4Bonus.scoring_mode = c.PREVIOUS_S4_BONUS_SCORING_MODE;
   oldS4Bonus.version = '26.1221-f-v8.13';
@@ -797,7 +829,7 @@ test('new saved analyses require a source aspect ratio and ordered timestamps', 
   result.version = '26.1221-f-v8.13';
   result.scoring_mode = c.PREVIOUS_S4_BONUS_SCORING_MODE;
   assert.equal(c.isSavedAnalysisResult(result), true);
-  result.version = '26.1221-f-v8.14';
+  result.version = '26.1221-f-v8.15';
   result.scoring_mode = c.ANGLE_INCREASE_SCORING_MODE;
   result.metrics.angle_increase_penalty_10 = 3;
   const bonus = result.metrics.s4_retention_bonus_10;
@@ -828,7 +860,7 @@ test('new JSON requires ratio metrics while older saved scores remain readable',
   const c = setup([0, 10, 20, 25, 30, 35]);
   c.recalculate();
   const result = JSON.parse(JSON.stringify(c.state.lastResult));
-  assert.equal(result.version, '26.1221-f-v8.14');
+  assert.equal(result.version, '26.1221-f-v8.15');
   result.version = '26.1219-f-v8.5';
   result.scoring_mode = c.RELAXED_FRAME_RATIO_SCORING_MODE;
   assert.equal(c.isSavedAnalysisResult(result), true);
