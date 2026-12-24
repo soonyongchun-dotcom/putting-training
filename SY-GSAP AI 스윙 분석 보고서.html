@@ -639,7 +639,7 @@
           peakAccel: peakAccelA,
           duration: durationA,
           accelLagMs: accelLagMsA,
-          avgRate: avgRateA ?? (peakSpeedA && durationA ? Number((peakSpeedA / durationA).toFixed(1)) : null),
+          avgRate: avgRateA ?? (peakSpeedA && durationA ? Number((peakSpeedA / durationA).toFixed(2)) : null),
         },
         videoB: {
           curSpeed: null,
@@ -955,6 +955,10 @@
       });
     }
 
+    function formatSpeedMetric(value) {
+      return Number.isFinite(value) ? value.toFixed(2) : '-';
+    }
+
     // UPGRADED: 3-Way Cross-Analysis AI Diagnosis Engine
     function generateDiagnosis() {
       const strengths = [];
@@ -989,7 +993,7 @@
       if (state.speed && state.speed.videoA.peakSpeed !== null) {
         const sp = state.speed.videoA;
         if (sp.duration !== null && sp.duration <= 0.25) {
-          strengths.push(`<strong>폭발적인 다운스윙 템포(${sp.duration.toFixed(3)}s):</strong> 전환에서 임팩트까지 짧은 시간에 최대 손 속도 <strong>${sp.peakSpeed.toFixed(2)} m/s</strong>, 최대 가속도 <strong>${sp.peakAccel ?? '-'} m/s²</strong> (평균 가속률 ${sp.avgRate ?? '-'} m/s²)를 만들어내고 있습니다.`);
+          strengths.push(`<strong>폭발적인 다운스윙 템포(${sp.duration.toFixed(3)}s):</strong> 전환에서 임팩트까지 짧은 시간에 최대 손 속도 <strong>${sp.peakSpeed.toFixed(2)} m/s</strong>, 최대 가속도 <strong>${formatSpeedMetric(sp.peakAccel)} m/s²</strong> (평균 가속률 ${formatSpeedMetric(sp.avgRate)} m/s²)를 만들어내고 있습니다.`);
         }
         if (sp.accelLagMs !== null && sp.accelLagMs > 80) {
           improvements.push(`<strong>가속도 피크 도달 시점(지연 시간 ${sp.accelLagMs.toFixed(0)}ms):</strong> 최대 가속도가 임팩트 ${sp.accelLagMs.toFixed(0)}ms 전에 형성되어, 임팩트 직전(S4)까지 가속을 조금 더 늦추면(목표: 60~80ms 이하) 동일한 힘으로 더 높은 헤드 스피드를 얻을 수 있습니다.`);
@@ -1168,7 +1172,7 @@
       document.getElementById('kpiMaxLag').textContent = state.dp ? `${Number(state.dp.maxLag).toFixed(2)}°` : '-';
       document.getElementById('kpiLagSub').textContent = state.dp ? `릴리스 낙차 ${Number(state.dp.dropDeg).toFixed(2)}°` : '릴리스 낙차 -';
       document.getElementById('kpiPeakHandSpeed').textContent = state.speed?.videoA?.peakSpeed ? `${state.speed.videoA.peakSpeed.toFixed(2)} m/s` : '-';
-      document.getElementById('kpiPeakAccelSub').textContent = state.speed?.videoA?.peakAccel ? `최대 가속 ${state.speed.videoA.peakAccel.toFixed(1)} m/s²` : '최대 가속도 -';
+      document.getElementById('kpiPeakAccelSub').textContent = state.speed?.videoA?.peakAccel ? `최대 가속 ${state.speed.videoA.peakAccel.toFixed(2)} m/s²` : '최대 가속도 -';
 
       // Summary Table (3 sources)
       const summaryRows = [];
@@ -1181,7 +1185,7 @@
       }
       if (state.speed?.videoA?.peakSpeed) {
         const sp = state.speed.videoA;
-        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-sky-50" rowspan="2">다운스윙 속도<br />(Ver5.9)</td><td class="border border-slate-300 py-1.5 px-2">최대 손 속도 / 가속도</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-sky-700">${sp.peakSpeed.toFixed(2)} m/s · ${sp.peakAccel ?? '-'} m/s²</td><td class="border border-slate-300 py-1.5 px-2">평균 가속률 ${sp.avgRate ?? '-'} m/s² (현재 ${sp.curSpeed ?? '-'} m/s)</td></tr>`);
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-sky-50" rowspan="2">다운스윙 속도<br />(Ver5.9)</td><td class="border border-slate-300 py-1.5 px-2">최대 손 속도 / 가속도</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-sky-700">${sp.peakSpeed.toFixed(2)} m/s · ${formatSpeedMetric(sp.peakAccel)} m/s²</td><td class="border border-slate-300 py-1.5 px-2">평균 가속률 ${formatSpeedMetric(sp.avgRate)} m/s² (현재 ${formatSpeedMetric(sp.curSpeed)} m/s)</td></tr>`);
         summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2">소요 시간 / 피크 지연</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold">${sp.duration ? sp.duration.toFixed(3) + ' s' : '-'} · ${sp.accelLagMs ? sp.accelLagMs.toFixed(0) + ' ms' : '-'}</td><td class="border border-slate-300 py-1.5 px-2">임팩트 직전 늦은 가속(지연 ↓)일수록 효율 우수</td></tr>`);
       }
       if (state.dp) {
@@ -1233,9 +1237,9 @@
         speedTbody.innerHTML = `
           <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">다운스윙 소요 시간</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold">${a.duration !== null ? a.duration.toFixed(3) + ' s' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">impactTime - topTime (초) · 전환~임팩트 템포 및 리듬</td></tr>
           <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">피크 가속도 도달 시점</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold">${a.accelLagMs !== null ? a.accelLagMs.toFixed(0) + ' ms' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">impactTime - accelPeakTime (ms) · 값이 작을수록 늦은 가속(효율 우수)</td></tr>
-          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">평균 가속률 (기울기)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${a.avgRate !== null ? a.avgRate.toFixed(1) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">peakSpeed / (impactTime - topTime) · 짧은 시간 내 속도 상승 효율</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">평균 가속률 (기울기)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${a.avgRate !== null ? a.avgRate.toFixed(2) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">peakSpeed / (impactTime - topTime) · 짧은 시간 내 속도 상승 효율</td></tr>
           <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">최대 손 속도 (구간 내)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${a.peakSpeed !== null ? a.peakSpeed.toFixed(2) + ' m/s' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">백스윙 탑 ~ 임팩트 유효 구간 내 최고 양손 속도</td></tr>
-          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">최대 가속도 (구간 내)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-emerald-700">${a.peakAccel !== null ? a.peakAccel.toFixed(1) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">다운스윙 파워 및 폭발적 전환 가속 크기</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">최대 가속도 (구간 내)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-emerald-700">${a.peakAccel !== null ? a.peakAccel.toFixed(2) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">다운스윙 파워 및 폭발적 전환 가속 크기</td></tr>
         `;
       } else {
         speedMeta.innerHTML = '다운스윙 속도 리포트(Ver5.9 PDF) 업로드 시 최대 속도, 최대 가속도, 피크 도달 시점(지연 시간), 평균 가속률이 자동 통합됩니다.';
