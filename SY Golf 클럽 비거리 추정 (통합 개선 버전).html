@@ -118,6 +118,15 @@
           </div>
         </div>
 
+        <div>
+          <label for="poseEngineSelect" class="block text-xs font-semibold text-slate-600 mb-1">랜드마크 추정 엔진</label>
+          <select id="poseEngineSelect" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="0">MediaPipe Pose · Lite (고속)</option>
+            <option value="1" selected>MediaPipe Pose · Full (균형 · 기본)</option>
+            <option value="2">MediaPipe Pose · Heavy (고정밀 · 권장)</option>
+          </select>
+        </div>
+
         <button id="btnAnalyze" disabled class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
@@ -153,6 +162,7 @@
           <span class="text-lg font-bold text-emerald-100">yd</span>
           <span id="resDistanceM" class="text-sm font-medium text-emerald-100 ml-2">(-- m)</span>
         </div>
+        <p id="resTotalDistance" class="text-xs font-semibold text-emerald-100/90 -mt-2">총거리: -- yd (-- m)</p>
 
         <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/20 text-center">
           <div>
@@ -218,6 +228,12 @@
         <div id="rangeStatus" class="text-[11px] text-slate-500">
           수동 구간: 자동 탐색 (필요 시 영상 이동 후 <strong>탑 설정</strong> / <strong>임팩트 설정</strong> 클릭)
         </div>
+        <div id="fpsWarningBanner" class="hidden rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          <!-- FPS 경고 메시지 동적 삽입 -->
+        </div>
+        <div id="fpsInfoBar" class="text-[11px] text-slate-500 hidden">
+          감지된 영상 FPS: <strong id="detectedFpsText" class="text-slate-800">--</strong> · 60fps 기준 보정 계수: <strong id="fpsCorrectionText" class="text-emerald-700">1.00x</strong>
+        </div>
       </div>
 
       <!-- Speed Graph Card -->
@@ -257,14 +273,16 @@
 
   <script>
     // =========================================================================
-    // 1. 물리 기반 클럽 파라미터 테이블 (250yd급 드라이버 손속도 7.5~8.5 m/s 대응)
+    // 1. 물리 기반 클럽 파라미터 테이블 (비선형 체감 지수 exponent 적용)
+    //    - refBallMs: 기준 볼 스피드(m/s), refCarryYd: 기준 캐리(yd)
+    //    - exponent: 공기저항·스핀·발사 효율을 반영한 비선형 지수 (1.0 미만)
     // =========================================================================
     const CLUB_MODELS = {
-      driver: { name: '드라이버 (Driver)', headSpeedRatio: 5.55, smashFactor: 1.48, ydPerBallMs: 3.78 },
-      wood3:  { name: '3번 우드 (3W)',    headSpeedRatio: 5.20, smashFactor: 1.44, ydPerBallMs: 3.60 },
-      iron5:  { name: '5번 아이언 (5I)',  headSpeedRatio: 4.70, smashFactor: 1.38, ydPerBallMs: 3.30 },
-      iron7:  { name: '7번 아이언 (7I)',  headSpeedRatio: 4.40, smashFactor: 1.33, ydPerBallMs: 3.10 },
-      iron9:  { name: '9번 아이언 (9I)',  headSpeedRatio: 4.10, smashFactor: 1.28, ydPerBallMs: 2.88 },
+      driver: { name: '드라이버 (Driver)', headSpeedRatio: 6.43, smashFactor: 1.48, refBallMs: 66.6, refCarryYd: 245, refTotalYd: 265, exponent: 0.86 },
+      wood3:  { name: '3번 우드 (3W)',    headSpeedRatio: 5.95, smashFactor: 1.44, refBallMs: 60.0, refCarryYd: 215, refTotalYd: 232, exponent: 0.87 },
+      iron5:  { name: '5번 아이언 (5I)',  headSpeedRatio: 5.35, smashFactor: 1.38, refBallMs: 53.0, refCarryYd: 175, refTotalYd: 185, exponent: 0.89 },
+      iron7:  { name: '7번 아이언 (7I)',  headSpeedRatio: 4.95, smashFactor: 1.33, refBallMs: 48.0, refCarryYd: 150, refTotalYd: 156, exponent: 0.90 },
+      iron9:  { name: '9번 아이언 (9I)',  headSpeedRatio: 4.55, smashFactor: 1.28, refBallMs: 43.0, refCarryYd: 124, refTotalYd: 128, exponent: 0.91 },
     };
 
     // 촬영 각도에 따른 2D 투영 보정 (정면은 수평 속도 보존, 측면은 사선 투영 보정만 최소 적용)
@@ -280,6 +298,7 @@
       handPositionsPx: [], // { x, y } 이미 픽셀 단위 (* unitWidth 중복 곱셈 제거)
       speedMs: [],         // 단일 진실 공급원: 물리 속도 (m/s)
       metersPerPixel: null,
+      isManualScale: false, // 사용자가 스케일을 직접 입력했는지 여부
       bodyHeightPx: null,
       bodyHeightSamples: [], // 초기 프레임 신장(px) 중앙값 계산용
       topIdx: -1,
@@ -290,6 +309,8 @@
       isAnalyzing: false,
       activeSeekTime: null,
       minCentralSpan: 1 / 240, // Ver5.9 정밀 대응
+      detectedFps: 60,         // 감지된 원본 영상 FPS
+      fpsCorrectionFactor: 1.0 // 60fps 기준 샘플링 보정 계수
     };
 
     // DOM Elements
@@ -345,13 +366,17 @@
       return bwd;
     }
 
-    // 클럽별 물리 기반 비거리 계산 (계단식 분기 제거)
+    // 클럽별 물리 기반 비거리 계산 (공기저항/스핀 효율을 반영한 비선형 모델)
     function calculateClubMetrics(handSpeedMs, clubKey) {
       const model = CLUB_MODELS[clubKey] || CLUB_MODELS.driver;
       const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio;
       const ballSpeedMs = clubHeadSpeedMs * model.smashFactor;
-      const carryYd = ballSpeedMs * model.ydPerBallMs;
+      const ratio = Math.max(0, ballSpeedMs / model.refBallMs);
+      const carryYd = model.refCarryYd * Math.pow(ratio, model.exponent);
       const carryM = carryYd * 0.9144;
+      const runRatio = (model.refTotalYd && model.refCarryYd) ? (model.refTotalYd / model.refCarryYd) : 1.0;
+      const totalYd = carryYd * runRatio;
+      const totalM = totalYd * 0.9144;
       return {
         clubKey,
         name: model.name,
@@ -360,8 +385,11 @@
         ballSpeedMs,
         smashFactor: model.smashFactor,
         headSpeedRatio: model.headSpeedRatio,
+        exponent: model.exponent,
         carryYd,
         carryM,
+        totalYd,
+        totalM,
       };
     }
 
@@ -369,22 +397,31 @@
     // 4. MediaPipe Pose 초기화
     // =========================================================================
     let pose = null;
+    function getSelectedPoseComplexity() {
+      const el = document.getElementById('poseEngineSelect');
+      const val = el ? parseInt(el.value, 10) : 1;
+      return [0, 1, 2].includes(val) ? val : 1;
+    }
+
     function initPose() {
       if (typeof Pose === 'undefined') {
         showToast('MediaPipe Pose 라이브러리를 불러오지 못했습니다.', 'error');
         return;
       }
-      pose = new Pose({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/${file}`
-      });
+      if (!pose) {
+        pose = new Pose({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/${file}`
+        });
+        pose.onResults(handlePoseResults);
+      }
+      const complexity = getSelectedPoseComplexity();
       pose.setOptions({
-        modelComplexity: 1,
+        modelComplexity: complexity,
         smoothLandmarks: false,
         enableSegmentation: false,
         minDetectionConfidence: 0.5,
         minTrackingConfidence: 0.5
       });
-      pose.onResults(handlePoseResults);
     }
 
     function handlePoseResults(results) {
@@ -473,6 +510,10 @@
       state.bodyHeightPx = null;
       state.bodyHeightSamples = [];
       state.metersPerPixel = null;
+      if (!state.isManualScale) {
+        const scaleEl = document.getElementById('scaleCmPerPx');
+        if (scaleEl) scaleEl.value = '';
+      }
       state.topIdx = -1;
       state.impactIdx = -1;
       state.manualTopTime = null;
@@ -487,6 +528,9 @@
       const progressPct = document.getElementById('progressPct');
       const progressLabel = document.getElementById('progressLabel');
       progressWrap.classList.remove('hidden');
+
+      // 선택된 랜드마크 추정 엔진 옵션을 분석 시작 전에 반영
+      initPose();
 
       const step = 1 / 60; // 60fps 정밀 스캔
       const total = Math.floor(duration / step) + 1;
@@ -535,7 +579,7 @@
       const scaleInputEl = document.getElementById('scaleCmPerPx');
       const manualCmPerPx = parseFloat(scaleInputEl.value);
 
-      if (Number.isFinite(manualCmPerPx) && manualCmPerPx > 0) {
+      if (state.isManualScale && Number.isFinite(manualCmPerPx) && manualCmPerPx > 0) {
         state.metersPerPixel = manualCmPerPx / 100;
       } else {
         // 초기 샘플들의 중앙값으로 신장(px) 확정
@@ -552,15 +596,20 @@
 
       const viewKey = document.getElementById('viewSelect').value;
       const projFactor = VIEW_PROJECTION_FACTOR[viewKey] || 1.0;
+      const fpsFactor = state.fpsCorrectionFactor || 1.0;
 
-      // Ver5.9 중앙차분 속도 (px/s) -> m/s 단일 변환
+      // 좌표 단계 사전 스무딩: 미세 떨림(지터)이 중앙차분 미분 시 증폭되는 것을 방지
+      const smoothX = zeroPhaseEMA(state.handPositionsPx.map(p => p.x), 0.6);
+      const smoothY = zeroPhaseEMA(state.handPositionsPx.map(p => p.y), 0.6);
+
+      // Ver5.9 중앙차분 속도 (px/s) -> m/s 단일 변환 (60fps 기준 FPS 보정 포함)
       const rawSpeedMs = new Array(n).fill(0);
       for (let i = 1; i < n - 1; i++) {
         const dt = Math.max(state.minCentralSpan, state.frameTimes[i + 1] - state.frameTimes[i - 1]);
-        const dx = state.handPositionsPx[i + 1].x - state.handPositionsPx[i - 1].x;
-        const dy = state.handPositionsPx[i + 1].y - state.handPositionsPx[i - 1].y;
+        const dx = smoothX[i + 1] - smoothX[i - 1];
+        const dy = smoothY[i + 1] - smoothY[i - 1];
         const speedPxPerSec = Math.hypot(dx, dy) / dt;
-        rawSpeedMs[i] = speedPxPerSec * state.metersPerPixel * projFactor;
+        rawSpeedMs[i] = speedPxPerSec * state.metersPerPixel * projFactor * fpsFactor;
       }
       rawSpeedMs[0] = rawSpeedMs[1];
       rawSpeedMs[n - 1] = rawSpeedMs[n - 2];
@@ -648,135 +697,141 @@
     }
 
     // =========================================================================
-    // 6. UI 렌더링 (모든 컴포넌트가 state.* 단일 진실 공급원만 참조)
+    // 6. UI 업데이트, 그래프 렌더링 및 상세 계산표 모달
     // =========================================================================
     function updateAllViews() {
-      const rangeEl = document.getElementById('rangeStatus');
-      if (rangeEl) {
-        const topText = state.manualTopTime !== null ? `${state.manualTopTime.toFixed(2)}s` : '자동';
-        const impText = state.manualImpactTime !== null ? `${state.manualImpactTime.toFixed(2)}s` : (state.impactIdx >= 0 ? `${state.frameTimes[state.impactIdx].toFixed(2)}s (자동)` : '자동');
-        rangeEl.innerHTML = `분석 기준 구간 — 백스윙 탑: <strong class="text-sky-700">${topText}</strong> · 임팩트: <strong class="text-rose-600">${impText}</strong>`;
-      }
-
-      if (state.peakHandSpeedMs <= 0) {
-        drawGraph(0);
-        return;
-      }
-
       const clubKey = document.getElementById('clubSelect').value;
-      const m = calculateClubMetrics(state.peakHandSpeedMs, clubKey);
+      const metrics = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey);
+      const isOutlier = state.peakHandSpeedMs > 0 && metrics.carryYd > 400;
+      document.getElementById('resClubLabel').textContent = `${metrics.name} 예상 비거리 (캐리)`;
+      if (state.peakHandSpeedMs > 0 && !isOutlier) {
+        document.getElementById('resDistanceYd').textContent = Math.round(metrics.carryYd);
+        document.getElementById('resDistanceM').textContent = `(${Math.round(metrics.carryM)} m)`;
+        document.getElementById('resTotalDistance').textContent = `총거리 (Total): ${Math.round(metrics.totalYd)} yd (${Math.round(metrics.totalM)} m)`;
+        document.getElementById('resHandSpeed').textContent = `${metrics.handSpeedMs.toFixed(2)} m/s`;
+        document.getElementById('resClubSpeed').textContent = `${metrics.clubHeadSpeedMs.toFixed(1)} m/s`;
+        document.getElementById('resBallSpeed').textContent = `${metrics.ballSpeedMs.toFixed(1)} m/s`;
+      } else if (isOutlier) {
+        document.getElementById('resDistanceYd').textContent = '--';
+        document.getElementById('resDistanceM').textContent = '(400yd 초과 · 보류)';
+        document.getElementById('resTotalDistance').textContent = '총거리 (Total): 보류 (400yd 초과)';
+        document.getElementById('resHandSpeed').textContent = `${metrics.handSpeedMs.toFixed(2)} m/s`;
+        document.getElementById('resClubSpeed').textContent = '-- m/s';
+        document.getElementById('resBallSpeed').textContent = '-- m/s';
+        showToast('예상 비거리가 400yd를 초과하여 결과를 보류했습니다. 스케일(cm/px) 또는 분석 구간을 확인해 주세요.', 'error');
+      } else {
+        document.getElementById('resDistanceYd').textContent = '--';
+        document.getElementById('resDistanceM').textContent = '(-- m)';
+        document.getElementById('resTotalDistance').textContent = '총거리 (Total): -- yd (-- m)';
+        document.getElementById('resHandSpeed').textContent = '-- m/s';
+        document.getElementById('resClubSpeed').textContent = '-- m/s';
+        document.getElementById('resBallSpeed').textContent = '-- m/s';
+      }
 
-      document.getElementById('resClubLabel').textContent = `${m.name} 예상 비거리`;
-      document.getElementById('resDistanceYd').textContent = m.carryYd.toFixed(1);
-      document.getElementById('resDistanceM').textContent = `(${m.carryM.toFixed(1)} m)`;
-      document.getElementById('resHandSpeed').textContent = `${m.handSpeedMs.toFixed(2)} m/s`;
-      document.getElementById('resClubSpeed').textContent = `${m.clubHeadSpeedMs.toFixed(2)} m/s`;
-      document.getElementById('resBallSpeed').textContent = `${m.ballSpeedMs.toFixed(2)} m/s`;
-
-      // 전 클럽 비교 표 업데이트
+      // 전 클럽 비교 표 갱신
       const tbody = document.getElementById('clubCompareBody');
-      tbody.innerHTML = Object.keys(CLUB_MODELS).map(key => {
-        const cm = calculateClubMetrics(state.peakHandSpeedMs, key);
-        const active = key === clubKey ? 'bg-emerald-50 font-bold text-emerald-900' : '';
-        return `
-          <tr class="${active}">
-            <td class="py-2">${cm.name}</td>
-            <td class="py-2 text-right tabular-nums">${cm.clubHeadSpeedMs.toFixed(1)} m/s</td>
-            <td class="py-2 text-right tabular-nums">${cm.smashFactor.toFixed(2)}</td>
-            <td class="py-2 text-right tabular-nums font-bold">${cm.carryYd.toFixed(1)} yd</td>
-          </tr>
-        `;
-      }).join('');
+      if (state.peakHandSpeedMs > 0 && !isOutlier) {
+        tbody.innerHTML = Object.keys(CLUB_MODELS).map((k) => {
+          const m = calculateClubMetrics(state.peakHandSpeedMs, k);
+          const active = k === clubKey ? 'bg-emerald-50 text-emerald-900 font-bold' : '';
+          return `
+            <tr class="${active}">
+              <td class="py-2">${m.name}</td>
+              <td class="py-2 text-right font-mono">${m.clubHeadSpeedMs.toFixed(1)} m/s</td>
+              <td class="py-2 text-right font-mono">${m.smashFactor.toFixed(2)}</td>
+              <td class="py-2 text-right font-mono">${Math.round(m.carryYd)} yd <span class="text-slate-400 font-normal">(${Math.round(m.carryM)}m)</span></td>
+            </tr>
+          `;
+        }).join('');
+      } else if (isOutlier) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-rose-600 font-semibold">예상 비거리가 400yd를 초과하여 측정 오류로 판단하고 결과를 보류했습니다. 스케일(cm/px) 또는 탑~임팩트 구간을 재설정해 주세요.</td></tr>';
+      } else {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-slate-400">영상을 분석하면 전체 클럽 비교가 표시됩니다.</td></tr>';
+      }
+
+      // 구간 상태 표시
+      const rangeEl = document.getElementById('rangeStatus');
+      const topTxt = state.manualTopTime !== null ? `${state.manualTopTime.toFixed(2)}s` : '자동';
+      const impTxt = state.manualImpactTime !== null ? `${state.manualImpactTime.toFixed(2)}s` : '자동';
+      const bodyPxTxt = state.bodyHeightPx ? ` · 추정 신장: ${Math.round(state.bodyHeightPx)}px` : '';
+      rangeEl.innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}`;
 
       drawGraph(video.currentTime || 0);
     }
 
     function drawGraph(currentTime = 0) {
-      const rect = graphCanvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
+      const rect = graphCanvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       graphCanvas.width = Math.max(100, Math.floor(rect.width * dpr));
       graphCanvas.height = Math.max(100, Math.floor(rect.height * dpr));
       graphCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const w = rect.width;
       const h = rect.height;
-      const padL = 40, padR = 16, padT = 18, padB = 24;
+      const padL = 40, padR = 16, padT = 18, padB = 26;
       const gw = w - padL - padR;
       const gh = h - padT - padB;
       graphCtx.clearRect(0, 0, w, h);
 
-      if (state.frameTimes.length < 2 || !state.speedMs.length) {
+      if (state.frameTimes.length < 2) {
         graphCtx.fillStyle = '#94a3b8';
         graphCtx.font = '12px sans-serif';
         graphCtx.textAlign = 'center';
-        graphCtx.fillText('영상 업로드 후 정밀 분석을 실행하면 속도 그래프가 표시됩니다.', w / 2, h / 2);
+        graphCtx.fillText('영상을 분석하면 양손 중심점 속도 그래프가 표시됩니다.', w / 2, h / 2);
         return;
       }
 
       const maxT = Math.max(0.01, state.frameTimes[state.frameTimes.length - 1]);
-      const maxS = Math.max(5, state.peakHandSpeedMs * 1.18);
+      const maxS = Math.max(2, ...state.speedMs) * 1.15;
 
-      // Grid lines
-      graphCtx.strokeStyle = '#e2e8f0';
-      graphCtx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = padT + (gh * i) / 4;
-        graphCtx.beginPath();
-        graphCtx.moveTo(padL, y);
-        graphCtx.lineTo(padL + gw, y);
-        graphCtx.stroke();
-
-        const label = ((maxS * (4 - i)) / 4).toFixed(1);
-        graphCtx.fillStyle = '#64748b';
-        graphCtx.font = '10px sans-serif';
-        graphCtx.textAlign = 'right';
-        graphCtx.fillText(label, padL - 6, y + 3);
+      // 분석 구간 음영
+      if (state.topIdx >= 0 && state.impactIdx >= state.topIdx) {
+        const x1 = padL + (state.frameTimes[state.topIdx] / maxT) * gw;
+        const x2 = padL + (state.frameTimes[state.impactIdx] / maxT) * gw;
+        graphCtx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        graphCtx.fillRect(x1, padT, Math.max(2, x2 - x1), gh);
       }
 
-      // Speed curve
+      // 기준선 및 Y축 라벨
+      graphCtx.strokeStyle = '#e2e8f0';
+      graphCtx.lineWidth = 1;
+      graphCtx.beginPath();
+      graphCtx.moveTo(padL, padT + gh);
+      graphCtx.lineTo(padL + gw, padT + gh);
+      graphCtx.stroke();
+
+      graphCtx.fillStyle = '#64748b';
+      graphCtx.font = '10px sans-serif';
+      graphCtx.textAlign = 'right';
+      graphCtx.fillText(maxS.toFixed(1), padL - 6, padT + 8);
+      graphCtx.fillText('0.0', padL - 6, padT + gh);
+
+      // 속도 곡선
       graphCtx.strokeStyle = '#059669';
-      graphCtx.lineWidth = 2.5;
+      graphCtx.lineWidth = 2.2;
       graphCtx.beginPath();
       for (let i = 0; i < state.frameTimes.length; i++) {
         const x = padL + (state.frameTimes[i] / maxT) * gw;
-        const y = padT + gh - (state.speedMs[i] / maxS) * gh;
+        const y = padT + gh - Math.min(gh, ((state.speedMs[i] || 0) / maxS) * gh);
         if (i === 0) graphCtx.moveTo(x, y);
         else graphCtx.lineTo(x, y);
       }
       graphCtx.stroke();
 
-      // Impact peak marker
-      if (state.impactIdx >= 0) {
-        const ix = padL + (state.frameTimes[state.impactIdx] / maxT) * gw;
-        const iy = padT + gh - (state.speedMs[state.impactIdx] / maxS) * gh;
+      // 피크(임팩트) 마커
+      if (state.impactIdx >= 0 && state.impactIdx < state.frameTimes.length) {
+        const px = padL + (state.frameTimes[state.impactIdx] / maxT) * gw;
+        const py = padT + gh - Math.min(gh, ((state.speedMs[state.impactIdx] || 0) / maxS) * gh);
         graphCtx.fillStyle = '#ef4444';
         graphCtx.beginPath();
-        graphCtx.arc(ix, iy, 5, 0, Math.PI * 2);
+        graphCtx.arc(px, py, 5, 0, Math.PI * 2);
         graphCtx.fill();
-        graphCtx.fillStyle = '#dc2626';
-        graphCtx.font = 'bold 10px sans-serif';
-        graphCtx.textAlign = 'center';
-        graphCtx.fillText(`피크 ${state.peakHandSpeedMs.toFixed(1)} m/s`, ix, Math.max(12, iy - 10));
       }
 
-      // Manual Top marker
-      if (state.manualTopTime !== null) {
-        const tx = padL + Math.max(0, Math.min(1, state.manualTopTime / maxT)) * gw;
-        graphCtx.strokeStyle = '#0284c7';
-        graphCtx.lineWidth = 1.5;
-        graphCtx.beginPath();
-        graphCtx.moveTo(tx, padT);
-        graphCtx.lineTo(tx, padT + gh);
-        graphCtx.stroke();
-        graphCtx.fillStyle = '#0284c7';
-        graphCtx.font = 'bold 10px sans-serif';
-        graphCtx.textAlign = 'center';
-        graphCtx.fillText('TOP', tx, padT + 10);
-      }
-
-      // Current playback line
+      // 현재 재생선
       const cx = padL + Math.max(0, Math.min(1, currentTime / maxT)) * gw;
-      graphCtx.strokeStyle = '#0f172a';
+      graphCtx.strokeStyle = '#0284c7';
       graphCtx.lineWidth = 1.5;
       graphCtx.setLineDash([3, 3]);
       graphCtx.beginPath();
@@ -784,52 +839,204 @@
       graphCtx.lineTo(cx, padT + gh);
       graphCtx.stroke();
       graphCtx.setLineDash([]);
+
+      // 현재 프레임 기준 손 속도 및 예상 비거리 연동 표시 (그래프 상단 여백)
+      let curIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < state.frameTimes.length; i++) {
+        const d = Math.abs(state.frameTimes[i] - currentTime);
+        if (d < bestDiff) {
+          bestDiff = d;
+          curIdx = i;
+        }
+      }
+      const curSpeed = state.speedMs[curIdx] || 0;
+      const clubKey = document.getElementById('clubSelect').value;
+      const curMetrics = calculateClubMetrics(curSpeed, clubKey);
+      const isCurOutlier = curSpeed > 0 && curMetrics.carryYd > 400;
+
+      // 현재 시점 곡선 위 마커
+      const cy = padT + gh - Math.min(gh, (curSpeed / maxS) * gh);
+      graphCtx.fillStyle = '#0284c7';
+      graphCtx.beginPath();
+      graphCtx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      graphCtx.fill();
+      graphCtx.strokeStyle = '#ffffff';
+      graphCtx.lineWidth = 1.5;
+      graphCtx.stroke();
+
+      // 상단 여백 연동 라벨 (좌/우 경계 자동 보정)
+      const labelText = isCurOutlier
+        ? `${curSpeed.toFixed(2)} m/s · 보류 (400yd 초과)`
+        : `${curSpeed.toFixed(2)} m/s · ${Math.round(curMetrics.carryYd)} yd (${Math.round(curMetrics.carryM)}m)`;
+      graphCtx.font = 'bold 11px "Noto Sans KR", "Inter", sans-serif';
+      const textW = graphCtx.measureText(labelText).width;
+      const boxW = textW + 12;
+      const boxH = 18;
+      const boxX = Math.max(padL, Math.min(padL + gw - boxW, cx - boxW / 2));
+      const boxY = 1;
+
+      graphCtx.fillStyle = isCurOutlier ? 'rgba(225, 29, 72, 0.92)' : 'rgba(2, 132, 199, 0.92)';
+      graphCtx.beginPath();
+      if (graphCtx.roundRect) {
+        graphCtx.roundRect(boxX, boxY, boxW, boxH, 5);
+      } else {
+        graphCtx.rect(boxX, boxY, boxW, boxH);
+      }
+      graphCtx.fill();
+
+      graphCtx.fillStyle = '#ffffff';
+      graphCtx.textAlign = 'left';
+      graphCtx.textBaseline = 'middle';
+      graphCtx.fillText(labelText, boxX + 6, boxY + boxH / 2 + 0.5);
     }
 
     function openDetailModal() {
-      const modal = document.getElementById('detailModal');
-      const content = document.getElementById('detailContent');
-      if (state.peakHandSpeedMs <= 0) {
-        showToast('먼저 영상을 분석해 주세요.', 'info');
-        return;
-      }
       const clubKey = document.getElementById('clubSelect').value;
-      const m = calculateClubMetrics(state.peakHandSpeedMs, clubKey);
-      const heightCm = document.getElementById('userHeightCm').value;
-      const viewName = document.getElementById('viewSelect').value === 'front' ? '정면 (FO)' : '측면 (DTL)';
-
-      content.innerHTML = `
-        <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-          <p><strong>1. 물리 스케일링 (단일 계수):</strong></p>
-          <p class="font-mono text-[11px] text-slate-600">metersPerPixel = ${heightCm}cm ÷ ${(state.bodyHeightPx || 0).toFixed(1)}px = <strong>${(state.metersPerPixel * 100).toFixed(4)} cm/px</strong></p>
-          <p class="text-[11px] text-slate-500">촬영 각도: ${viewName} / 중복 unitWidth 곱셈 제거됨</p>
+      const m = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey);
+      const isOutlier = state.peakHandSpeedMs > 0 && m.carryYd > 400;
+      const scaleCm = state.metersPerPixel ? (state.metersPerPixel * 100).toFixed(3) : '--';
+      const el = document.getElementById('detailContent');
+      el.innerHTML = `
+        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500">선택 클럽:</span> <strong>${m.name}</strong></div>
+          <div><span class="text-slate-500">스케일:</span> <strong>${scaleCm} cm/px</strong></div>
+          <div><span class="text-slate-500">감지된 영상 FPS:</span> <strong>${state.detectedFps.toFixed(1)} fps</strong></div>
+          <div><span class="text-slate-500">60fps 기준 보정:</span> <strong>${state.fpsCorrectionFactor.toFixed(3)}x</strong></div>
         </div>
-        <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1.5">
-          <p><strong>2. 단계별 속도 및 비거리 계산 (${m.name}):</strong></p>
-          <p>• 양손 피크 속도: <strong>${m.handSpeedMs.toFixed(2)} m/s</strong></p>
-          <p>• 클럽 헤드 속도: ${m.handSpeedMs.toFixed(2)} × ${m.headSpeedRatio} = <strong>${m.clubHeadSpeedMs.toFixed(2)} m/s</strong></p>
-          <p>• 예상 볼 스피드: ${m.clubHeadSpeedMs.toFixed(2)} × ${m.smashFactor} (스매시) = <strong>${m.ballSpeedMs.toFixed(2)} m/s</strong></p>
-          <p>• 최종 예상 캐리: <strong>${m.carryYd.toFixed(1)} yd (${m.carryM.toFixed(1)} m)</strong></p>
+        <div class="space-y-1.5 pt-1">
+          <div class="flex justify-between"><span>피크 손 속도</span><strong class="font-mono">${m.handSpeedMs.toFixed(2)} m/s</strong></div>
+          <div class="flex justify-between"><span>헤드 속도 비율 (headSpeedRatio)</span><strong class="font-mono">× ${m.headSpeedRatio.toFixed(2)}</strong></div>
+          <div class="flex justify-between"><span>추정 헤드 스피드</span><strong class="font-mono">${m.clubHeadSpeedMs.toFixed(2)} m/s</strong></div>
+          <div class="flex justify-between"><span>스매시 팩터 (Smash Factor)</span><strong class="font-mono">× ${m.smashFactor.toFixed(2)}</strong></div>
+          <div class="flex justify-between"><span>추정 볼 스피드</span><strong class="font-mono">${m.ballSpeedMs.toFixed(2)} m/s</strong></div>
+          <div class="flex justify-between"><span>비선형 체감 지수 (α)</span><strong class="font-mono">${m.exponent.toFixed(2)}</strong></div>
+          <div class="flex justify-between border-t border-slate-200 pt-2 text-sm ${isOutlier ? 'text-rose-600' : 'text-emerald-700'}">
+            <span class="font-bold">최종 예상 캐리 (Carry)</span>
+            <strong class="font-mono">${isOutlier ? '보류 (400yd 초과)' : `${Math.round(m.carryYd)} yd (${Math.round(m.carryM)} m)`}</strong>
+          </div>
+          <div class="flex justify-between text-xs ${isOutlier ? 'text-rose-600' : 'text-slate-700'}">
+            <span class="font-semibold">예상 총거리 (Total · 런 포함)</span>
+            <strong class="font-mono">${isOutlier ? '보류 (400yd 초과)' : `${Math.round(m.totalYd)} yd (${Math.round(m.totalM)} m)`}</strong>
+          </div>
         </div>
       `;
-      modal.classList.remove('hidden');
+      document.getElementById('detailModal').classList.remove('hidden');
     }
 
     // =========================================================================
-    // 7. 이벤트 바인딩
+    // 7. 이벤트 바인딩 및 FPS 감지
     // =========================================================================
+    function updateFpsUI(fps) {
+      const infoBar = document.getElementById('fpsInfoBar');
+      const warnBanner = document.getElementById('fpsWarningBanner');
+      const fpsText = document.getElementById('detectedFpsText');
+      const corrText = document.getElementById('fpsCorrectionText');
+
+      state.detectedFps = fps;
+      // 60fps 기준 보정 계수: 60fps 이상은 1.00, 30fps는 약 1.06 (구간 비례 보정)
+      if (fps >= 58) {
+        state.fpsCorrectionFactor = 1.0;
+      } else if (fps >= 28) {
+        const t = (60 - Math.max(30, fps)) / 30; // 60fps=0, 30fps=1
+        state.fpsCorrectionFactor = 1.0 + t * 0.06;
+      } else {
+        // 30fps 미만은 샘플링 손실이 크므로 최대 1.08로 제한하고 경고 표시
+        state.fpsCorrectionFactor = 1.08;
+      }
+
+      if (infoBar && fpsText && corrText) {
+        fpsText.textContent = `${fps.toFixed(1)} fps`;
+        corrText.textContent = `${state.fpsCorrectionFactor.toFixed(3)}x`;
+        infoBar.classList.remove('hidden');
+      }
+
+      if (warnBanner) {
+        if (fps < 30) {
+          warnBanner.textContent = `⚠️ 경고: 영상 프레임 레이트가 ${fps.toFixed(1)}fps로 30fps 미만입니다. 빠른 다운스윙 구간에서 속도 측정 오차가 크게 발생할 수 있으므로 60fps 이상 촬영을 권장합니다.`;
+          warnBanner.classList.remove('hidden');
+        } else {
+          warnBanner.classList.add('hidden');
+        }
+      }
+    }
+
+    async function estimateVideoFps(videoEl) {
+      return new Promise((resolve) => {
+        const fallback = () => resolve(30);
+        if (!videoEl.requestVideoFrameCallback || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) {
+          fallback();
+          return;
+        }
+        const deltas = [];
+        let lastTime = null;
+        let frames = 0;
+        const maxFrames = 12;
+        const wasPaused = videoEl.paused;
+        const prevMuted = videoEl.muted;
+        const prevTime = videoEl.currentTime;
+
+        const finish = () => {
+          videoEl.pause();
+          videoEl.currentTime = prevTime;
+          videoEl.muted = prevMuted;
+          if (!wasPaused) videoEl.play().catch(() => {});
+          if (deltas.length < 3) {
+            resolve(30);
+            return;
+          }
+          deltas.sort((a, b) => a - b);
+          const medianDelta = deltas[Math.floor(deltas.length / 2)];
+          const fps = medianDelta > 0 ? Math.min(240, Math.max(5, 1 / medianDelta)) : 30;
+          resolve(fps);
+        };
+
+        const timeout = setTimeout(finish, 1800);
+        videoEl.muted = true;
+        const onFrame = (now, metadata) => {
+          const mt = metadata.mediaTime;
+          if (lastTime !== null && mt > lastTime) {
+            deltas.push(mt - lastTime);
+          }
+          lastTime = mt;
+          frames++;
+          if (frames >= maxFrames || videoEl.ended) {
+            clearTimeout(timeout);
+            finish();
+          } else {
+            videoEl.requestVideoFrameCallback(onFrame);
+          }
+        };
+        videoEl.requestVideoFrameCallback(onFrame);
+        videoEl.play().catch(() => {
+          clearTimeout(timeout);
+          fallback();
+        });
+      });
+    }
+
     document.getElementById('videoFile').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      state.isManualScale = false;
+      const scaleEl = document.getElementById('scaleCmPerPx');
+      if (scaleEl) scaleEl.value = '';
+      if (video.src && video.src.startsWith('blob:')) {
+        URL.revokeObjectURL(video.src);
+      }
       video.src = URL.createObjectURL(file);
       btnAnalyze.disabled = false;
       statusBadge.textContent = '준비 완료';
       showToast(`영상 로드됨: ${file.name}`, 'info');
     });
 
-    video.addEventListener('loadedmetadata', () => {
+    video.addEventListener('loadedmetadata', async () => {
       overlay.width = video.videoWidth || 640;
       overlay.height = video.videoHeight || 360;
+      if (!state.isAnalyzing) {
+        const fps = await estimateVideoFps(video);
+        updateFpsUI(fps);
+      }
     });
 
     video.addEventListener('timeupdate', () => {
@@ -852,7 +1059,11 @@
       document.getElementById(id).addEventListener('change', (e) => {
         if (id === 'userHeightCm') {
           // 키가 바뀌면 수동 스케일을 비워 자동 재계산 유도
+          state.isManualScale = false;
           document.getElementById('scaleCmPerPx').value = '';
+        } else if (id === 'scaleCmPerPx') {
+          const val = parseFloat(e.target.value);
+          state.isManualScale = Number.isFinite(val) && val > 0;
         }
         if (state.frameTimes.length > 2) {
           computePhysicalMetrics();
@@ -926,6 +1137,12 @@
     document.getElementById('btnOpenDetail').addEventListener('click', openDetailModal);
     document.getElementById('btnCloseDetail').addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
     document.getElementById('btnCloseDetailBottom').addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
+
+    document.getElementById('poseEngineSelect').addEventListener('change', () => {
+      initPose();
+      const label = document.getElementById('poseEngineSelect').selectedOptions[0]?.textContent || '';
+      showToast(`추정 엔진 변경됨: ${label}`, 'info');
+    });
 
     window.addEventListener('resize', () => drawGraph(video.currentTime || 0));
     window.addEventListener('load', () => {
