@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SY-GSAP AI 스윙 분석 보고서 (3종 통합)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for Double-Pendulum Kinematics Chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- PDF.js for Client-Side PDF Text Extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', '"Inter"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              950: '#0a0f1d',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            emerald: {
+              500: '#10b981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', system-ui, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .report-paper {
+      background: #ffffff;
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      border: 1px solid #e2e8f0;
+      max-width: 210mm;
+      margin: 0 auto;
+    }
+    /* Print Styles for Crisp A4 Export */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm 8mm 8mm 8mm;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+      html, body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        font-size: 10.5px !important;
+        line-height: 1.32 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-full {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .report-paper {
+        max-width: 100% !important;
+        min-height: auto !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        border: none !important;
+        padding: 2px 4px !important;
+      }
+      .report-paper header {
+        padding-bottom: 6px !important;
+        margin-bottom: 8px !important;
+      }
+      .report-paper h1 {
+        font-size: 18px !important;
+      }
+      .report-paper h2 {
+        font-size: 12px !important;
+        margin-bottom: 5px !important;
+      }
+      .report-paper section {
+        margin-bottom: 9px !important;
+      }
+      .report-paper table th,
+      .report-paper table td {
+        padding: 3px 5px !important;
+        font-size: 9px !important;
+        line-height: 1.25 !important;
+      }
+      #dpChart {
+        max-height: 140px !important;
+      }
+      .report-paper .h-52 {
+        height: 140px !important;
+      }
+      #diagnosisContainer > div {
+        padding: 6px 9px !important;
+      }
+      .page-break-inside-avoid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      [contenteditable="true"]:hover,
+      [contenteditable="true"]:focus {
+        outline: none !important;
+        background: transparent !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="no-print bg-navy-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SY-GSAP AI 스윙 분석 보고서 (3종 통합)</h1>
+          <p class="text-[11px] sm:text-xs text-slate-400 truncate">SwingTracer(정면/측면) · 이중진자(JSON v8.15) · 다운스윙 속도/가속도(Ver5.9 PDF) 자동 결합</p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnLoadFiles" class="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+          </svg>
+          <span class="hidden sm:inline">파일 불러오기</span>
+          <span class="sm:hidden">불러오기</span>
+        </button>
+        <button id="btnPrint" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" />
+          </svg>
+          <span class="hidden md:inline">PDF / 인쇄 저장</span>
+        </button>
+        <button id="btnDownloadHtml" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span class="hidden md:inline">HTML 저장</span>
+        </button>
+        <button id="btnReset" class="px-2.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-medium transition" title="초기화">
+          초기화
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
+
+    <!-- Left Control Sidebar (No Print) -->
+    <aside class="no-print w-full lg:w-[370px] shrink-0 flex flex-col gap-5">
+
+      <!-- 1. Multi-File Upload Dropzone -->
+      <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-navy-900 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            1. 분석 결과 파일 업로드 (3종 통합)
+          </h2>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">멀티 지원</span>
+        </div>
+
+        <label id="dropzone" for="fileInput" class="block border-2 border-dashed border-slate-300 rounded-xl p-5 text-center cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/40 transition duration-200">
+          <input id="fileInput" type="file" multiple accept=".pdf,.json,.csv,.txt" class="hidden" />
+          <div class="w-11 h-11 mx-auto mb-2.5 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-navy-800">파일을 드래그하거나 클릭해 선택</p>
+          <p class="text-[11px] text-slate-500 mt-1">
+            ① SwingTracer(JSON/PDF)<br />
+            ② 이중진자 6포지션(JSON v8.14/8.15)<br />
+            ③ 다운스윙 속도/가속도 리포트(Ver5.9 PDF)
+          </p>
+        </label>
+
+        <!-- File Queue List -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between text-xs text-slate-500 mb-2">
+            <span>업로드된 파일 목록</span>
+            <span id="fileCount" class="font-semibold text-navy-900">0개</span>
+          </div>
+          <div id="fileQueue" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div class="text-center py-4 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+              아직 업로드된 파일이 없습니다.<br />상단의 <strong>파일 불러오기</strong> 버튼으로 분석 파일을 선택해 주세요.
+            </div>
+          </div>
+        </div>
+
+        <!-- Status Message -->
+        <div id="statusToast" class="hidden mt-3 text-xs rounded-lg px-3 py-2 font-medium"></div>
+      </section>
+
+      <!-- 2. Report Metadata & Options -->
+      <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <h2 class="text-sm font-bold text-navy-900 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+          2. 보고서 기본 정보 설정
+        </h2>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">분석 대상자 (선수명)</label>
+            <input id="inputPlayer" type="text" value="" placeholder="이름 입력 (예: 유수연)" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">분석 일시</label>
+              <input id="inputDate" type="text" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">코치 (분석 담당)</label>
+              <input id="inputCoach" type="text" value="" placeholder="코치명 입력" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">추가 코칭 메모 (보고서 하단 반영)</label>
+            <textarea id="inputMemo" rows="2" placeholder="특이사항이나 다음 레슨 포인트를 입력하세요." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+          </div>
+        </div>
+
+        <button id="btnRegenerateDiagnosis" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+          </svg>
+          AI 통합 진단 및 보고서 다시 생성
+        </button>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          * 오른쪽 보고서의 <strong>텍스트 영역을 클릭</strong>하면 인쇄 전에 직접 문구를 수정할 수 있습니다.
+        </p>
+      </section>
+
+      <!-- 3. Detected Extra Data -->
+      <section id="extraDataCard" class="hidden bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <h2 class="text-sm font-bold text-navy-900 mb-2 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          기타 감지된 측정 데이터
+        </h2>
+        <div id="extraDataList" class="text-xs text-slate-600 space-y-1 max-h-40 overflow-y-auto"></div>
+      </section>
+
+    </aside>
+
+    <!-- Right Report Preview Area -->
+    <main class="flex-1 print-only-full">
+      <div id="reportPaper" class="report-paper p-6 sm:p-9 text-slate-800">
+
+        <!-- Report Header -->
+        <header class="border-b-2 border-navy-900 pb-4 mb-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold tracking-widest text-emerald-600 uppercase mb-1">SY-GSAP INTEGRATED BIOMECHANICS REPORT</p>
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">SY-GSAP 3종 통합 스윙 분석 보고서</h1>
+            </div>
+            <div class="text-left sm:text-right text-xs text-slate-700 space-y-1">
+              <div><strong>분석 일시:</strong> <span id="repDate" contenteditable="true">-</span></div>
+              <div class="flex sm:justify-end items-center gap-3 font-medium">
+                <span><strong>선수 :</strong> <span id="repPlayer" contenteditable="true">-</span></span>
+                <span class="text-slate-300">|</span>
+                <span><strong>코치 :</strong> <span id="repCoach" contenteditable="true">-</span></span>
+              </div>
+            </div>
+          </div>
+          <div id="repFileList" class="mt-3 pt-2.5 border-t border-slate-200 text-[11px] text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+            <span><strong>분석 파일:</strong> 데이터를 업로드하거나 파일 불러오기를 눌러 주세요.</span>
+          </div>
+        </header>
+
+        <!-- Section 1: Executive Summary (3-Source Unified KPIs) -->
+        <section class="mb-6 page-break-inside-avoid">
+          <h2 class="text-base font-bold text-navy-900 border-l-4 border-emerald-500 pl-2.5 mb-3">1. 핵심 지표 요약 (3종 통합 Executive Summary)</h2>
+
+          <!-- Unified KPI Cards (5 columns on desktop) -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-4">
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p class="text-[10px] font-medium text-slate-500">정면(A창) 템포비</p>
+              <p id="kpiFrontTempo" class="text-lg font-extrabold text-navy-900 mt-0.5">-</p>
+              <p id="kpiFrontSub" class="text-[9.5px] text-slate-500 mt-0.5 truncate">BS:DS 비율</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p class="text-[10px] font-medium text-slate-500">측면(B창) 템포비</p>
+              <p id="kpiSideTempo" class="text-lg font-extrabold text-navy-900 mt-0.5">-</p>
+              <p id="kpiSideSub" class="text-[9.5px] text-slate-500 mt-0.5 truncate">BS:DS 비율</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
+              <p class="text-[10px] font-medium text-emerald-800">이중진자 Whip Score</p>
+              <p id="kpiWhipScore" class="text-lg font-extrabold text-emerald-700 mt-0.5">-</p>
+              <p id="kpiWhipSub" class="text-[9.5px] text-emerald-700/80 mt-0.5 truncate">10점 만점 기준</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p class="text-[10px] font-medium text-slate-500">최대 래깅각 (θ₂)</p>
+              <p id="kpiMaxLag" class="text-lg font-extrabold text-navy-900 mt-0.5">-</p>
+              <p id="kpiLagSub" class="text-[9.5px] text-slate-500 mt-0.5 truncate">릴리스 낙차 -</p>
+            </div>
+            <div class="rounded-xl border border-sky-200 bg-sky-50/80 p-2.5 col-span-2 sm:col-span-1">
+              <p class="text-[10px] font-medium text-sky-800">다운스윙 손 속도/가속</p>
+              <p id="kpiPeakHandSpeed" class="text-lg font-extrabold text-sky-700 mt-0.5">-</p>
+              <p id="kpiPeakAccelSub" class="text-[9.5px] text-sky-700/80 mt-0.5 truncate">최대 가속도 -</p>
+            </div>
+          </div>
+
+          <!-- Summary Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr class="bg-navy-900 text-white">
+                  <th class="border border-navy-900 py-1.5 px-2 w-[20%] text-center font-semibold">구분</th>
+                  <th class="border border-navy-900 py-1.5 px-2 w-[24%] text-center font-semibold">항목</th>
+                  <th class="border border-navy-900 py-1.5 px-2 w-[18%] text-center font-semibold">측정값</th>
+                  <th class="border border-navy-900 py-1.5 px-2 w-[38%] text-center font-semibold">평가 및 특징</th>
+                </tr>
+              </thead>
+              <tbody id="summaryTableBody">
+                <tr>
+                  <td colspan="4" class="py-6 text-center text-slate-400">분석 파일 업로드 시 자동 생성됩니다.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Section 2: Front & Side Trajectory Displacement -->
+        <section class="mb-6 page-break-inside-avoid">
+          <h2 class="text-base font-bold text-navy-900 border-l-4 border-emerald-500 pl-2.5 mb-3">2. 정면(A창) 및 측면(B창) 궤적 변위 분석</h2>
+
+          <div class="space-y-3.5">
+            <!-- Front Table -->
+            <div>
+              <h3 class="text-xs font-bold text-slate-700 mb-1">정면(A창) — 기준: ADR 골반 너비 (100%)</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse border border-slate-300">
+                  <thead>
+                    <tr class="bg-navy-900 text-white">
+                      <th class="border border-navy-900 py-1.5 px-2 text-left">표시선</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">프레임</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">어깨 ΔX%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">어깨 Y%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">코어 ΔX%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">코어 Y%</th>
+                    </tr>
+                  </thead>
+                  <tbody id="frontTableBody">
+                    <tr><td colspan="6" class="py-3 text-center text-slate-400">정면(A창) 데이터 없음</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p id="frontNote" contenteditable="true" class="mt-1 text-[11px] text-slate-700 bg-slate-100 border-l-2 border-slate-500 px-2.5 py-1 rounded-r">
+                <strong>정면 해석 요약:</strong> 데이터를 업로드하면 자동 분석 문구가 표시됩니다.
+              </p>
+            </div>
+
+            <!-- Side Table (shown only if side data exists or empty placeholder) -->
+            <div id="sideSectionWrap">
+              <h3 class="text-xs font-bold text-slate-700 mb-1">측면(B창) — 기준: ADR 상체 길이 (100%)</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse border border-slate-300">
+                  <thead>
+                    <tr class="bg-navy-900 text-white">
+                      <th class="border border-navy-900 py-1.5 px-2 text-left">표시선</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">프레임</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">어깨 ΔX%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">어깨 Y%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">코어 ΔX%</th>
+                      <th class="border border-navy-900 py-1.5 px-2 text-center">코어 Y%</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sideTableBody">
+                    <tr><td colspan="6" class="py-3 text-center text-slate-400">측면(B창) 데이터 없음</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p id="sideNote" contenteditable="true" class="mt-1 text-[11px] text-slate-700 bg-slate-100 border-l-2 border-slate-500 px-2.5 py-1 rounded-r">
+                <strong>측면 해석 요약:</strong> 데이터를 업로드하면 자동 분석 문구가 표시됩니다.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 3: Downswing Speed & Acceleration (NEW Ver5.9 Integrated Section) -->
+        <section id="speedSection" class="mb-6 page-break-inside-avoid">
+          <h2 class="text-base font-bold text-navy-900 border-l-4 border-sky-500 pl-2.5 mb-2.5">3. 다운스윙 손 속도·가속도 및 효율 분석 (Down_Swing Speed)</h2>
+          <div id="speedMetaBox" class="text-[11px] text-sky-900 bg-sky-50/70 border border-sky-200 rounded-lg px-3 py-2 mb-2.5">
+            다운스윙 속도 리포트(Ver5.9 PDF) 업로드 시 최대 속도, 최대 가속도, 피크 도달 시점(지연 시간), 평균 가속률이 자동 통합됩니다.
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr class="bg-navy-900 text-white">
+                  <th class="border border-navy-900 py-1.5 px-2 text-left w-[26%]">측정 지표</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center w-[16%]">영상 A</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center w-[16%]">영상 B</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-left w-[42%]">산출 방식 및 스윙 효율 해석</th>
+                </tr>
+              </thead>
+              <tbody id="speedTableBody">
+                <tr><td colspan="4" class="py-3 text-center text-slate-400">다운스윙 속도/가속도 데이터 없음</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Section 4: Double-Pendulum 6-Position Kinematics -->
+        <section class="mb-6 page-break-inside-avoid">
+          <h2 class="text-base font-bold text-navy-900 border-l-4 border-emerald-500 pl-2.5 mb-2">4. 이중진자 6포지션 운동학 분석</h2>
+          <div id="dpMetaBox" class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2.5 mb-2.5 space-y-1">
+            <p>이중진자 JSON 파일 업로드 시 채점 모드, 세부 점수(Ratio / Velocity / Angle), 가감점 요인이 표시됩니다.</p>
+          </div>
+
+          <div class="overflow-x-auto mb-3">
+            <table class="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr class="bg-navy-900 text-white">
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">슬롯</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">포지션</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">프레임</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">ΔF</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">θ₁ (언랩, °)</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">θ₂ (래깅각, °)</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">ω₁ (°/s)</th>
+                  <th class="border border-navy-900 py-1.5 px-2 text-center">ω₂ (°/s)</th>
+                </tr>
+              </thead>
+              <tbody id="dpTableBody">
+                <tr><td colspan="8" class="py-3 text-center text-slate-400">이중진자 데이터 없음</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Chart Container -->
+          <div class="rounded-xl border border-slate-200 bg-white p-2.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-navy-900">이중진자 운동학 그래프 (θ₂ 래깅각 & ω₁/ω₂ 각속도)</span>
+              <span class="text-[10px] text-slate-400">S0 ~ S5 구간 변화 추이</span>
+            </div>
+            <div class="relative w-full h-52">
+              <canvas id="dpChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 5: AI Cross-Analysis Diagnosis & Coaching Guide -->
+        <section class="page-break-inside-avoid">
+          <h2 class="text-base font-bold text-navy-900 border-l-4 border-emerald-500 pl-2.5 mb-2.5">5. 3종 교차 종합 진단 및 맞춤 교정 가이드</h2>
+          <div id="diagnosisContainer" contenteditable="true" class="space-y-2.5 text-xs leading-relaxed text-slate-700">
+            <div class="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center text-slate-400">
+              분석 데이터를 업로드하면 3종(궤적·이중진자·다운스윙 속도) 교차 AI 진단 결과가 자동 생성됩니다.
+            </div>
+          </div>
+
+          <div id="repExtraSection" class="hidden mt-3 pt-3 border-t border-slate-200">
+            <h3 class="text-xs font-bold text-navy-900 mb-1.5">추가 감지된 분석 데이터</h3>
+            <div id="repExtraTable" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]"></div>
+          </div>
+
+          <div id="repMemoSection" class="hidden mt-3 pt-3 border-t border-slate-200">
+            <h3 class="text-xs font-bold text-navy-900 mb-1">코칭 메모</h3>
+            <p id="repMemoText" contenteditable="true" class="text-xs text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 whitespace-pre-wrap"></p>
+          </div>
+        </section>
+
+        <!-- Report Footer -->
+        <footer class="mt-6 pt-3 border-t border-slate-300 flex items-center justify-between text-[10px] text-slate-400">
+          <span>SY-GSAP Integrated Swing Analysis Report Generator (v2.0)</span>
+          <span>SwingTracer · Double-Pendulum v8.15 · Down_Swing Speed Ver5.9</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Configure PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // Application State
+    const state = {
+      files: [],
+      front: null,
+      side: null,
+      dp: null,
+      speed: null, // NEW: Down_Swing Speed Ver5.9 data
+      extras: [],
+      chartInstance: null,
+    };
+
+    function initDate() {
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일`;
+      document.getElementById('inputDate').value = dateStr;
+      document.getElementById('repDate').textContent = dateStr;
+    }
+
+    function showToast(message, type = 'info') {
+      const el = document.getElementById('statusToast');
+      el.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-sky-50', 'text-sky-800', 'border-sky-200');
+      if (type === 'success') {
+        el.classList.add('bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200');
+      } else if (type === 'error') {
+        el.classList.add('bg-rose-50', 'text-rose-700', 'border', 'border-rose-200');
+      } else {
+        el.classList.add('bg-sky-50', 'text-sky-800', 'border', 'border-sky-200');
+      }
+      el.textContent = message;
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList);
+      if (!files.length) return;
+
+      for (const file of files) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        const id = 'f-' + Math.random().toString(36).slice(2, 9);
+
+        try {
+          if (ext === 'json') {
+            const text = await file.text();
+            const json = JSON.parse(text);
+            const category = parseJsonData(file.name, json);
+            state.files = state.files.filter(f => f.name !== file.name);
+            state.files.push({ id, name: file.name, category, rawType: 'JSON' });
+          } else if (ext === 'pdf') {
+            const text = await extractPdfText(file);
+            const category = parsePdfText(file.name, text);
+            state.files = state.files.filter(f => f.name !== file.name);
+            state.files.push({ id, name: file.name, category, rawType: 'PDF' });
+          } else if (ext === 'csv' || ext === 'txt') {
+            const text = await file.text();
+            parseCsvOrTxt(file.name, text);
+            state.files = state.files.filter(f => f.name !== file.name);
+            state.files.push({ id, name: file.name, category: '기타 데이터(' + ext.toUpperCase() + ')', rawType: ext.toUpperCase() });
+          } else {
+            showToast(`지원하지 않는 형식입니다: ${file.name}`, 'error');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast(`파일 파싱 중 오류 발생: ${file.name} (${err.message})`, 'error');
+        }
+      }
+
+      renderAll();
+      showToast(`${files.length}개 파일 분석 및 통합 보고서 업데이트 완료.`, 'success');
+    }
+
+    async function extractPdfText(file) {
+      if (!window.pdfjsLib) return '';
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        fullText += content.items.map(item => item.str).join(' ') + '\n';
+      }
+      return fullText;
+    }
+
+    // NEW: Dedicated Parser for SY-GSAP Down_Swing Speed Ver5.9 PDF
+    function parseDownSwingSpeedPdf(fileName, norm) {
+      const extractPositive = (regexList) => {
+        for (const rx of regexList) {
+          const matches = [...norm.matchAll(rx)];
+          for (const m of matches) {
+            const v = parseFloat(m[1]);
+            if (Number.isFinite(v) && v > 0) return v;
+          }
+        }
+        return null;
+      };
+
+      const durationA = extractPositive([
+        /다운스윙\s*소요\s*시간[^\d]{0,40}(\d+(?:\.\d+)?)\s*s/gi,
+        /(\d+\.\d{2,3})\s*s\b/gi
+      ]);
+      const accelLagMsA = extractPositive([
+        /피크\s*가속도\s*도달\s*시점[^\d]{0,40}(\d+(?:\.\d+)?)\s*ms/gi,
+        /(\d{2,4}(?:\.\d+)?)\s*ms\b/gi
+      ]);
+      const avgRateA = extractPositive([
+        /평균\s*가속률[^\d]{0,40}(\d+(?:\.\d+)?)\s*m\/s/gi
+      ]);
+      const peakSpeedA = extractPositive([
+        /최대\s*속도[^\d]{0,40}(\d+(?:\.\d+)?)\s*m\/s/gi,
+        /(\d+\.\d+)\s*m\/s(?!\s*[²2\^])/gi
+      ]);
+      const peakAccelA = extractPositive([
+        /최대\s*가속도[^\d]{0,40}(\d+(?:\.\d+)?)\s*m\/s/gi,
+        /(\d+\.\d+)\s*m\/s[²2]/gi
+      ]);
+      const curSpeedA = extractPositive([
+        /현재\s*손\s*속도[^\d]{0,30}(\d+(?:\.\d+)?)\s*m\/s/gi
+      ]);
+
+      // Auto-fill player name if filename contains Korean name right after "리포트"
+      const nameMatch = fileName.match(/리포트\s*([가-힣A-Za-z]+)/);
+      if (nameMatch && !document.getElementById('inputPlayer').value.trim()) {
+        document.getElementById('inputPlayer').value = nameMatch[1].trim();
+      }
+
+      state.speed = {
+        fileName,
+        videoA: {
+          curSpeed: curSpeedA,
+          peakSpeed: peakSpeedA,
+          peakAccel: peakAccelA,
+          duration: durationA,
+          accelLagMs: accelLagMsA,
+          avgRate: avgRateA ?? (peakSpeedA && durationA ? Number((peakSpeedA / durationA).toFixed(1)) : null),
+        },
+        videoB: {
+          curSpeed: null,
+          peakSpeed: null,
+          peakAccel: null,
+          duration: null,
+          accelLagMs: null,
+          avgRate: null,
+        }
+      };
+
+      return '다운스윙 속도/가속도';
+    }
+
+    function parsePdfText(fileName, text) {
+      const norm = (text || '').replace(/\s+/g, ' ').trim();
+      if (!norm) {
+        showToast(`${fileName}: PDF에서 텍스트를 읽지 못했습니다(스캔/이미지 PDF일 수 있음).`, 'error');
+        return 'PDF (텍스트 없음)';
+      }
+
+      // Check if it is Down_Swing Speed Ver5.9 Report PDF
+      const isSpeedReport = /Down_Swing\s*Speed|다운스윙\s*소요\s*시간|피크\s*가속도\s*도달|평균\s*가속률/i.test(norm) || /Down_Swing|속도.*리포트/i.test(fileName);
+      if (isSpeedReport) {
+        return parseDownSwingSpeedPdf(fileName, norm);
+      }
+
+      const isSide = /측면|B창|DTL|side/i.test(norm) || /측면|B창|side/i.test(fileName);
+      const tempoMatch = norm.match(/(?:템포비|tempo|BS\s*:\s*DS)[^\d]{0,20}(\d+(?:\.\d+)?)\s*:\s*1/i) || norm.match(/(\d+\.\d+)\s*:\s*1/);
+      const loopMatch = norm.match(/루프\s*폭비[^\d]{0,15}(\d+(?:\.\d+)?)/i);
+      const slopeMatch = norm.match(/기울기\s*차[^\-\d]{0,15}(-?\d+(?:\.\d+)?)/i);
+      const psLhipMatch = norm.match(/PS_LHIP[^\d\-+]{0,30}([\-+]?\d+(?:\.\d+)?%)/i);
+
+      const positions = ['TOP', 'DS_SH', 'DS_PAR', 'DS_HIP', 'DS_RHIP', 'PS_LHIP'];
+      const labels = {
+        TOP: 'TOP (백스윙탑)',
+        DS_SH: 'DS_SH (DS 손 어깨높이)',
+        DS_PAR: 'DS_PAR (DS 리드팔 평행)',
+        DS_HIP: 'DS_HIP (DS 손 허리높이)',
+        DS_RHIP: 'DS_RHIP (DS 오른골반앞)',
+        PS_LHIP: 'PS_LHIP (임팩트후 왼골반앞)',
+      };
+
+      const rows = [];
+      for (const pos of positions) {
+        const regex = new RegExp(`${pos}[^F\\d\\-+]{0,60}(F?\\d{1,5})[^\\-+\\d]{1,40}([\\-+]?\\d+(?:\\.\\d+)?)%?[^\\-+\\d]{1,40}([\\-+]?\\d+(?:\\.\\d+)?)%?[^\\-+\\d]{1,40}([\\-+]?\\d+(?:\\.\\d+)?)%?[^\\-+\\d]{1,40}([\\-+]?\\d+(?:\\.\\d+)?)%?`);
+        const m = norm.match(regex);
+        if (m) {
+          const fmtPct = (v) => v.includes('%') ? v : `${v}%`;
+          const fmtF = (v) => v.startsWith('F') ? v : `F${v}`;
+          rows.push({ label: labels[pos], frame: fmtF(m[1]), sDx: fmtPct(m[2]), sY: fmtPct(m[3]), cDx: fmtPct(m[4]), cY: fmtPct(m[5]) });
+        }
+      }
+
+      if (rows.length === 0) {
+        state.extras = state.extras.filter(x => x.source !== fileName);
+        const snippet = norm.length > 500 ? norm.slice(0, 500) + '…' : norm;
+        state.extras.push({ source: fileName, key: 'PDF 원문 요약', value: snippet });
+      }
+
+      if (isSide) {
+        const prev = state.side;
+        state.side = {
+          fileName, fps: 30,
+          tempoRatio: tempoMatch ? `${tempoMatch[1]} : 1` : (prev?.tempoRatio || '-'),
+          bsText: prev?.bsText || 'PDF 텍스트 자동 추출',
+          slopeDiff: slopeMatch ? slopeMatch[1] : (prev?.slopeDiff || '-'),
+          psLhipHandDx: psLhipMatch ? psLhipMatch[1] : (prev?.psLhipHandDx || '-'),
+          summary: rows.length ? '업로드된 측면(B창) PDF에서 추출된 궤적 변위 데이터입니다.' : (prev?.summary || 'PDF 내 표 형식이 감지되지 않았습니다.'),
+          rows: rows.length ? rows : (prev?.rows || []),
+        };
+        return '측면(B창)';
+      } else {
+        const prev = state.front;
+        state.front = {
+          fileName, fps: 30,
+          tempoRatio: tempoMatch ? `${tempoMatch[1]} : 1` : (prev?.tempoRatio || '-'),
+          bsText: prev?.bsText || 'PDF 텍스트 자동 추출',
+          loopWidth: loopMatch ? loopMatch[1] : (prev?.loopWidth || '-'),
+          psLhipHandDx: psLhipMatch ? psLhipMatch[1] : (prev?.psLhipHandDx || '-'),
+          summary: rows.length ? '업로드된 정면(A창) PDF에서 추출된 궤적 변위 데이터입니다.' : (prev?.summary || 'PDF 내 표 형식이 감지되지 않았습니다.'),
+          rows: rows.length ? rows : (prev?.rows || []),
+        };
+        return '정면(A창)';
+      }
+    }
+
+    function parseJsonData(fileName, json) {
+      state.extras = state.extras.filter(x => x.source !== fileName);
+
+      // 0. SY-DownSwingSpeed JSON Parser (NEW - 무손실 권장 포맷)
+      if (json.format === 'SY-DownSwingSpeed' || (json.videoA && (json.videoA.peakSpeed !== undefined || json.videoA.peakAccel !== undefined))) {
+        const a = json.videoA || {};
+        const b = json.videoB || {};
+        state.speed = {
+          fileName,
+          videoA: {
+            curSpeed: Number.isFinite(Number(a.curSpeed)) ? Number(a.curSpeed) : null,
+            peakSpeed: Number.isFinite(Number(a.peakSpeed)) ? Number(a.peakSpeed) : null,
+            peakAccel: Number.isFinite(Number(a.peakAccel)) ? Number(a.peakAccel) : null,
+            duration: Number.isFinite(Number(a.duration)) ? Number(a.duration) : null,
+            accelLagMs: Number.isFinite(Number(a.accelLagMs)) ? Number(a.accelLagMs) : null,
+            avgRate: Number.isFinite(Number(a.avgRate)) ? Number(a.avgRate) : null,
+          },
+          videoB: {
+            curSpeed: Number.isFinite(Number(b.curSpeed)) ? Number(b.curSpeed) : null,
+            peakSpeed: Number.isFinite(Number(b.peakSpeed)) ? Number(b.peakSpeed) : null,
+            peakAccel: Number.isFinite(Number(b.peakAccel)) ? Number(b.peakAccel) : null,
+            duration: Number.isFinite(Number(b.duration)) ? Number(b.duration) : null,
+            accelLagMs: Number.isFinite(Number(b.accelLagMs)) ? Number(b.accelLagMs) : null,
+            avgRate: Number.isFinite(Number(b.avgRate)) ? Number(b.avgRate) : null,
+          }
+        };
+        return '다운스윙 속도/가속도 (JSON)';
+      }
+
+      const isSwingTracer = json.format === 'SY-SwingTracer' || /swingtracer/i.test(fileName) || (json.app && /swingtracer/i.test(String(json.app)));
+
+      // 1. SY-SwingTracer JSON Parser
+      if (isSwingTracer && Array.isArray(json.slots)) {
+        const eventLabels = {
+          TOP: 'TOP (백스윙탑)',
+          DS_SH: 'DS_SH (DS 손 어깨높이)',
+          DS_PAR: 'DS_PAR (DS 리드팔 평행)',
+          DS_HIP: 'DS_HIP (DS 손 허리높이)',
+          DS_RHIP: 'DS_RHIP (DS 오른골반앞)',
+          PS_LHIP: 'PS_LHIP (임팩트후 왼골반앞)',
+        };
+        const orderKeys = ['TOP', 'DS_SH', 'DS_PAR', 'DS_HIP', 'DS_RHIP', 'PS_LHIP'];
+        const categories = [];
+
+        json.slots.forEach((slot) => {
+          if (!slot || !Array.isArray(slot.events) || !slot.events.length) return;
+          const isSide = String(slot.role || '').toLowerCase() === 'dtl';
+          const fps = Number(slot.fps) || 30;
+          const cache = Array.isArray(slot.poseCache) ? slot.poseCache : [];
+
+          const findPose = (frame) => {
+            if (!cache.length) return null;
+            let best = null, bestDist = Infinity;
+            for (const entry of cache) {
+              if (!Array.isArray(entry) || entry.length < 2 || !entry[1]) continue;
+              const d = Math.abs(Number(entry[0]) - frame);
+              if (d < bestDist) { bestDist = d; best = entry[1]; }
+            }
+            return best;
+          };
+
+          const getMid = (p, a, b) => (p && p[a] && p[b]) ? { x: (p[a].x + p[b].x) / 2, y: (p[a].y + p[b].y) / 2 } : null;
+          const evMap = {};
+          slot.events.forEach(ev => { if (ev && ev.key) evMap[ev.key] = Number(ev.frame); });
+
+          const adrFrame = evMap.ADR ?? 0;
+          const adrPose = findPose(adrFrame);
+          const adrPelvis = adrPose?.pelvis || getMid(adrPose, 'lHip', 'rHip');
+          const adrShoulder = adrPose?.neck || getMid(adrPose, 'lShoulder', 'rShoulder');
+          const adrHand = getMid(adrPose, 'lWrist', 'rWrist');
+
+          let unit = 1;
+          if (adrPose) {
+            if (!isSide && adrPose.lHip && adrPose.rHip) {
+              unit = Math.hypot(adrPose.lHip.x - adrPose.rHip.x, adrPose.lHip.y - adrPose.rHip.y) || 0.05;
+            } else if (adrShoulder && adrPelvis) {
+              unit = Math.hypot(adrShoulder.x - adrPelvis.x, adrShoulder.y - adrPelvis.y) || 0.1;
+            }
+          }
+
+          const fmt = (v) => (v >= 0 ? `+${v.toFixed(1)}%` : `${v.toFixed(1)}%`);
+          const rows = [];
+          orderKeys.forEach((k) => {
+            if (evMap[k] === undefined) return;
+            const f = evMap[k];
+            const p = findPose(f);
+            let sDx = '-', sY = '-', cDx = '-', cY = '-';
+            if (p && adrShoulder && adrPelvis) {
+              const sh = p.neck || getMid(p, 'lShoulder', 'rShoulder') || adrShoulder;
+              const co = p.pelvis || getMid(p, 'lHip', 'rHip') || adrPelvis;
+              sDx = fmt(((sh.x - adrShoulder.x) / unit) * 100);
+              sY = fmt(((adrShoulder.y - sh.y) / unit) * 100);
+              cDx = fmt(((co.x - adrPelvis.x) / unit) * 100);
+              cY = fmt(((adrPelvis.y - co.y) / unit) * 100);
+            }
+            rows.push({ label: eventLabels[k], frame: `F${f}`, sDx, sY, cDx, cY });
+          });
+
+          const topF = evMap.TOP;
+          const dsHipF = evMap.DS_HIP;
+          let tempoRatio = '-';
+          let bsText = `${fps} FPS · poseCache ${cache.length}프레임`;
+          if (topF !== undefined && dsHipF !== undefined && dsHipF > topF) {
+            const bsF = Math.max(0, topF - adrFrame);
+            const dsF = dsHipF - topF;
+            const ratio = bsF / dsF;
+            tempoRatio = `${ratio.toFixed(2)} : 1`;
+            bsText = `BS ${(bsF / fps).toFixed(2)}s (${bsF}F) / DS ${(dsF / fps).toFixed(2)}s (${dsF}F)`;
+          }
+
+          let psLhipHandDx = '-';
+          if (evMap.PS_LHIP !== undefined && adrHand) {
+            const psPose = findPose(evMap.PS_LHIP);
+            const psHand = getMid(psPose, 'lWrist', 'rWrist');
+            if (psHand) psLhipHandDx = `${Math.abs(((psHand.x - adrHand.x) / unit) * 100).toFixed(1)}%`;
+          }
+
+          let loopWidth = state.front?.loopWidth || '-';
+          let slopeDiff = state.side?.slopeDiff || '-';
+          if (cache.length >= 2) {
+            const handPts = cache.map(entry => {
+              if (!Array.isArray(entry) || entry.length < 2 || !entry[1]) return null;
+              const h = getMid(entry[1], 'lWrist', 'rWrist');
+              return h ? { f: Number(entry[0]), x: h.x, y: h.y } : null;
+            }).filter(Boolean).sort((a, b) => a.f - b.f);
+
+            const tF = evMap.TOP;
+            if (handPts.length >= 4 && tF !== undefined) {
+              const bsPts = handPts.filter(p => p.f >= adrFrame && p.f <= tF);
+              const dsEnd = evMap.PS_LHIP ?? handPts[handPts.length - 1].f;
+              const dsPts = handPts.filter(p => p.f >= tF && p.f <= dsEnd);
+              if (!isSide && bsPts.length >= 2 && dsPts.length >= 2) {
+                const allYs = [...bsPts, ...dsPts].map(p => p.y);
+                const ySpan = Math.max(...allYs) - Math.min(...allYs);
+                const bsMidX = bsPts.reduce((acc, p) => acc + p.x, 0) / bsPts.length;
+                const dsMidX = dsPts.reduce((acc, p) => acc + p.x, 0) / dsPts.length;
+                loopWidth = (ySpan > 0.001 ? Math.abs(dsMidX - bsMidX) / ySpan : 0).toFixed(2);
+              } else if (isSide && bsPts.length >= 2 && dsPts.length >= 2) {
+                const calcSlope = (pts) => {
+                  const n = pts.length;
+                  const mx = pts.reduce((a, p) => a + p.x, 0) / n;
+                  const my = pts.reduce((a, p) => a + p.y, 0) / n;
+                  let num = 0, den = 0;
+                  for (const p of pts) { const dx = p.x - mx; num += dx * (my - p.y); den += dx * dx; }
+                  return den > 1e-6 ? num / den : 0;
+                };
+                slopeDiff = (calcSlope(dsPts) - calcSlope(bsPts)).toFixed(2);
+              }
+            }
+          }
+
+          if (isSide) {
+            state.side = { fileName, fps, tempoRatio, bsText, slopeDiff, psLhipHandDx, summary: 'SY-SwingTracer 원본 좌표(poseCache)에서 자동 계산된 측면(B창) 궤적 변위입니다.', rows };
+            categories.push('측면(B창)');
+          } else {
+            state.front = { fileName, fps, tempoRatio, bsText, loopWidth, psLhipHandDx, summary: 'SY-SwingTracer 원본 좌표(poseCache)에서 자동 계산된 정면(A창) 궤적 변위입니다.', rows };
+            categories.push('정면(A창)');
+          }
+        });
+        return categories.length ? `${categories.join('·')} (SwingTracer)` : '기타 JSON';
+      }
+
+      // 2. Double-Pendulum v8.14 / v8.15 JSON Parser (supports `series` & `metrics`)
+      const m = json.metrics || json.scores || json;
+      const rawSeries = Array.isArray(json.series) ? json.series : (Array.isArray(json.slots) ? json.slots : []);
+      if (m.whip_score_10 !== undefined || rawSeries.length > 0) {
+        const parsedSlots = rawSeries.map((item, idx) => ({
+          slot: item.slot || `S${idx}`,
+          name: item.name || `포지션 ${idx}`,
+          frame: item.frame !== undefined ? `F${item.frame}` : '-',
+          df: Number(item.df ?? 0),
+          theta1: Number(item.theta1_unwrap ?? item.theta1 ?? 0),
+          theta2: Number(item.theta2 ?? 0),
+          omega1: Number(item.w1_deg_s ?? item.omega1 ?? 0),
+          omega2: Number(item.w2_deg_s ?? item.omega2 ?? 0),
+        }));
+
+        const maxLag = Number(m.lag_peak_theta2 ?? (parsedSlots.length ? Math.max(...parsedSlots.map(x => x.theta2)) : 0));
+        const dropDeg = Number(m.release_drop_deg ?? 0);
+        const s4Bonus = Number(m.s4_retention_bonus_10 ?? 0);
+        const incPenalty = Number(m.angle_increase_penalty_10 ?? 0);
+        const earlyPenalty = Number(m.early_release_penalty ?? 0);
+
+        const penaltyParts = [];
+        if (s4Bonus > 0) penaltyParts.push(`S4 래그 유지 보너스(+${s4Bonus.toFixed(2)})`);
+        if (incPenalty > 0) penaltyParts.push(`각도 증가 감점(-${incPenalty.toFixed(2)})`);
+        if (earlyPenalty > 0) penaltyParts.push(`조기 릴리즈 감점(-${earlyPenalty.toFixed(2)})`);
+
+        state.dp = {
+          fileName: json.session?.videoFileName || fileName,
+          version: json.version || 'v8.15',
+          fps: Number(m.fps || 30),
+          mode: json.scoring_mode || 'v8.15_standard',
+          rangeText: parsedSlots.length ? `${parsedSlots[0].slot}(${parsedSlots[0].frame}) ~ ${parsedSlots[parsedSlots.length - 1].slot}(${parsedSlots[parsedSlots.length - 1].frame}) · ${m.span_sec ?? '-'}s` : '-',
+          whipScore: Number(m.whip_score_10 ?? 0),
+          ratioScore: Number(m.ratio_score_10 ?? 0),
+          ratioDetail: `S0~S3 ${m.df_s0_s3 ?? '-'}F vs S3~S5 ${m.df_s3_s5 ?? '-'}F (비중 ${m.time_share_s3_s5_s0_s5 ?? '-'})`,
+          velScore: Number(m.vel_score_10 ?? m.omega_ratio_score_10 ?? 0),
+          refPeakRatio: Number(m.ref_W_peak_ratio ?? 0),
+          angleScore: Number(m.angle_score_10 ?? 0),
+          anglePeak: Number(m.angle_q_peak_10 ?? 0),
+          angleDrop: Number(m.angle_q_drop_10 ?? 0),
+          angleSeq: Number(m.angle_q_seq_10 ?? 0),
+          maxLag: Number(maxLag.toFixed(2)),
+          dropDeg: Number(dropDeg.toFixed(2)),
+          s4Opening: Number(m.s4_opening_s3_s4 ?? 0),
+          penaltyBonus: penaltyParts.length ? penaltyParts.join(' / ') : '감점 없음 (이상적 시퀀스)',
+          slots: parsedSlots,
+        };
+        return `이중진자 JSON (${state.dp.version})`;
+      }
+
+      return '기타 JSON';
+    }
+
+    function parseCsvOrTxt(fileName, text) {
+      state.extras = state.extras.filter(x => x.source !== fileName);
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      lines.slice(0, 30).forEach((line, idx) => {
+        const parts = line.split(/[:=]/);
+        if (parts.length >= 2) {
+          state.extras.push({ source: fileName, key: parts[0].trim(), value: parts.slice(1).join(':').trim() });
+        } else {
+          state.extras.push({ source: fileName, key: `Line ${idx + 1}`, value: line.trim() });
+        }
+      });
+    }
+
+    // UPGRADED: 3-Way Cross-Analysis AI Diagnosis Engine
+    function generateDiagnosis() {
+      const strengths = [];
+      const improvements = [];
+      const drills = [];
+
+      // 1) Double-Pendulum Evaluation
+      if (state.dp) {
+        const s2 = state.dp.slots.find(x => x.slot === 'S2');
+        const s3 = state.dp.slots.find(x => x.slot === 'S3');
+        const s4 = state.dp.slots.find(x => x.slot === 'S4');
+        const s5 = state.dp.slots.find(x => x.slot === 'S5');
+
+        if (state.dp.whipScore >= 8.5) {
+          strengths.push(`<strong>최상위권 이중진자 채찍 효과(Whip Score ${state.dp.whipScore.toFixed(2)}/10):</strong> 최대 래깅(${state.dp.maxLag}°), 릴리스 낙차(${state.dp.dropDeg}°), 시간 비율(${state.dp.ratioScore.toFixed(1)})이 모두 이상적이며, ${state.dp.penaltyBonus}로 릴리즈 시퀀스가 매우 뛰어납니다.`);
+        } else if (state.dp.ratioScore >= 8) {
+          strengths.push(`이중진자 시간 비율(${state.dp.ratioScore.toFixed(1)}/10)과 최대 래깅각(${state.dp.maxLag}°)이 우수합니다.`);
+        }
+
+        if (s4 && s5 && s4.omega2 > (s3?.omega2 || 0) && s4.omega2 > s5.omega2) {
+          strengths.push(`<strong>이상적인 가속 정점 위치(S4):</strong> 2차 링크 각속도(ω₂)가 임팩트 직전(S4: <strong>${s4.omega2.toFixed(1)}°/s</strong>)에 최고점에 도달하여, 에너지가 임팩트 구간으로 정확히 집중되고 있습니다.`);
+        }
+
+        if (s2 && s3 && (s2.theta2 - s3.theta2) > 35) {
+          const diff = s2.theta2 - s3.theta2;
+          improvements.push(`<strong>S2→S3 구간 조기 각도 풀림:</strong> θ₂가 ${s2.theta2.toFixed(1)}°에서 ${s3.theta2.toFixed(1)}°로 <strong>${diff.toFixed(1)}°</strong> 급감하며 래그 손실이 발생합니다.`);
+          drills.push(`<strong>S2→S3 래깅 유지 펌프 드릴:</strong> 리드팔 평행(S2)에서 허리 높이(S3)까지 손목 각도를 유지하며 하체 리드로 통과하는 연습을 반복하세요.`);
+        }
+      }
+
+      // 2) Down_Swing Speed Integration Evaluation
+      if (state.speed && state.speed.videoA.peakSpeed !== null) {
+        const sp = state.speed.videoA;
+        if (sp.duration !== null && sp.duration <= 0.25) {
+          strengths.push(`<strong>폭발적인 다운스윙 템포(${sp.duration.toFixed(3)}s):</strong> 전환에서 임팩트까지 짧은 시간에 최대 손 속도 <strong>${sp.peakSpeed.toFixed(2)} m/s</strong>, 최대 가속도 <strong>${sp.peakAccel ?? '-'} m/s²</strong> (평균 가속률 ${sp.avgRate ?? '-'} m/s²)를 만들어내고 있습니다.`);
+        }
+        if (sp.accelLagMs !== null && sp.accelLagMs > 80) {
+          improvements.push(`<strong>가속도 피크 도달 시점(지연 시간 ${sp.accelLagMs.toFixed(0)}ms):</strong> 최대 가속도가 임팩트 ${sp.accelLagMs.toFixed(0)}ms 전에 형성되어, 임팩트 직전(S4)까지 가속을 조금 더 늦추면(목표: 60~80ms 이하) 동일한 힘으로 더 높은 헤드 스피드를 얻을 수 있습니다.`);
+          drills.push(`<strong>임팩트 직전 늦은 가속 드릴(거꾸로 그립 스윙):</strong> 클럽을 거꾸로 잡고 볼 앞 10~15cm 지점에서 가장 큰 바람 소리가 나도록 가속 타이밍을 뒤로 늦추는 연습을 권장합니다.`);
+        }
+      }
+
+      // 3) SwingTracer Front(FO) Trajectory Cross-Analysis
+      if (state.front && state.front.rows.length) {
+        const ps = state.front.rows.find(r => r.label.includes('PS_LHIP'));
+        const top = state.front.rows.find(r => r.label.includes('TOP'));
+        if (ps) {
+          const coreDx = parseFloat(ps.cDx);
+          const shY = parseFloat(ps.sY);
+          if (Math.abs(coreDx) > 35 || Math.abs(shY) > 20) {
+            improvements.push(`<strong>정면(FO) 코어·상체 축 제어 (PS_LHIP):</strong> 임팩트 직후 코어 ΔX가 <strong>${ps.cDx}</strong>, 어깨 Y축 변화가 <strong>${ps.sY}</strong>(TOP: ${top?.sY ?? '-'})로 나타납니다. 빠른 다운스윙 속도(${state.speed?.videoA?.peakSpeed ? state.speed.videoA.peakSpeed.toFixed(2) + ' m/s' : '-'})를 볼에 온전히 전달하기 위해 왼쪽 골반 벽(Bracing)과 머리·흉추 축을 안정화하는 것이 유리합니다.`);
+            drills.push(`<strong>왼골반 벽(Bracing) & 축 고정 드릴:</strong> 어드레스 시 왼골반 바깥쪽 주먹 1개 거리에 정렬 스틱을 두고, 임팩트 시 왼골반이 밀리지 않고 뒤로 회전(Clearing)하도록 하프~풀 스윙을 점검하세요.`);
+          }
+        }
+      }
+
+      // 4) 3-Way Correlation Synthesis (같은 스윙에서 산출된 3종 지표 통합 해석)
+      const hasDp = !!state.dp;
+      const hasSp = !!(state.speed && state.speed.videoA && state.speed.videoA.peakSpeed !== null);
+      const hasTr = !!(state.front || state.side);
+      if (hasDp && hasSp && hasTr) {
+        const sp = state.speed.videoA;
+        const s4 = state.dp.slots.find(x => x.slot === 'S4');
+        const tempoTxt = state.front?.tempoRatio || state.side?.tempoRatio || '-';
+        strengths.push(`<strong>3종 데이터 상관관계 종합:</strong> SwingTracer 템포(<strong>${tempoTxt}</strong>)와 다운스윙 소요 시간(<strong>${sp.duration ? sp.duration.toFixed(3) + 's' : '-'}</strong>)이 이중진자 Whip Score(<strong>${state.dp.whipScore.toFixed(2)}/10</strong>) 및 최대 손 속도(<strong>${sp.peakSpeed.toFixed(2)} m/s</strong>)와 맞물려 일관된 에너지 전달 구조를 형성하고 있습니다.${s4 ? ` 특히 임팩트 직전(S4) ω₂가 <strong>${s4.omega2.toFixed(1)}°/s</strong>로 가속되어, 손 가속 정점(${sp.accelLagMs ? sp.accelLagMs.toFixed(0) + 'ms 전' : '-'})과 조화를 이룹니다.` : ''}`);
+      }
+
+      if (!strengths.length) strengths.push('업로드된 데이터를 기반으로 긍정적 메커니즘을 유지하며 일관된 반복 연습을 권장합니다.');
+      if (!improvements.length) improvements.push('현재 핵심 지표가 매우 안정적입니다. 세부 지표(가속 피크 타이밍 및 코어 축)의 일관성 유지를 목표로 훈련하세요.');
+      if (!drills.length) drills.push('<strong>리듬 동기화 하프 스윙 드릴:</strong> 메트로놈 리듬에 맞춰 전환 구간의 코어 안정성과 임팩트 직전(S4) 가속 집중을 유지하세요.');
+
+      return `
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+          <h3 class="text-xs font-bold text-emerald-800 mb-1.5">1. 핵심 강점 (3종 교차 검증)</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-700">${strengths.map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+        <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+          <h3 class="text-xs font-bold text-amber-800 mb-1.5">2. 보완 및 효율 극대화 포인트</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-700">${improvements.map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+          <h3 class="text-xs font-bold text-sky-800 mb-1.5">3. 맞춤형 추천 교정 드릴</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-700">${drills.map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+      `;
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('dpChart').getContext('2d');
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+        state.chartInstance = null;
+      }
+      if (!state.dp || !state.dp.slots.length) return;
+
+      const labels = state.dp.slots.map(s => `${s.slot}(${s.name})`);
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'θ₂ 래깅각 (°)',
+              data: state.dp.slots.map(s => s.theta2),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              borderWidth: 2.5,
+              tension: 0.3,
+              fill: true,
+              yAxisID: 'yAngle',
+            },
+            {
+              label: 'ω₁ 각속도 (°/s)',
+              data: state.dp.slots.map(s => s.omega1),
+              borderColor: '#0f172a',
+              borderWidth: 2,
+              borderDash: [4, 3],
+              tension: 0.3,
+              yAxisID: 'yVel',
+            },
+            {
+              label: 'ω₂ 각속도 (°/s)',
+              data: state.dp.slots.map(s => s.omega2),
+              borderColor: '#0284c7',
+              borderWidth: 2,
+              tension: 0.3,
+              yAxisID: 'yVel',
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11, family: 'Noto Sans KR' } } }
+          },
+          scales: {
+            x: { ticks: { font: { size: 10, family: 'Noto Sans KR' } } },
+            yAngle: { type: 'linear', position: 'left', title: { display: true, text: '각도 (°)', font: { size: 10 } }, ticks: { font: { size: 10 } } },
+            yVel: { type: 'linear', position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '각속도 (°/s)', font: { size: 10 } }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    window.removeFile = function (id) {
+      const target = state.files.find(f => f.id === id);
+      state.files = state.files.filter(f => f.id !== id);
+      if (target) {
+        if (target.category.includes('정면') && !state.files.some(f => f.category.includes('정면'))) state.front = null;
+        if (target.category.includes('측면') && !state.files.some(f => f.category.includes('측면'))) state.side = null;
+        if (target.category.includes('이중진자') && !state.files.some(f => f.category.includes('이중진자'))) state.dp = null;
+        if (target.category.includes('속도') && !state.files.some(f => f.category.includes('속도'))) state.speed = null;
+        state.extras = state.extras.filter(x => x.source !== target.name);
+      }
+      renderAll();
+    };
+
+    function renderAll() {
+      // Metadata
+      document.getElementById('repPlayer').textContent = document.getElementById('inputPlayer').value.trim() || '-';
+      document.getElementById('repDate').textContent = document.getElementById('inputDate').value || '-';
+      document.getElementById('repCoach').textContent = document.getElementById('inputCoach').value.trim() || '-';
+
+      const memoVal = document.getElementById('inputMemo').value.trim();
+      const memoSec = document.getElementById('repMemoSection');
+      if (memoVal) {
+        memoSec.classList.remove('hidden');
+        document.getElementById('repMemoText').textContent = memoVal;
+      } else {
+        memoSec.classList.add('hidden');
+      }
+
+      // File Queue Chips
+      const queueEl = document.getElementById('fileQueue');
+      document.getElementById('fileCount').textContent = `${state.files.length}개`;
+      if (!state.files.length) {
+        queueEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">아직 업로드된 파일이 없습니다.<br />상단의 <strong>파일 불러오기</strong> 버튼으로 분석 파일을 선택해 주세요.</div>`;
+        document.getElementById('repFileList').innerHTML = `<span><strong>분석 파일:</strong> 데이터를 업로드하거나 파일 불러오기를 눌러 주세요.</span>`;
+      } else {
+        const badgeColor = (cat) => {
+          if (cat.includes('정면')) return 'bg-sky-100 text-sky-700';
+          if (cat.includes('측면')) return 'bg-indigo-100 text-indigo-700';
+          if (cat.includes('이중진자')) return 'bg-emerald-100 text-emerald-700';
+          if (cat.includes('속도')) return 'bg-cyan-100 text-cyan-800';
+          return 'bg-slate-100 text-slate-700';
+        };
+        queueEl.innerHTML = state.files.map(f => `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
+            <div class="min-w-0">
+              <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${badgeColor(f.category)} mr-1.5">${f.category}</span>
+              <span class="text-xs font-medium text-slate-700 truncate block mt-0.5">${f.name}</span>
+            </div>
+            <button onclick="removeFile('${f.id}')" class="text-slate-400 hover:text-rose-500 p-1 shrink-0" title="제거">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        `).join('');
+
+        document.getElementById('repFileList').innerHTML = state.files.map(f => `<span><strong>${f.category}:</strong> ${f.name}</span>`).join('');
+      }
+
+      // KPI Cards (5 cards)
+      document.getElementById('kpiFrontTempo').textContent = state.front ? state.front.tempoRatio : '-';
+      document.getElementById('kpiFrontSub').textContent = state.front ? (state.front.bsText || 'BS:DS 비율') : 'BS:DS 비율';
+      document.getElementById('kpiSideTempo').textContent = state.side ? state.side.tempoRatio : '-';
+      document.getElementById('kpiSideSub').textContent = state.side ? (state.side.bsText || 'BS:DS 비율') : 'BS:DS 비율';
+      document.getElementById('kpiWhipScore').textContent = state.dp ? `${Number(state.dp.whipScore).toFixed(2)} / 10` : '-';
+      document.getElementById('kpiWhipSub').textContent = state.dp ? `Angle ${Number(state.dp.angleScore).toFixed(1)} · Vel ${Number(state.dp.velScore).toFixed(2)}` : '10점 만점 기준';
+      document.getElementById('kpiMaxLag').textContent = state.dp ? `${Number(state.dp.maxLag).toFixed(2)}°` : '-';
+      document.getElementById('kpiLagSub').textContent = state.dp ? `릴리스 낙차 ${Number(state.dp.dropDeg).toFixed(2)}°` : '릴리스 낙차 -';
+      document.getElementById('kpiPeakHandSpeed').textContent = state.speed?.videoA?.peakSpeed ? `${state.speed.videoA.peakSpeed.toFixed(2)} m/s` : '-';
+      document.getElementById('kpiPeakAccelSub').textContent = state.speed?.videoA?.peakAccel ? `최대 가속 ${state.speed.videoA.peakAccel.toFixed(1)} m/s²` : '최대 가속도 -';
+
+      // Summary Table (3 sources)
+      const summaryRows = [];
+      if (state.front) {
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-slate-50" rowspan="2">정면 (A창)</td><td class="border border-slate-300 py-1.5 px-2">BS:DS 템포비</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-sky-700">${state.front.tempoRatio}</td><td class="border border-slate-300 py-1.5 px-2">${state.front.bsText}</td></tr>`);
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2">FO 루프 폭비 / PS_LHIP</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold">${state.front.loopWidth} / ${state.front.psLhipHandDx}</td><td class="border border-slate-300 py-1.5 px-2">정면 루프 폭 및 ADR 골반 대비 손중심 ΔX</td></tr>`);
+      }
+      if (state.side) {
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-slate-50">측면 (B창)</td><td class="border border-slate-300 py-1.5 px-2">템포비 / 기울기 차</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-indigo-700">${state.side.tempoRatio} (${state.side.slopeDiff})</td><td class="border border-slate-300 py-1.5 px-2">${state.side.bsText}</td></tr>`);
+      }
+      if (state.speed?.videoA?.peakSpeed) {
+        const sp = state.speed.videoA;
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-sky-50" rowspan="2">다운스윙 속도<br />(Ver5.9)</td><td class="border border-slate-300 py-1.5 px-2">최대 손 속도 / 가속도</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-sky-700">${sp.peakSpeed.toFixed(2)} m/s · ${sp.peakAccel ?? '-'} m/s²</td><td class="border border-slate-300 py-1.5 px-2">평균 가속률 ${sp.avgRate ?? '-'} m/s² (현재 ${sp.curSpeed ?? '-'} m/s)</td></tr>`);
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2">소요 시간 / 피크 지연</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold">${sp.duration ? sp.duration.toFixed(3) + ' s' : '-'} · ${sp.accelLagMs ? sp.accelLagMs.toFixed(0) + ' ms' : '-'}</td><td class="border border-slate-300 py-1.5 px-2">임팩트 직전 늦은 가속(지연 ↓)일수록 효율 우수</td></tr>`);
+      }
+      if (state.dp) {
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2 text-center font-bold bg-emerald-50" rowspan="2">이중진자<br />(${state.dp.version})</td><td class="border border-slate-300 py-1.5 px-2">Whip Score (종합)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold text-emerald-700">${Number(state.dp.whipScore).toFixed(2)} / 10</td><td class="border border-slate-300 py-1.5 px-2">Ratio ${Number(state.dp.ratioScore).toFixed(1)} · Angle ${Number(state.dp.angleScore).toFixed(1)} · Vel ${Number(state.dp.velScore).toFixed(2)}</td></tr>`);
+        summaryRows.push(`<tr><td class="border border-slate-300 py-1.5 px-2">최대 래깅 / 릴리스 낙차</td><td class="border border-slate-300 py-1.5 px-2 text-center font-bold">${Number(state.dp.maxLag).toFixed(2)}° / ${Number(state.dp.dropDeg).toFixed(2)}°</td><td class="border border-slate-300 py-1.5 px-2">${state.dp.penaltyBonus}</td></tr>`);
+      }
+      document.getElementById('summaryTableBody').innerHTML = summaryRows.length ? summaryRows.join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">분석 파일 업로드 시 자동 생성됩니다.</td></tr>`;
+
+      // Front Table
+      const frontTbody = document.getElementById('frontTableBody');
+      if (state.front && state.front.rows.length) {
+        frontTbody.innerHTML = state.front.rows.map(r => `
+          <tr class="even:bg-slate-50">
+            <td class="border border-slate-300 py-1.5 px-2 font-semibold text-navy-900">${r.label}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center font-mono">${r.frame}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.sDx}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.sY}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.cDx}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.cY}</td>
+          </tr>`).join('');
+        document.getElementById('frontNote').innerHTML = `<strong>정면 해석 요약:</strong> ${state.front.summary}`;
+      } else {
+        frontTbody.innerHTML = `<tr><td colspan="6" class="py-3 text-center text-slate-400">정면(A창) 데이터 없음</td></tr>`;
+      }
+
+      // Side Table
+      const sideTbody = document.getElementById('sideTableBody');
+      if (state.side && state.side.rows.length) {
+        sideTbody.innerHTML = state.side.rows.map(r => `
+          <tr class="even:bg-slate-50">
+            <td class="border border-slate-300 py-1.5 px-2 font-semibold text-navy-900">${r.label}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center font-mono">${r.frame}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.sDx}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.sY}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.cDx}</td>
+            <td class="border border-slate-300 py-1.5 px-2 text-center">${r.cY}</td>
+          </tr>`).join('');
+        document.getElementById('sideNote').innerHTML = `<strong>측면 해석 요약:</strong> ${state.side.summary}`;
+      } else {
+        sideTbody.innerHTML = `<tr><td colspan="6" class="py-3 text-center text-slate-400">측면(B창) 데이터 없음</td></tr>`;
+      }
+
+      // Down_Swing Speed Table (NEW)
+      const speedMeta = document.getElementById('speedMetaBox');
+      const speedTbody = document.getElementById('speedTableBody');
+      if (state.speed?.videoA) {
+        const a = state.speed.videoA;
+        speedMeta.innerHTML = `<strong>원본 파일:</strong> ${state.speed.fileName} · <strong>현재 손 속도:</strong> ${a.curSpeed !== null ? a.curSpeed.toFixed(2) + ' m/s' : '-'} · 유효 구간(백스윙 탑 ~ 임팩트) 기준 산출`;
+        speedTbody.innerHTML = `
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">다운스윙 소요 시간</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold">${a.duration !== null ? a.duration.toFixed(3) + ' s' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">impactTime - topTime (초) · 전환~임팩트 템포 및 리듬</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">피크 가속도 도달 시점</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold">${a.accelLagMs !== null ? a.accelLagMs.toFixed(0) + ' ms' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">impactTime - accelPeakTime (ms) · 값이 작을수록 늦은 가속(효율 우수)</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">평균 가속률 (기울기)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${a.avgRate !== null ? a.avgRate.toFixed(1) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">peakSpeed / (impactTime - topTime) · 짧은 시간 내 속도 상승 효율</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">최대 손 속도 (구간 내)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${a.peakSpeed !== null ? a.peakSpeed.toFixed(2) + ' m/s' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">백스윙 탑 ~ 임팩트 유효 구간 내 최고 양손 속도</td></tr>
+          <tr class="even:bg-slate-50"><td class="border border-slate-300 py-1.5 px-2 font-semibold">최대 가속도 (구간 내)</td><td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-emerald-700">${a.peakAccel !== null ? a.peakAccel.toFixed(1) + ' m/s²' : '-'}</td><td class="border border-slate-300 py-1.5 px-2 text-center text-slate-400">-</td><td class="border border-slate-300 py-1.5 px-2 text-slate-600">다운스윙 파워 및 폭발적 전환 가속 크기</td></tr>
+        `;
+      } else {
+        speedMeta.innerHTML = '다운스윙 속도 리포트(Ver5.9 PDF) 업로드 시 최대 속도, 최대 가속도, 피크 도달 시점(지연 시간), 평균 가속률이 자동 통합됩니다.';
+        speedTbody.innerHTML = `<tr><td colspan="4" class="py-3 text-center text-slate-400">다운스윙 속도/가속도 데이터 없음</td></tr>`;
+      }
+
+      // Double-Pendulum Table & Meta
+      const dpMeta = document.getElementById('dpMetaBox');
+      const dpTbody = document.getElementById('dpTableBody');
+      if (state.dp) {
+        dpMeta.innerHTML = `
+          <div><strong>채점 모드:</strong> <span class="font-mono text-[10px]">${state.dp.mode}</span></div>
+          <div><strong>분석 구간:</strong> ${state.dp.rangeText} | <strong>Ratio:</strong> ${Number(state.dp.ratioScore).toFixed(1)} (${state.dp.ratioDetail})</div>
+          <div><strong>세부 점수:</strong> Whip <strong>${Number(state.dp.whipScore).toFixed(2)}</strong> / Velocity <strong>${Number(state.dp.velScore).toFixed(2)}</strong> (ω₂/ω₁ 비 ${state.dp.refPeakRatio.toFixed(4)}) / Angle <strong>${Number(state.dp.angleScore).toFixed(2)}</strong> (Peak ${Number(state.dp.anglePeak).toFixed(1)} · Drop ${Number(state.dp.angleDrop).toFixed(2)} · Seq ${Number(state.dp.angleSeq).toFixed(2)})</div>
+          <div><strong>가감점 요인:</strong> ${state.dp.penaltyBonus}</div>
+        `;
+        if (state.dp.slots.length) {
+          dpTbody.innerHTML = state.dp.slots.map(s => `
+            <tr class="even:bg-slate-50">
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-bold">${s.slot}</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center">${s.name}</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-mono">${s.frame}</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center">${s.df}</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-mono">${Number(s.theta1).toFixed(2)}°</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-emerald-700">${Number(s.theta2).toFixed(2)}°</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-mono">${Number(s.omega1).toFixed(1)}</td>
+              <td class="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-sky-700">${Number(s.omega2).toFixed(1)}</td>
+            </tr>`).join('');
+        }
+      } else {
+        dpMeta.innerHTML = `<p>이중진자 JSON 파일 업로드 시 채점 모드, 세부 점수(Ratio / Velocity / Angle), 가감점 요인이 표시됩니다.</p>`;
+        dpTbody.innerHTML = `<tr><td colspan="8" class="py-3 text-center text-slate-400">이중진자 데이터 없음</td></tr>`;
+      }
+
+      // Extras Card
+      const extraCard = document.getElementById('extraDataCard');
+      const extraList = document.getElementById('extraDataList');
+      const repExtraSection = document.getElementById('repExtraSection');
+      const repExtraTable = document.getElementById('repExtraTable');
+      if (state.extras.length) {
+        extraCard.classList.remove('hidden');
+        extraList.innerHTML = state.extras.map(x => `<div class="flex justify-between gap-2 border-b border-slate-100 pb-1"><span class="font-semibold text-slate-700 truncate">${x.key}</span><span class="font-mono text-slate-500 shrink-0">${x.value}</span></div>`).join('');
+        repExtraSection.classList.remove('hidden');
+        repExtraTable.innerHTML = state.extras.map(x => `<div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 flex justify-between gap-2"><span class="font-semibold text-slate-700 truncate">${x.key}</span><span class="font-mono text-navy-900 shrink-0">${x.value}</span></div>`).join('');
+      } else {
+        extraCard.classList.add('hidden');
+        repExtraSection.classList.add('hidden');
+      }
+
+      // Diagnosis
+      if (state.front || state.side || state.dp || state.speed) {
+        document.getElementById('diagnosisContainer').innerHTML = generateDiagnosis();
+      } else {
+        document.getElementById('diagnosisContainer').innerHTML = `<div class="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center text-slate-400">분석 데이터를 업로드하면 3종(궤적·이중진자·다운스윙 속도) 교차 AI 진단 결과가 자동 생성됩니다.</div>`;
+      }
+
+      renderChart();
+    }
+
+    function downloadHtmlReport() {
+      const player = (document.getElementById('inputPlayer').value.trim() || 'SY-GSAP').replace(/\s+/g, '_');
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${player}_SY-GSAP_3Way_Report.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('HTML 통합 보고서 파일이 저장되었습니다.', 'success');
+    }
+
+    // Event Bindings
+    document.getElementById('btnLoadFiles').addEventListener('click', () => document.getElementById('fileInput').click());
+    document.getElementById('fileInput').addEventListener('change', (e) => { if (e.target.files.length) handleFiles(e.target.files); e.target.value = ''; });
+    const dropzone = document.getElementById('dropzone');
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-emerald-500', 'bg-emerald-50/60'); });
+    dropzone.addEventListener('dragleave', () => { dropzone.classList.remove('border-emerald-500', 'bg-emerald-50/60'); });
+    dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('border-emerald-500', 'bg-emerald-50/60'); if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length && !dropzone.contains(e.target)) handleFiles(e.dataTransfer.files); });
+    ['inputPlayer', 'inputDate', 'inputCoach', 'inputMemo'].forEach(id => document.getElementById(id).addEventListener('input', renderAll));
+    document.getElementById('btnRegenerateDiagnosis').addEventListener('click', () => { renderAll(); showToast('AI 통합 진단 및 보고서를 다시 생성했습니다.', 'success'); });
+    document.getElementById('btnPrint').addEventListener('click', () => {
+      try {
+        const paper = document.getElementById('reportPaper').cloneNode(true);
+        // 차트 캔버스를 이미지로 변환해 새 창에서도 선명하게 출력
+        const origCanvas = document.getElementById('dpChart');
+        const clonedCanvas = paper.querySelector('#dpChart');
+        if (origCanvas && clonedCanvas && state.dp && state.dp.slots && state.dp.slots.length) {
+          const img = document.createElement('img');
+          img.src = origCanvas.toDataURL('image/png');
+          img.style.width = '100%';
+          img.style.height = 'auto';
+          img.style.maxHeight = '160px';
+          img.style.objectFit = 'contain';
+          clonedCanvas.parentNode.replaceChild(img, clonedCanvas);
+        }
+        // contenteditable 제거
+        paper.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+
+        const printWin = window.open('', '_blank');
+        if (printWin) {
+          const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+            .map(el => el.outerHTML).join('\n');
+          printWin.document.write(`
+            <!DOCTYPE html>
+            <html lang="ko">
+            <head>
+              <meta charset="UTF-8" />
+              <title>${(document.getElementById('inputPlayer').value.trim() || 'SY-GSAP')}_3종_통합_보고서</title>
+              <script src="https://cdn.tailwindcss.com"><\/script>
+              ${styles}
+              <style>
+                body { background: #ffffff !important; margin: 0; padding: 10px; }
+                .report-paper { box-shadow: none !important; border: none !important; max-width: 100% !important; margin: 0 !important; }
+              </style>
+            </head>
+            <body>
+              ${paper.outerHTML}
+              <script>
+                window.onload = function() {
+                  setTimeout(function() { window.print(); }, 450);
+                };
+              <\/script>
+            </body>
+            </html>
+          `);
+          printWin.document.close();
+          showToast('인쇄/PDF 저장 창을 열었습니다.', 'success');
+          return;
+        }
+      } catch (err) {
+        console.warn('새 창 인쇄 실패, 기본 인쇄로 전환:', err);
+      }
+      // 팝업이 차단된 경우 기본 인쇄 시도
+      setTimeout(() => {
+        window.focus();
+        window.print();
+      }, 150);
+    });
+    document.getElementById('btnDownloadHtml').addEventListener('click', downloadHtmlReport);
+    document.getElementById('btnReset').addEventListener('click', () => {
+      state.files = []; state.front = null; state.side = null; state.dp = null; state.speed = null; state.extras = [];
+      document.getElementById('inputPlayer').value = '';
+      document.getElementById('inputCoach').value = '';
+      document.getElementById('inputMemo').value = '';
+      initDate(); renderAll(); showToast('모든 데이터가 초기화되었습니다.', 'info');
+    });
+
+    window.addEventListener('load', () => { initDate(); renderAll(); });
+  </script>
+</body>
+</html>
