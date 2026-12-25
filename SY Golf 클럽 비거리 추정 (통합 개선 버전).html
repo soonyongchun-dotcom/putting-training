@@ -58,7 +58,7 @@
         </div>
         <div class="truncate">
           <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SY Golf 클럽 비거리 추정 (통합 개선 버전)</h1>
-          <p class="text-[11px] text-slate-400 truncate">물리 신장 캘리브레이션 · 단일 진실 공급원(SSoT) · 클럽별 스매시 팩터 모델</p>
+          <p class="text-[11px] text-slate-400 truncate">물리 신장 캘리브레이션 · 단일 진실 공급원(SSoT) · 채찍 효과(Whip/Lag Release) 보정</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -84,7 +84,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1.5">스윙 영상 선택 (MP4, MOV, WebM)</label>
-          <input id="videoFile" type="file" accept="video/*" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer" />
+          <input id="videoFile" type="file" accept="video/*" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer" />
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -274,8 +274,6 @@
   <script>
     // =========================================================================
     // 1. 물리 기반 클럽 파라미터 테이블 (비선형 체감 지수 exponent 적용)
-    //    - refBallMs: 기준 볼 스피드(m/s), refCarryYd: 기준 캐리(yd)
-    //    - exponent: 공기저항·스핀·발사 효율을 반영한 비선형 지수 (1.0 미만)
     // =========================================================================
     const CLUB_MODELS = {
       driver: { name: '드라이버 (Driver)', headSpeedRatio: 6.43, smashFactor: 1.48, refBallMs: 66.6, refCarryYd: 245, refTotalYd: 265, exponent: 0.86 },
@@ -285,32 +283,50 @@
       iron9:  { name: '9번 아이언 (9I)',  headSpeedRatio: 4.55, smashFactor: 1.28, refBallMs: 43.0, refCarryYd: 124, refTotalYd: 128, exponent: 0.91 },
     };
 
-    // 촬영 각도에 따른 2D 투영 보정 (정면은 수평 속도 보존, 측면은 사선 투영 보정만 최소 적용)
     const VIEW_PROJECTION_FACTOR = {
       front: 1.00,
       side:  1.12,
     };
 
+    const LOW_SPEED_THRESHOLD_MS = 6.0;
+    const LOW_SPEED_EXTRA_EXP = 0.75;
+
     // =========================================================================
     // 전역 상태 (Single Source of Truth)
+    // =========================================================================
     const state = {
       frameTimes: [],
-      handPositionsPx: [], // { x, y } 이미 픽셀 단위 (* unitWidth 중복 곱셈 제거)
-      speedMs: [],         // 단일 진실 공급원: 물리 속도 (m/s)
+      handPositionsPx: [],
+      shoulderPositionsPx: [],
+      elbowPositionsPx: [],
+      lagAnglesDeg: [],
+      speedMs: [],
+      accelMs2: [],
       metersPerPixel: null,
-      isManualScale: false, // 사용자가 스케일을 직접 입력했는지 여부
+      isManualScale: false,
       bodyHeightPx: null,
-      bodyHeightSamples: [], // 초기 프레임 신장(px) 중앙값 계산용
+      bodyHeightSamples: [],
       topIdx: -1,
+      waistIdx: -1,
       impactIdx: -1,
+      rangeEndIdx: -1,
+      accelPeakIdx: -1,
+      accelLagMs: null,
+      handDecelRatio: 0,
+      waistLagDeg: null,
+      lagReleaseDeg: null,
+      s3StrictPenaltyFactor: 1.0,
+      lowDiffBonusYd: 0,
+      s2s3s4RetentionBonusYd: 0,
+      whipEfficiencyFactor: 1.0,
       manualTopTime: null,
       manualImpactTime: null,
       peakHandSpeedMs: 0,
       isAnalyzing: false,
       activeSeekTime: null,
-      minCentralSpan: 1 / 240, // Ver5.9 정밀 대응
-      detectedFps: 60,         // 감지된 원본 영상 FPS
-      fpsCorrectionFactor: 1.0 // 60fps 기준 샘플링 보정 계수
+      minCentralSpan: 1 / 240,
+      detectedFps: 60,
+      fpsCorrectionFactor: 1.0
     };
 
     // DOM Elements
@@ -366,13 +382,34 @@
       return bwd;
     }
 
-    // 클럽별 물리 기반 비거리 계산 (공기저항/스핀 효율을 반영한 비선형 모델)
-    function calculateClubMetrics(handSpeedMs, clubKey) {
+    // 클럽별 물리 기반 비거리 계산 (공기저항/스핀 효율 + 저속 감쇠 + 채찍 효과 보정 + S3 90° 초과 엄격 감쇄 + 저변화/내각 유지 가산)
+    function calculateClubMetrics(handSpeedMs, clubKey, whipFactor = 1.0, s3Penalty = 1.0, retentionBonusYd = 0, lowDiffBonusYd = 0) {
       const model = CLUB_MODELS[clubKey] || CLUB_MODELS.driver;
-      const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio;
+      const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio * whipFactor;
       const ballSpeedMs = clubHeadSpeedMs * model.smashFactor;
       const ratio = Math.max(0, ballSpeedMs / model.refBallMs);
-      const carryYd = model.refCarryYd * Math.pow(ratio, model.exponent);
+      let carryYd = model.refCarryYd * Math.pow(ratio, model.exponent);
+
+      let lowSpeedFactor = 1.0;
+      if (handSpeedMs > 0 && handSpeedMs < LOW_SPEED_THRESHOLD_MS) {
+        lowSpeedFactor = Math.pow(handSpeedMs / LOW_SPEED_THRESHOLD_MS, LOW_SPEED_EXTRA_EXP);
+        carryYd *= lowSpeedFactor;
+      }
+
+      if (s3Penalty < 1.0) {
+        carryYd *= s3Penalty;
+      }
+
+      const appliedBonusYd = (handSpeedMs > 0 && retentionBonusYd > 0) ? Math.min(30, retentionBonusYd) : 0;
+      if (appliedBonusYd > 0) {
+        carryYd += appliedBonusYd;
+      }
+
+      const appliedLowDiffBonusYd = (handSpeedMs > 0 && lowDiffBonusYd > 0) ? Math.min(10, lowDiffBonusYd) : 0;
+      if (appliedLowDiffBonusYd > 0) {
+        carryYd += appliedLowDiffBonusYd;
+      }
+
       const carryM = carryYd * 0.9144;
       const runRatio = (model.refTotalYd && model.refCarryYd) ? (model.refTotalYd / model.refCarryYd) : 1.0;
       const totalYd = carryYd * runRatio;
@@ -386,6 +423,11 @@
         smashFactor: model.smashFactor,
         headSpeedRatio: model.headSpeedRatio,
         exponent: model.exponent,
+        lowSpeedFactor,
+        whipFactor,
+        s3Penalty,
+        retentionBonusYd: appliedBonusYd,
+        lowDiffBonusYd: appliedLowDiffBonusYd,
         carryYd,
         carryM,
         totalYd,
@@ -432,14 +474,13 @@
       if (!results.poseLandmarks) return;
       const lm = results.poseLandmarks;
 
-      // 1) 어드레스 시점 기준 신장(px) 추정 (초기 최대 15프레임 중앙값으로 노이즈 방지)
+      // 1) 어드레스 시점 기준 신장(px) 추정
       const nose = lm[0];
       const lAnkle = lm[27];
       const rAnkle = lm[28];
       if (state.isAnalyzing && state.bodyHeightSamples.length < 15 && nose && (lAnkle || rAnkle)) {
         const ankleY = (lAnkle && rAnkle) ? (lAnkle.y + rAnkle.y) / 2 : (lAnkle?.y ?? rAnkle?.y);
         const spanPx = Math.abs(ankleY - nose.y) * h;
-        // 코~발목은 전체 신장의 약 88%
         if (spanPx > 60) {
           state.bodyHeightSamples.push(spanPx / 0.88);
         }
@@ -478,6 +519,35 @@
       if (state.isAnalyzing) {
         state.frameTimes.push(t);
         state.handPositionsPx.push({ x: hx, y: hy });
+
+        // 리드팔(왼팔 기준, 신뢰도 낮으면 오른팔) 어깨-팔꿈치-손목 래깅각(deg) 계산
+        const lSh = lm[11], lEl = lm[13], lWr = lm[15];
+        const rSh = lm[12], rEl = lm[14], rWr = lm[16];
+        const useLeft = (lEl?.visibility ?? 0) >= (rEl?.visibility ?? 0);
+        const sh = useLeft ? lSh : rSh;
+        const el = useLeft ? lEl : rEl;
+        const wr = useLeft ? lWr : rWr;
+        if (sh && el && wr) {
+          const sx = sh.x * w, sy = sh.y * h;
+          const ex = el.x * w, ey = el.y * h;
+          const wx = wr.x * w, wy = wr.y * h;
+          state.shoulderPositionsPx.push({ x: sx, y: sy });
+          state.elbowPositionsPx.push({ x: ex, y: ey });
+          const v1x = sx - ex, v1y = sy - ey;
+          const v2x = wx - ex, v2y = wy - ey;
+          const m1 = Math.hypot(v1x, v1y);
+          const m2 = Math.hypot(v2x, v2y);
+          if (m1 > 1e-3 && m2 > 1e-3) {
+            const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+            state.lagAnglesDeg.push((Math.acos(cosA) * 180) / Math.PI);
+          } else {
+            state.lagAnglesDeg.push(NaN);
+          }
+        } else {
+          state.shoulderPositionsPx.push(null);
+          state.elbowPositionsPx.push(null);
+          state.lagAnglesDeg.push(NaN);
+        }
       }
     }
 
@@ -506,7 +576,11 @@
       // 초기화
       state.frameTimes = [];
       state.handPositionsPx = [];
+      state.shoulderPositionsPx = [];
+      state.elbowPositionsPx = [];
+      state.lagAnglesDeg = [];
       state.speedMs = [];
+      state.accelMs2 = [];
       state.bodyHeightPx = null;
       state.bodyHeightSamples = [];
       state.metersPerPixel = null;
@@ -515,7 +589,18 @@
         if (scaleEl) scaleEl.value = '';
       }
       state.topIdx = -1;
+      state.waistIdx = -1;
       state.impactIdx = -1;
+      state.rangeEndIdx = -1;
+      state.accelPeakIdx = -1;
+      state.accelLagMs = null;
+      state.handDecelRatio = 0;
+      state.waistLagDeg = null;
+      state.lagReleaseDeg = null;
+      state.s3StrictPenaltyFactor = 1.0;
+      state.lowDiffBonusYd = 0;
+      state.s2s3s4RetentionBonusYd = 0;
+      state.whipEfficiencyFactor = 1.0;
       state.manualTopTime = null;
       state.manualImpactTime = null;
       state.peakHandSpeedMs = 0;
@@ -529,10 +614,9 @@
       const progressLabel = document.getElementById('progressLabel');
       progressWrap.classList.remove('hidden');
 
-      // 선택된 랜드마크 추정 엔진 옵션을 분석 시작 전에 반영
       initPose();
 
-      const step = 1 / 60; // 60fps 정밀 스캔
+      const step = 1 / 60;
       const total = Math.floor(duration / step) + 1;
 
       try {
@@ -582,12 +666,10 @@
       if (state.isManualScale && Number.isFinite(manualCmPerPx) && manualCmPerPx > 0) {
         state.metersPerPixel = manualCmPerPx / 100;
       } else {
-        // 초기 샘플들의 중앙값으로 신장(px) 확정
         if (state.bodyHeightSamples && state.bodyHeightSamples.length > 0) {
           const sorted = [...state.bodyHeightSamples].sort((a, b) => a - b);
           state.bodyHeightPx = sorted[Math.floor(sorted.length / 2)];
         }
-        // 감지 실패 시 영상 높이의 72%를 신장으로 안전 fallback
         const fallbackBodyPx = (overlay.height || 360) * 0.72;
         const bodyPx = (state.bodyHeightPx && state.bodyHeightPx > 50) ? state.bodyHeightPx : fallbackBodyPx;
         state.metersPerPixel = userHeightM / bodyPx;
@@ -598,11 +680,9 @@
       const projFactor = VIEW_PROJECTION_FACTOR[viewKey] || 1.0;
       const fpsFactor = state.fpsCorrectionFactor || 1.0;
 
-      // 좌표 단계 사전 스무딩: 미세 떨림(지터)이 중앙차분 미분 시 증폭되는 것을 방지
       const smoothX = zeroPhaseEMA(state.handPositionsPx.map(p => p.x), 0.6);
       const smoothY = zeroPhaseEMA(state.handPositionsPx.map(p => p.y), 0.6);
 
-      // Ver5.9 중앙차분 속도 (px/s) -> m/s 단일 변환 (60fps 기준 FPS 보정 포함)
       const rawSpeedMs = new Array(n).fill(0);
       for (let i = 1; i < n - 1; i++) {
         const dt = Math.max(state.minCentralSpan, state.frameTimes[i + 1] - state.frameTimes[i - 1]);
@@ -614,10 +694,16 @@
       rawSpeedMs[0] = rawSpeedMs[1];
       rawSpeedMs[n - 1] = rawSpeedMs[n - 2];
 
-      // Zero-Phase 스무딩 (위상 지연 0)
-      // 3 -> 5 프레임 중앙값 필터로 단발성 포즈 튐(아마추어 속도 과대평가 원인) 강력 제거
       const med = zeroPhaseMedian(rawSpeedMs, 5);
       state.speedMs = zeroPhaseEMA(med, 0.45);
+
+      // 중앙차분 가속도 (m/s²)
+      const rawAccel = new Array(n).fill(0);
+      for (let i = 1; i < n - 1; i++) {
+        const dt = Math.max(state.minCentralSpan, state.frameTimes[i + 1] - state.frameTimes[i - 1]);
+        rawAccel[i] = (state.speedMs[i + 1] - state.speedMs[i - 1]) / dt;
+      }
+      state.accelMs2 = zeroPhaseEMA(zeroPhaseMedian(rawAccel, 3), 0.4);
 
       const findNearestIdx = (targetT) => {
         let best = 0, bestDiff = Infinity;
@@ -628,7 +714,6 @@
         return best;
       };
 
-      // 분석 구간(탑 ~ 임팩트) 결정
       const startIdx = (state.manualTopTime !== null) ? findNearestIdx(state.manualTopTime) : 0;
       const endIdx = (state.manualImpactTime !== null)
         ? findNearestIdx(state.manualImpactTime)
@@ -636,7 +721,6 @@
       const sIdx = Math.max(0, Math.min(n - 1, startIdx));
       const eIdx = Math.max(sIdx, Math.min(n - 1, endIdx));
 
-      // 구간 내 최고 손 속도(피크) 및 임팩트 인덱스 계산
       let peakIdx = sIdx;
       let peakSpeed = 0;
       for (let i = sIdx; i <= eIdx; i++) {
@@ -647,10 +731,95 @@
       }
       state.topIdx = sIdx;
       state.impactIdx = peakIdx;
+      state.rangeEndIdx = (state.manualImpactTime !== null) ? eIdx : peakIdx;
       state.peakHandSpeedMs = peakSpeed;
+
+      // 채찍 효과(whipEfficiencyFactor) 산출 (수동 선택 시 해당 구간 sIdx~endForAngle 기준):
+      const angleEndIdx = (state.manualImpactTime !== null) ? eIdx : peakIdx;
+
+      // 1) 피크 가속도 도달 지연 시간(ms)
+      let aIdx = -1, maxA = -Infinity;
+      const impTime = state.frameTimes[peakIdx];
+      for (let i = sIdx; i <= peakIdx; i++) {
+        if (state.frameTimes[i] >= impTime - 0.5 && state.accelMs2[i] > maxA) {
+          maxA = state.accelMs2[i];
+          aIdx = i;
+        }
+      }
+      state.accelPeakIdx = aIdx;
+      state.accelLagMs = (aIdx >= 0) ? Math.max(0, (impTime - state.frameTimes[aIdx]) * 1000) : null;
+
+      // 2) 임팩트 전 손 감속률
+      const impactHandSpeed = state.speedMs[peakIdx] || peakSpeed;
+      state.handDecelRatio = (peakSpeed > 0.1) ? Math.max(0, Math.min(0.4, 1 - impactHandSpeed / peakSpeed)) : 0;
+
+      // 3) 허리(S3)→임팩트 래깅각 해제량(deg) (15° 초과 시 정규화 감쇄)
+      let waistIdx = Math.round(sIdx + (angleEndIdx - sIdx) * 0.6);
+      const topY = state.handPositionsPx[sIdx]?.y;
+      const impY = state.handPositionsPx[angleEndIdx]?.y;
+      if (Number.isFinite(topY) && Number.isFinite(impY) && impY > topY) {
+        const targetWaistY = topY + (impY - topY) * 0.65;
+        let bestDiff = Infinity;
+        for (let i = sIdx; i <= angleEndIdx; i++) {
+          const hy = state.handPositionsPx[i]?.y;
+          if (Number.isFinite(hy)) {
+            const d = Math.abs(hy - targetWaistY);
+            if (d < bestDiff) { bestDiff = d; waistIdx = i; }
+          }
+        }
+      }
+      state.waistIdx = waistIdx;
+
+      const waistLag = state.lagAnglesDeg[waistIdx];
+      // S3(허리) 포지션 팔 내각이 90°를 초과하면 거리 감쇄 적용 (기존 대비 13% 완화, 저변화 추가 감쇄 제거)
+      let s3Penalty = 1.0;
+      if (state.waistLagDeg !== null && state.waistLagDeg > 90.0) {
+        const overDeg = state.waistLagDeg - 90.0;
+        const baseStrict = Math.min(0.35, 0.10 + overDeg * 0.004);
+        const softenedPenalty = baseStrict * 0.87;
+        s3Penalty = Math.max(0.55, 1.0 - softenedPenalty);
+      }
+      state.s3StrictPenaltyFactor = s3Penalty;
+
+      // S3→임팩트 저변화(lagReleaseDeg <= 14°) 채찍 효과 가산 (최대 +10 yd)
+      let lowDiffBonusYd = 0;
+      if (state.lagReleaseDeg !== null && state.lagReleaseDeg <= 14.0) {
+        lowDiffBonusYd = Math.min(10, Math.max(0, (1 - state.lagReleaseDeg / 14.0) * 10));
+      }
+      state.lowDiffBonusYd = lowDiffBonusYd;
+
+      // S2-S3-S4 구간 팔 중심 내각 유지도에 따른 비거리 가산 (10° 이내 +30 yd, 30° 이상 0 yd)
+      const s2Idx = Math.round(sIdx + (waistIdx - sIdx) * 0.5);
+      const s4Idx = Math.round(waistIdx + (angleEndIdx - waistIdx) * 0.7);
+      const s2Lag = state.lagAnglesDeg[s2Idx];
+      const s4Lag = state.lagAnglesDeg[s4Idx];
+      let retentionBonusYd = 0;
+      if (Number.isFinite(s2Lag) && Number.isFinite(waistLag) && Number.isFinite(s4Lag)) {
+        const change23 = Math.abs(waistLag - s2Lag);
+        const change34 = Math.abs(s4Lag - waistLag);
+        const avgChange = (change23 + change34) / 2;
+        if (avgChange <= 10.0) {
+          retentionBonusYd = 30;
+        } else if (avgChange < 30.0) {
+          retentionBonusYd = ((30.0 - avgChange) / 20.0) * 30;
+        } else {
+          retentionBonusYd = 0;
+        }
+      }
+      state.s2s3s4RetentionBonusYd = retentionBonusYd;
+
+      let lagFactor = 1.0;
+      if (state.accelLagMs !== null) {
+        lagFactor = Math.max(0.94, Math.min(1.05, 1.0 + (70 - state.accelLagMs) * 0.0008));
+      }
+      const decelFactor = Math.max(0.95, Math.min(1.05, 0.96 + (state.handDecelRatio / 0.15) * 0.08));
+      let releaseFactor = 1.0;
+      if (state.lagReleaseDeg !== null) {
+        releaseFactor = Math.max(0.94, Math.min(1.08, 0.95 + (state.lagReleaseDeg / 35) * 0.10));
+      }
+      state.whipEfficiencyFactor = Math.max(0.90, Math.min(1.12, lagFactor * decelFactor * releaseFactor));
     }
 
-    // Ver5.9: 양손 y축 벡터 변곡점(상승->하강) + 후반부 25% 피니시 배제 자동 탑 탐지
     function detectAndSetAutoTop(seekVideo = true) {
       const n = state.frameTimes.length;
       if (n < 3) {
@@ -701,7 +870,7 @@
     // =========================================================================
     function updateAllViews() {
       const clubKey = document.getElementById('clubSelect').value;
-      const metrics = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey);
+      const metrics = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey, state.whipEfficiencyFactor, state.s3StrictPenaltyFactor, state.s2s3s4RetentionBonusYd, state.lowDiffBonusYd);
       const isOutlier = state.peakHandSpeedMs > 0 && metrics.carryYd > 400;
       document.getElementById('resClubLabel').textContent = `${metrics.name} 예상 비거리 (캐리)`;
       if (state.peakHandSpeedMs > 0 && !isOutlier) {
@@ -732,7 +901,7 @@
       const tbody = document.getElementById('clubCompareBody');
       if (state.peakHandSpeedMs > 0 && !isOutlier) {
         tbody.innerHTML = Object.keys(CLUB_MODELS).map((k) => {
-          const m = calculateClubMetrics(state.peakHandSpeedMs, k);
+          const m = calculateClubMetrics(state.peakHandSpeedMs, k, state.whipEfficiencyFactor, state.s3StrictPenaltyFactor, state.s2s3s4RetentionBonusYd, state.lowDiffBonusYd);
           const active = k === clubKey ? 'bg-emerald-50 text-emerald-900 font-bold' : '';
           return `
             <tr class="${active}">
@@ -754,9 +923,17 @@
       const topTxt = state.manualTopTime !== null ? `${state.manualTopTime.toFixed(2)}s` : '자동';
       const impTxt = state.manualImpactTime !== null ? `${state.manualImpactTime.toFixed(2)}s` : '자동';
       const bodyPxTxt = state.bodyHeightPx ? ` · 추정 신장: ${Math.round(state.bodyHeightPx)}px` : '';
-      rangeEl.innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}`;
-
-      drawGraph(video.currentTime || 0);
+      const s3Txt = state.waistLagDeg !== null
+        ? ` · <span class="${state.waistLagDeg > 90 ? 'text-rose-600 font-bold' : 'text-slate-600 font-semibold'}">S3 내각: ${state.waistLagDeg.toFixed(1)}°${state.s3StrictPenaltyFactor < 1.0 ? ` (엄격 감쇄 ×${state.s3StrictPenaltyFactor.toFixed(3)})` : ''}</span>`
+        : '';
+      const bonusTxt = state.s2s3s4RetentionBonusYd > 0
+        ? ` · <span class="text-sky-700 font-semibold">S2-S3-S4 유지 가산: +${state.s2s3s4RetentionBonusYd.toFixed(1)} yd</span>`
+        : '';
+      const lowDiffTxt = state.lowDiffBonusYd > 0
+        ? ` · <span class="text-emerald-700 font-semibold">저변화 채찍 가산: +${state.lowDiffBonusYd.toFixed(1)} yd</span>`
+        : '';
+      const lagRelTxt = state.lagReleaseDeg !== null ? ` · <span class="text-emerald-700 font-semibold">허리→임팩트 래그 해제: ${state.lagReleaseDeg.toFixed(1)}°</span>` : '';
+      rangeEl.innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${lagRelTxt}`;
     }
 
     function drawGraph(currentTime = 0) {
@@ -782,14 +959,17 @@
         return;
       }
 
-      const maxT = Math.max(0.01, state.frameTimes[state.frameTimes.length - 1]);
-      const maxS = Math.max(2, ...state.speedMs) * 1.15;
+      const maxT = Math.max(0.1, state.frameTimes[state.frameTimes.length - 1] || 0.1);
+      const maxS = Math.max(1, ...state.speedMs) * 1.15;
 
-      // 분석 구간 음영
-      if (state.topIdx >= 0 && state.impactIdx >= state.topIdx) {
+      // 분석 구간 음영 (수동 선택 시 최종 선택 구간 rangeEndIdx 반영)
+      const shadeEndIdx = state.rangeEndIdx >= 0 ? state.rangeEndIdx : state.impactIdx;
+      if (state.topIdx >= 0 && shadeEndIdx >= state.topIdx) {
         const x1 = padL + (state.frameTimes[state.topIdx] / maxT) * gw;
-        const x2 = padL + (state.frameTimes[state.impactIdx] / maxT) * gw;
-        graphCtx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        const x2 = padL + (state.frameTimes[shadeEndIdx] / maxT) * gw;
+        graphCtx.fillStyle = (state.manualTopTime !== null || state.manualImpactTime !== null)
+          ? 'rgba(2, 132, 199, 0.16)'
+          : 'rgba(16, 185, 129, 0.12)';
         graphCtx.fillRect(x1, padT, Math.max(2, x2 - x1), gh);
       }
 
@@ -840,7 +1020,6 @@
       graphCtx.stroke();
       graphCtx.setLineDash([]);
 
-      // 현재 프레임 기준 손 속도 및 예상 비거리 연동 표시 (그래프 상단 여백)
       let curIdx = 0;
       let bestDiff = Infinity;
       for (let i = 0; i < state.frameTimes.length; i++) {
@@ -852,10 +1031,9 @@
       }
       const curSpeed = state.speedMs[curIdx] || 0;
       const clubKey = document.getElementById('clubSelect').value;
-      const curMetrics = calculateClubMetrics(curSpeed, clubKey);
+      const curMetrics = calculateClubMetrics(curSpeed, clubKey, state.whipEfficiencyFactor, state.s3StrictPenaltyFactor, state.s2s3s4RetentionBonusYd, state.lowDiffBonusYd);
       const isCurOutlier = curSpeed > 0 && curMetrics.carryYd > 400;
 
-      // 현재 시점 곡선 위 마커
       const cy = padT + gh - Math.min(gh, (curSpeed / maxS) * gh);
       graphCtx.fillStyle = '#0284c7';
       graphCtx.beginPath();
@@ -865,7 +1043,6 @@
       graphCtx.lineWidth = 1.5;
       graphCtx.stroke();
 
-      // 상단 여백 연동 라벨 (좌/우 경계 자동 보정)
       const labelText = isCurOutlier
         ? `${curSpeed.toFixed(2)} m/s · 보류 (400yd 초과)`
         : `${curSpeed.toFixed(2)} m/s · ${Math.round(curMetrics.carryYd)} yd (${Math.round(curMetrics.carryM)}m)`;
@@ -893,9 +1070,13 @@
 
     function openDetailModal() {
       const clubKey = document.getElementById('clubSelect').value;
-      const m = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey);
+      const m = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey, state.whipEfficiencyFactor, state.s3StrictPenaltyFactor, state.s2s3s4RetentionBonusYd, state.lowDiffBonusYd);
       const isOutlier = state.peakHandSpeedMs > 0 && m.carryYd > 400;
       const scaleCm = state.metersPerPixel ? (state.metersPerPixel * 100).toFixed(3) : '--';
+      const lagTxt = state.accelLagMs !== null ? `${state.accelLagMs.toFixed(0)} ms 전` : '--';
+      const decelTxt = `${(state.handDecelRatio * 100).toFixed(1)}%`;
+      const s3LagTxt = state.waistLagDeg !== null ? `${state.waistLagDeg.toFixed(1)}°` : '--';
+      const lagRelTxt = state.lagReleaseDeg !== null ? `${state.lagReleaseDeg.toFixed(1)}°` : '--';
       const el = document.getElementById('detailContent');
       el.innerHTML = `
         <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -907,10 +1088,18 @@
         <div class="space-y-1.5 pt-1">
           <div class="flex justify-between"><span>피크 손 속도</span><strong class="font-mono">${m.handSpeedMs.toFixed(2)} m/s</strong></div>
           <div class="flex justify-between"><span>헤드 속도 비율 (headSpeedRatio)</span><strong class="font-mono">× ${m.headSpeedRatio.toFixed(2)}</strong></div>
+          <div class="flex justify-between"><span>피크 가속 지연 / 손 감속률</span><strong class="font-mono">${lagTxt} / ${decelTxt}</strong></div>
+          <div class="flex justify-between ${state.waistLagDeg !== null && state.waistLagDeg > 90 ? 'text-rose-600' : 'text-slate-700'}"><span>허리(S3) 팔 내각</span><strong class="font-mono">${s3LagTxt}</strong></div>
+          <div class="flex justify-between text-emerald-700"><span>허리(S3)→임팩트 래그 해제량</span><strong class="font-mono">${lagRelTxt}</strong></div>
+          ${m.s3Penalty < 1.0 ? `<div class="flex justify-between text-rose-600"><span>S3 90° 초과 거리 감쇄 (13% 완화)</span><strong class="font-mono">× ${m.s3Penalty.toFixed(3)}</strong></div>` : ''}
+          ${m.lowDiffBonusYd > 0 ? `<div class="flex justify-between text-emerald-700"><span>저변화(≤14°) 채찍 효과 가산 (최대 10yd)</span><strong class="font-mono">+${m.lowDiffBonusYd.toFixed(1)} yd</strong></div>` : ''}
+          ${m.retentionBonusYd > 0 ? `<div class="flex justify-between text-sky-700"><span>S2-S3-S4 팔 내각 유지 가산 (10°이내 +30yd)</span><strong class="font-mono">+${m.retentionBonusYd.toFixed(1)} yd</strong></div>` : ''}
+          <div class="flex justify-between text-sky-700"><span>채찍 효과 보정 계수 (Whip)</span><strong class="font-mono">× ${m.whipFactor.toFixed(3)}</strong></div>
           <div class="flex justify-between"><span>추정 헤드 스피드</span><strong class="font-mono">${m.clubHeadSpeedMs.toFixed(2)} m/s</strong></div>
           <div class="flex justify-between"><span>스매시 팩터 (Smash Factor)</span><strong class="font-mono">× ${m.smashFactor.toFixed(2)}</strong></div>
           <div class="flex justify-between"><span>추정 볼 스피드</span><strong class="font-mono">${m.ballSpeedMs.toFixed(2)} m/s</strong></div>
           <div class="flex justify-between"><span>비선형 체감 지수 (α)</span><strong class="font-mono">${m.exponent.toFixed(2)}</strong></div>
+          ${m.lowSpeedFactor < 1.0 ? `<div class="flex justify-between text-amber-700"><span>저속 비거리 보정 (&lt; 6.0 m/s)</span><strong class="font-mono">× ${m.lowSpeedFactor.toFixed(3)}</strong></div>` : ''}
           <div class="flex justify-between border-t border-slate-200 pt-2 text-sm ${isOutlier ? 'text-rose-600' : 'text-emerald-700'}">
             <span class="font-bold">최종 예상 캐리 (Carry)</span>
             <strong class="font-mono">${isOutlier ? '보류 (400yd 초과)' : `${Math.round(m.carryYd)} yd (${Math.round(m.carryM)} m)`}</strong>
@@ -934,14 +1123,12 @@
       const corrText = document.getElementById('fpsCorrectionText');
 
       state.detectedFps = fps;
-      // 60fps 기준 보정 계수: 60fps 이상은 1.00, 30fps는 약 1.06 (구간 비례 보정)
       if (fps >= 58) {
         state.fpsCorrectionFactor = 1.0;
       } else if (fps >= 28) {
-        const t = (60 - Math.max(30, fps)) / 30; // 60fps=0, 30fps=1
+        const t = (60 - Math.max(30, fps)) / 30;
         state.fpsCorrectionFactor = 1.0 + t * 0.06;
       } else {
-        // 30fps 미만은 샘플링 손실이 크므로 최대 1.08로 제한하고 경고 표시
         state.fpsCorrectionFactor = 1.08;
       }
 
@@ -1054,11 +1241,9 @@
 
     btnAnalyze.addEventListener('click', runFullAnalysis);
 
-    // 파라미터 변경 시 즉시 재계산 (Single Source of Truth)
     ['userHeightCm', 'clubSelect', 'viewSelect', 'scaleCmPerPx'].forEach(id => {
       document.getElementById(id).addEventListener('change', (e) => {
         if (id === 'userHeightCm') {
-          // 키가 바뀌면 수동 스케일을 비워 자동 재계산 유도
           state.isManualScale = false;
           document.getElementById('scaleCmPerPx').value = '';
         } else if (id === 'scaleCmPerPx') {
