@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Golf 클럽 비거리 추정 (ver 26.1225-f-ad)</title>
+  <title>SY Golf 클럽 비거리 추정 ver 26.1225-f-ad</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Pose -->
@@ -61,7 +61,7 @@
           </svg>
         </div>
         <div class="truncate">
-          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SY Golf 클럽 비거리 추정 (ver 26.1225-f-ad)</h1>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SY Golf 클럽 비거리 추정 ver 26.1225-f-ad</h1>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -280,16 +280,16 @@
     // 1. 물리 기반 클럽 파라미터 테이블 (비선형 체감 지수 exponent 적용)
     // =========================================================================
     const CLUB_MODELS = {
-      driver: { name: '드라이버 (Driver)', headSpeedRatio: 6.43, smashFactor: 1.48, refBallMs: 66.6, refCarryYd: 245, refTotalYd: 265, exponent: 0.86 },
-      wood3:  { name: '3번 우드 (3W)',    headSpeedRatio: 5.95, smashFactor: 1.44, refBallMs: 60.0, refCarryYd: 215, refTotalYd: 232, exponent: 0.87 },
-      iron5:  { name: '5번 아이언 (5I)',  headSpeedRatio: 5.35, smashFactor: 1.38, refBallMs: 53.0, refCarryYd: 175, refTotalYd: 185, exponent: 0.89 },
-      iron7:  { name: '7번 아이언 (7I)',  headSpeedRatio: 4.95, smashFactor: 1.33, refBallMs: 48.0, refCarryYd: 150, refTotalYd: 156, exponent: 0.90 },
-      iron9:  { name: '9번 아이언 (9I)',  headSpeedRatio: 4.55, smashFactor: 1.28, refBallMs: 43.0, refCarryYd: 124, refTotalYd: 128, exponent: 0.91 },
+      driver: { name: '드라이버 (Driver)', headSpeedRatio: 6.00, smashFactor: 1.48, refBallMs: 66.6, refCarryYd: 245, refTotalYd: 265, exponent: 0.86 },
+      wood3:  { name: '3번 우드 (3W)',    headSpeedRatio: 5.55, smashFactor: 1.44, refBallMs: 60.0, refCarryYd: 215, refTotalYd: 232, exponent: 0.87 },
+      iron5:  { name: '5번 아이언 (5I)',  headSpeedRatio: 5.00, smashFactor: 1.38, refBallMs: 53.0, refCarryYd: 175, refTotalYd: 185, exponent: 0.89 },
+      iron7:  { name: '7번 아이언 (7I)',  headSpeedRatio: 4.62, smashFactor: 1.33, refBallMs: 48.0, refCarryYd: 150, refTotalYd: 156, exponent: 0.90 },
+      iron9:  { name: '9번 아이언 (9I)',  headSpeedRatio: 4.25, smashFactor: 1.28, refBallMs: 43.0, refCarryYd: 124, refTotalYd: 128, exponent: 0.91 },
     };
 
     const VIEW_PROJECTION_FACTOR = {
       front: 1.00,
-      side:  1.12,
+      side:  1.00,
     };
 
     const LOW_SPEED_THRESHOLD_MS = 6.0;
@@ -466,7 +466,7 @@
     // 클럽별 물리 기반 비거리 계산
     function calculateClubMetrics(handSpeedMs, clubKey, whipFactor = 1.0, s3Penalty = 1.0, retentionBonusYd = 0, lowDiffBonusYd = 0) {
       const model = CLUB_MODELS[clubKey] || CLUB_MODELS.driver;
-      const globalCalibFactor = 0.965; // 실측 대비 약 3.5% 과대 추정 보정
+      const globalCalibFactor = 1.000; // headSpeedRatio를 현실 비율(드라이버 6.00 기준)로 직접 조정하여 별도 감쇄 제거
       const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio * whipFactor * globalCalibFactor;
       const ballSpeedMs = clubHeadSpeedMs * model.smashFactor;
       const ratio = Math.max(0, ballSpeedMs / model.refBallMs);
@@ -482,10 +482,10 @@
         carryYd *= s3Penalty;
       }
 
-      // 저변화 채찍 가산과 S2-S3-S4 내각 유지 가산의 중복 과대 가산을 방지 (합산 최대 +15 yd)
+      // 정면 기준(가산 0 yd)이 트랙맨과 일치하므로 과대 가산을 유발하는 보너스 합산 상한을 0 yd로 비활성화
       const rawBonus = (handSpeedMs > 0 ? Math.max(0, retentionBonusYd) : 0);
       const rawLowDiff = (handSpeedMs > 0 ? Math.max(0, lowDiffBonusYd) : 0);
-      const totalBonusCap = 15.0;
+      const totalBonusCap = 0.0;
       let appliedBonusYd = Math.min(30, rawBonus);
       let appliedLowDiffBonusYd = Math.min(10, rawLowDiff);
       if (appliedBonusYd + appliedLowDiffBonusYd > totalBonusCap) {
@@ -560,11 +560,25 @@
       if (!results.poseLandmarks) return;
       const lm = results.poseLandmarks;
 
-      // 1) 어드레스 시점 기준 신장(px) 추정 (편차 축소를 위해 30프레임 중앙값 수집)
+      // 1) 스윙 전 구간 2D 분절 직선 거리 합산(상체+하체)으로 신장(px) 샘플 수집
+      //    상체 숙임(Spine Tilt)으로 인한 수직 높이 축소(스케일 과대 추정) 방지
       const nose = lm[0];
-      const lAnkle = lm[27];
-      const rAnkle = lm[28];
-      if (state.isAnalyzing && state.bodyHeightSamples.length < 30 && nose && (lAnkle || rAnkle)) {
+      const lShoulder = lm[11], rShoulder = lm[12];
+      const lHip = lm[23], rHip = lm[24];
+      const lAnkle = lm[27], rAnkle = lm[28];
+      if (state.isAnalyzing && (lShoulder || rShoulder) && (lHip || rHip) && (lAnkle || rAnkle)) {
+        const mid = (a, b) => (a && b) ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : (a || b);
+        const sh = mid(lShoulder, rShoulder);
+        const hip = mid(lHip, rHip);
+        const ank = mid(lAnkle, rAnkle);
+        const torsoPx = Math.hypot((sh.x - hip.x) * w, (sh.y - hip.y) * h);
+        const legPx = Math.hypot((hip.x - ank.x) * w, (hip.y - ank.y) * h);
+        // 상체+하체는 전체 신장의 약 79% (머리+발끝 보정)
+        const estHeightPx = (torsoPx + legPx) / 0.79;
+        if (estHeightPx > 80) {
+          state.bodyHeightSamples.push(estHeightPx);
+        }
+      } else if (state.isAnalyzing && state.bodyHeightSamples.length < 30 && nose && (lAnkle || rAnkle)) {
         const ankleY = (lAnkle && rAnkle) ? (lAnkle.y + rAnkle.y) / 2 : (lAnkle?.y ?? rAnkle?.y);
         const spanPx = Math.abs(ankleY - nose.y) * h;
         if (spanPx > 60) {
@@ -771,7 +785,9 @@
       } else {
         if (state.bodyHeightSamples && state.bodyHeightSamples.length > 0) {
           const sorted = [...state.bodyHeightSamples].sort((a, b) => a - b);
-          state.bodyHeightPx = sorted[Math.floor(sorted.length / 2)];
+          // 어드레스 숙임 자세 영향을 배제하기 위해 상위 90백분위(가장 허리를 편 순간) 채택
+          const p90Idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.90));
+          state.bodyHeightPx = sorted[p90Idx];
         }
         const fallbackBodyPx = (overlay.height || 360) * 0.72;
         const bodyPx = (state.bodyHeightPx && state.bodyHeightPx > 50) ? state.bodyHeightPx : fallbackBodyPx;
@@ -859,9 +875,9 @@
       }
       state.handDecelRatio = impSpeed > 0 ? Math.max(0, (impSpeed - postMinSpeed) / impSpeed) : 0;
 
-      // 15° 미만(측면 검출 실패 0.0° 등) 비정상 값은 NaN 처리하여 제외
+      // 15.5° 이하(검출 실패 0.0° 및 하한선 15.0° 클램핑 오류) 비정상 값은 NaN 처리하여 제외
       state.lagAnglesDeg = zeroPhaseMedian(
-        state.leftArmAnglesDeg.map(v => (Number.isFinite(v) && v >= 15.0) ? v : NaN),
+        state.leftArmAnglesDeg.map(v => (Number.isFinite(v) && v > 15.5) ? v : NaN),
         3
       );
 
@@ -882,14 +898,14 @@
       state.waistIdx = waistIdx;
 
       const findNearestValidLag = (idx, maxOffset = 4) => {
-        if (idx >= 0 && idx < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx]) && state.lagAnglesDeg[idx] >= 15.0) {
+        if (idx >= 0 && idx < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx]) && state.lagAnglesDeg[idx] > 15.5) {
           return state.lagAnglesDeg[idx];
         }
         for (let offset = 1; offset <= maxOffset; offset++) {
-          if (idx - offset >= 0 && Number.isFinite(state.lagAnglesDeg[idx - offset]) && state.lagAnglesDeg[idx - offset] >= 15.0) {
+          if (idx - offset >= 0 && Number.isFinite(state.lagAnglesDeg[idx - offset]) && state.lagAnglesDeg[idx - offset] > 15.5) {
             return state.lagAnglesDeg[idx - offset];
           }
-          if (idx + offset < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx + offset]) && state.lagAnglesDeg[idx + offset] >= 15.0) {
+          if (idx + offset < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx + offset]) && state.lagAnglesDeg[idx + offset] > 15.5) {
             return state.lagAnglesDeg[idx + offset];
           }
         }
@@ -965,7 +981,8 @@
       if (state.lagReleaseDeg !== null) {
         releaseFactor = Math.max(0.94, Math.min(1.08, 0.95 + (state.lagReleaseDeg / 35) * 0.10));
       }
-      state.whipEfficiencyFactor = Math.max(0.90, Math.min(1.12, lagFactor * decelFactor * releaseFactor));
+      // 측면/정면 간 편차 및 측면 과대 가산 억제를 위해 Whip 변동 폭을 0.97 ~ 1.03으로 안정화
+      state.whipEfficiencyFactor = Math.max(0.97, Math.min(1.03, lagFactor * decelFactor * releaseFactor));
     }
 
     function detectAndSetAutoTop(seekVideo = true) {
@@ -1270,12 +1287,15 @@
 
       state.detectedFps = fps;
       if (fps >= 58) {
-        state.fpsCorrectionFactor = 1.0;
+        // 60fps 이상 Sharp Peak 완만한 하향 보정 (0.960x 유지)
+        state.fpsCorrectionFactor = 0.96;
       } else if (fps >= 28) {
-        const t = (60 - Math.max(30, fps)) / 30;
-        state.fpsCorrectionFactor = 1.0 + t * 0.06;
+        // 30fps(1.15x) ~ 58fps(0.96x) 선형 보간
+        const t = (Math.min(58, Math.max(30, fps)) - 30) / 28;
+        state.fpsCorrectionFactor = 1.15 - t * 0.19;
       } else {
-        state.fpsCorrectionFactor = 1.08;
+        // 30fps 미만 저프레임 보정
+        state.fpsCorrectionFactor = 1.18;
       }
 
       if (infoBar && fpsText && corrText) {
@@ -1319,8 +1339,11 @@
             return;
           }
           deltas.sort((a, b) => a - b);
-          const medianDelta = deltas[Math.floor(deltas.length / 2)];
-          const fps = medianDelta > 0 ? Math.min(240, Math.max(5, 1 / medianDelta)) : 30;
+          // 브라우저 프레임 드롭으로 간격이 넓어지는 현상(60fps -> 30fps 오인식) 방지:
+          // 중앙값(50%) 대신 하위 20% 백분위수를 사용하여 실제 원본 FPS를 안정적으로 복원
+          const p20Idx = Math.max(0, Math.floor(deltas.length * 0.2));
+          const baseDelta = deltas[p20Idx];
+          const fps = baseDelta > 0 ? Math.min(240, Math.max(5, 1 / baseDelta)) : 30;
           resolve(fps);
         };
 
@@ -1328,12 +1351,13 @@
         videoEl.muted = true;
         const onFrame = (now, metadata) => {
           const mt = metadata.mediaTime;
-          if (lastTime !== null && mt > lastTime) {
+          frames++;
+          // 첫 2프레임은 디코더 워밍업 구간으로 간주하고 건너뜀
+          if (frames > 2 && lastTime !== null && mt > lastTime) {
             deltas.push(mt - lastTime);
           }
           lastTime = mt;
-          frames++;
-          if (frames >= maxFrames || videoEl.ended) {
+          if (frames >= maxFrames + 2 || videoEl.ended) {
             clearTimeout(timeout);
             finish();
           } else {
