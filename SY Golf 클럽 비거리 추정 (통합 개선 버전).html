@@ -294,6 +294,8 @@
 
     const LOW_SPEED_THRESHOLD_MS = 6.0;
     const LOW_SPEED_EXTRA_EXP = 0.75;
+    const HIGH_SPEED_THRESHOLD_MS = 7.0;
+    const HIGH_SPEED_BOOST_EXP = 0.55;
 
     // =========================================================================
     // 전역 상태 (Single Source of Truth)
@@ -478,6 +480,12 @@
         carryYd *= lowSpeedFactor;
       }
 
+      let highSpeedFactor = 1.0;
+      if (handSpeedMs > HIGH_SPEED_THRESHOLD_MS) {
+        highSpeedFactor = Math.pow(handSpeedMs / HIGH_SPEED_THRESHOLD_MS, HIGH_SPEED_BOOST_EXP);
+        carryYd *= highSpeedFactor;
+      }
+
       if (s3Penalty < 1.0) {
         carryYd *= s3Penalty;
       }
@@ -510,6 +518,7 @@
         headSpeedRatio: model.headSpeedRatio,
         exponent: model.exponent,
         lowSpeedFactor,
+        highSpeedFactor,
         whipFactor,
         s3Penalty,
         retentionBonusYd: appliedBonusYd,
@@ -1263,6 +1272,7 @@
           <div class="flex justify-between"><span>추정 볼 스피드</span><strong class="font-mono">${m.ballSpeedMs.toFixed(2)} m/s</strong></div>
           <div class="flex justify-between"><span>비선형 체감 지수 (α)</span><strong class="font-mono">${m.exponent.toFixed(2)}</strong></div>
           ${m.lowSpeedFactor < 1.0 ? `<div class="flex justify-between text-amber-700"><span>저속 비거리 보정 (&lt; 6.0 m/s)</span><strong class="font-mono">× ${m.lowSpeedFactor.toFixed(3)}</strong></div>` : ''}
+          ${m.highSpeedFactor > 1.0 ? `<div class="flex justify-between text-emerald-700"><span>고속 비선형 가속 보정 (&gt; 7.0 m/s)</span><strong class="font-mono">× ${m.highSpeedFactor.toFixed(3)}</strong></div>` : ''}
           <div class="flex justify-between border-t border-slate-200 pt-2 text-sm ${isOutlier ? 'text-rose-600' : 'text-emerald-700'}">
             <span class="font-bold">최종 예상 캐리 (Carry)</span>
             <strong class="font-mono">${isOutlier ? '보류 (400yd 초과)' : `${Math.round(m.carryYd)} yd (${Math.round(m.carryM)} m)`}</strong>
