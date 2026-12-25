@@ -418,6 +418,7 @@
         gray[i] = 0.299 * img[idx] + 0.587 * img[idx + 1] + 0.114 * img[idx + 2];
       }
 
+      // Sobel 그래디언트 방향 히스토그램 (0~180°를 2° 단위 90개 빈으로 누적)
       const bins = new Float32Array(90);
       for (let y = 1; y < roiSize - 1; y++) {
         for (let x = 1; x < roiSize - 1; x++) {
@@ -463,9 +464,11 @@
       };
     }
 
+    // 클럽별 물리 기반 비거리 계산
     function calculateClubMetrics(handSpeedMs, clubKey, whipFactor = 1.0, s3Penalty = 1.0, retentionBonusYd = 0, lowDiffBonusYd = 0) {
       const model = CLUB_MODELS[clubKey] || CLUB_MODELS.driver;
-      const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio * whipFactor;
+      const globalCalibFactor = 0.965; // 실측 대비 약 3.5% 과대 추정 보정
+      const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio * whipFactor * globalCalibFactor;
       const ballSpeedMs = clubHeadSpeedMs * model.smashFactor;
       const ratio = Math.max(0, ballSpeedMs / model.refBallMs);
       let carryYd = model.refCarryYd * Math.pow(ratio, model.exponent);
@@ -480,15 +483,19 @@
         carryYd *= s3Penalty;
       }
 
-      const appliedBonusYd = (handSpeedMs > 0 && retentionBonusYd > 0) ? Math.min(30, retentionBonusYd) : 0;
-      if (appliedBonusYd > 0) {
-        carryYd += appliedBonusYd;
+      // 저변화 채찍 가산과 S2-S3-S4 내각 유지 가산의 중복 과대 가산을 방지 (합산 최대 +15 yd)
+      const rawBonus = (handSpeedMs > 0 ? Math.max(0, retentionBonusYd) : 0);
+      const rawLowDiff = (handSpeedMs > 0 ? Math.max(0, lowDiffBonusYd) : 0);
+      const totalBonusCap = 15.0;
+      let appliedBonusYd = Math.min(30, rawBonus);
+      let appliedLowDiffBonusYd = Math.min(10, rawLowDiff);
+      if (appliedBonusYd + appliedLowDiffBonusYd > totalBonusCap) {
+        const scale = totalBonusCap / (appliedBonusYd + appliedLowDiffBonusYd);
+        appliedBonusYd *= scale;
+        appliedLowDiffBonusYd *= scale;
       }
-
-      const appliedLowDiffBonusYd = (handSpeedMs > 0 && lowDiffBonusYd > 0) ? Math.min(10, lowDiffBonusYd) : 0;
-      if (appliedLowDiffBonusYd > 0) {
-        carryYd += appliedLowDiffBonusYd;
-      }
+      if (appliedBonusYd > 0) carryYd += appliedBonusYd;
+      if (appliedLowDiffBonusYd > 0) carryYd += appliedLowDiffBonusYd;
 
       const carryM = carryYd * 0.9144;
       const runRatio = (model.refTotalYd && model.refCarryYd) ? (model.refTotalYd / model.refCarryYd) : 1.0;
@@ -554,6 +561,7 @@
       if (!results.poseLandmarks) return;
       const lm = results.poseLandmarks;
 
+      // 1) 어드레스 시점 기준 신장(px) 추정 (편차 축소를 위해 30프레임 중앙값 수집)
       const nose = lm[0];
       const lAnkle = lm[27];
       const rAnkle = lm[28];
@@ -565,6 +573,7 @@
         }
       }
 
+      // 2) 양손 중심점 계산
       const lw = lm[15];
       const rw = lm[16];
       if (!lw || !rw) return;
@@ -583,6 +592,7 @@
         hy = rw.y * h;
       }
 
+      // 오버레이 마커 그리기
       overlayCtx.fillStyle = '#10b981';
       overlayCtx.beginPath();
       overlayCtx.arc(hx, hy, 7, 0, Math.PI * 2);
@@ -591,6 +601,7 @@
       overlayCtx.lineWidth = 2;
       overlayCtx.stroke();
 
+      // 프레임 데이터 수집
       const t = state.activeSeekTime !== null ? state.activeSeekTime : (video.currentTime || 0);
       if (state.isAnalyzing) {
         state.frameTimes.push(t);
@@ -770,6 +781,7 @@
       }
 
       const viewKey = document.getElementById('viewSelect').value;
+      const isSideView = viewKey === 'side';
       const projFactor = VIEW_PROJECTION_FACTOR[viewKey] || 1.0;
       const fpsFactor = state.fpsCorrectionFactor || 1.0;
 
@@ -848,7 +860,11 @@
       }
       state.handDecelRatio = impSpeed > 0 ? Math.max(0, (impSpeed - postMinSpeed) / impSpeed) : 0;
 
-      state.lagAnglesDeg = zeroPhaseMedian(state.leftArmAnglesDeg.map(v => Number.isFinite(v) ? v : NaN), 3);
+      // 15° 미만(측면 검출 실패 0.0° 등) 비정상 값은 NaN 처리하여 제외
+      state.lagAnglesDeg = zeroPhaseMedian(
+        state.leftArmAnglesDeg.map(v => (Number.isFinite(v) && v >= 15.0) ? v : NaN),
+        3
+      );
 
       let waistIdx = Math.round(sIdx + (angleEndIdx - sIdx) * 0.55);
       const topY = state.handPositionsPx[sIdx]?.y;
@@ -867,14 +883,14 @@
       state.waistIdx = waistIdx;
 
       const findNearestValidLag = (idx, maxOffset = 4) => {
-        if (idx >= 0 && idx < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx])) {
+        if (idx >= 0 && idx < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx]) && state.lagAnglesDeg[idx] >= 15.0) {
           return state.lagAnglesDeg[idx];
         }
         for (let offset = 1; offset <= maxOffset; offset++) {
-          if (idx - offset >= 0 && Number.isFinite(state.lagAnglesDeg[idx - offset])) {
+          if (idx - offset >= 0 && Number.isFinite(state.lagAnglesDeg[idx - offset]) && state.lagAnglesDeg[idx - offset] >= 15.0) {
             return state.lagAnglesDeg[idx - offset];
           }
-          if (idx + offset < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx + offset])) {
+          if (idx + offset < state.lagAnglesDeg.length && Number.isFinite(state.lagAnglesDeg[idx + offset]) && state.lagAnglesDeg[idx + offset] >= 15.0) {
             return state.lagAnglesDeg[idx + offset];
           }
         }
@@ -893,24 +909,27 @@
       // - 90° 초과 ~ 100° 이하: 0% ~ 7% 선형 보간 감쇄
       // - 100° 초과 ~ 130° 이하: 기존 선형 보간 감쇄 (12.5% ~ 35%)
       // - 130° 초과: 40% 감쇄 (× 0.600)
+      // (측면 자동 검출 시 원근 오차를 고려해 수동 3점 측정값이 없는 경우 감쇄를 절반만 완화 적용)
       let s3Penalty = 1.0;
       if (state.waistLagDeg !== null && state.waistLagDeg > 90.0) {
+        let penaltyRatio = 0;
         if (state.waistLagDeg > 130.0) {
-          s3Penalty = 0.60;
+          penaltyRatio = 0.40;
         } else if (state.waistLagDeg <= 100.0) {
           const t = (state.waistLagDeg - 90.0) / 10.0;
-          const penaltyRatio = t * 0.07;
-          s3Penalty = 1.0 - penaltyRatio;
+          penaltyRatio = t * 0.07;
         } else {
           const t = (state.waistLagDeg - 90.0) / 40.0;
-          const penaltyRatio = 0.05 + t * 0.30;
-          s3Penalty = 1.0 - penaltyRatio;
+          penaltyRatio = 0.05 + t * 0.30;
         }
+        if (isSideView && state.manualS3LagDeg === null) {
+          penaltyRatio *= 0.5;
+        }
+        s3Penalty = 1.0 - penaltyRatio;
       }
       state.s3StrictPenaltyFactor = s3Penalty;
 
       // S3→임팩트 저변화(lagReleaseDeg <= 14°) 채찍 효과 가산 (최대 +10 yd)
-      // 수동 S3 각도(manualS3LagDeg)가 90°를 초과하면 가산하지 않음
       let lowDiffBonusYd = 0;
       const isManualS3Over90 = state.manualS3LagDeg !== null && state.manualS3LagDeg > 90.0;
       if (!isManualS3Over90 && state.lagReleaseDeg !== null && state.lagReleaseDeg <= 14.0) {
@@ -1193,6 +1212,9 @@
 
     function openDetailModal() {
       const clubKey = document.getElementById('clubSelect').value;
+      const viewKey = document.getElementById('viewSelect').value;
+      const viewLabel = viewKey === 'side' ? '측면 (Down the Line)' : '정면 (Face On)';
+      const projFactor = VIEW_PROJECTION_FACTOR[viewKey] || 1.0;
       const m = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey, state.whipEfficiencyFactor, state.s3StrictPenaltyFactor, state.s2s3s4RetentionBonusYd, state.lowDiffBonusYd);
       const isOutlier = state.peakHandSpeedMs > 0 && m.carryYd > 400;
       const scaleCm = state.metersPerPixel ? (state.metersPerPixel * 100).toFixed(3) : '--';
@@ -1205,6 +1227,8 @@
         <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div><span class="text-slate-500">선택 클럽:</span> <strong>${m.name}</strong></div>
           <div><span class="text-slate-500">스케일:</span> <strong>${scaleCm} cm/px</strong></div>
+          <div><span class="text-slate-500">촬영 각도:</span> <strong>${viewLabel}</strong></div>
+          <div><span class="text-slate-500">투영 보정 계수:</span> <strong>× ${projFactor.toFixed(2)}</strong></div>
           <div><span class="text-slate-500">감지된 영상 FPS:</span> <strong>${state.detectedFps.toFixed(1)} fps</strong></div>
           <div><span class="text-slate-500">60fps 기준 보정:</span> <strong>${state.fpsCorrectionFactor.toFixed(3)}x</strong></div>
         </div>
@@ -1214,7 +1238,7 @@
           <div class="flex justify-between"><span>피크 가속 지연 / 손 감속률</span><strong class="font-mono">${lagTxt} / ${decelTxt}</strong></div>
           <div class="flex justify-between ${state.waistLagDeg !== null && state.waistLagDeg > 90 ? 'text-rose-600' : 'text-slate-700'}"><span>허리(S3) 팔 내각</span><strong class="font-mono">${s3LagTxt}</strong></div>
           <div class="flex justify-between text-emerald-700"><span>허리(S3)→임팩트 래그 해제량</span><strong class="font-mono">${lagRelTxt}</strong></div>
-          ${m.s3Penalty < 1.0 ? `<div class="flex justify-between text-rose-600"><span>S3 90° 초과 거리 감쇄 (90~100°: ≤7% / 100~130°: 기존 / 130°↑: 40%)</span><strong class="font-mono">× ${m.s3Penalty.toFixed(3)}</strong></div>` : ''}
+          ${m.s3Penalty < 1.0 ? `<div class="flex justify-between text-rose-600"><span>S3 90° 초과 거리 감쇄 (90~100°: 0~7% / 100~130°: 12.5~35% / 130°↑: 40%)</span><strong class="font-mono">× ${m.s3Penalty.toFixed(3)}</strong></div>` : ''}
           ${m.lowDiffBonusYd > 0 ? `<div class="flex justify-between text-emerald-700"><span>저변화(≤14°) 채찍 효과 가산 (최대 10yd)</span><strong class="font-mono">+${m.lowDiffBonusYd.toFixed(1)} yd</strong></div>` : ''}
           ${m.retentionBonusYd > 0 ? `<div class="flex justify-between text-sky-700"><span>S2-S3-S4 팔 내각 유지 가산 (10°이내 +30yd)</span><strong class="font-mono">+${m.retentionBonusYd.toFixed(1)} yd</strong></div>` : ''}
           <div class="flex justify-between text-sky-700"><span>채찍 효과 보정 계수 (Whip)</span><strong class="font-mono">× ${m.whipFactor.toFixed(3)}</strong></div>
@@ -1555,7 +1579,7 @@
       }
       state.manualImpactTime = video.currentTime || 0;
       if (state.manualTopTime !== null && state.manualImpactTime < state.manualTopTime) {
-        state.manualImpactTime = null;
+        state.manualTopTime = null;
       }
       computePhysicalMetrics();
       updateAllViews();
