@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Golf 클럽 비거리 추정 ver 26.1225-f-ad</title>
+  <title>SY Golf 클럽 비거리 추정 Ver 26.1227-f-ad</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Pose -->
@@ -61,7 +61,10 @@
           </svg>
         </div>
         <div class="truncate">
-          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SY Golf 클럽 비거리 추정 ver 26.1225-f-ad</h1>
+          <h1 class="flex items-baseline gap-2 text-base sm:text-lg font-bold tracking-tight truncate">
+            <span>SY Golf 클럽 비거리 추정</span>
+            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1227-f-ad</span>
+          </h1>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -233,6 +236,7 @@
         <div id="rangeStatus" class="text-[11px] text-slate-500">
           수동 구간: 자동 탐색 (필요 시 영상 이동 후 <strong>탑 설정</strong> / <strong>임팩트 설정</strong> 클릭)
         </div>
+        <div id="framingWarningBanner" class="hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="alert"></div>
         <div id="fpsWarningBanner" class="hidden rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"></div>
         <div id="fpsInfoBar" class="text-[11px] text-slate-500 hidden">
           감지된 영상 FPS: <strong id="detectedFpsText" class="text-slate-800">--</strong> · 60fps 기준 보정 계수: <strong id="fpsCorrectionText" class="text-emerald-700">1.00x</strong>
@@ -303,6 +307,10 @@
       isManualScale: false,
       bodyHeightPx: null,
       bodyHeightSamples: [],
+      bodyFrameRatioSamples: [],
+      validBodyFrameCount: 0,
+      edgeClippedBodyFrames: 0,
+      framingQuality: null,
       topIdx: -1,
       waistIdx: -1,
       impactIdx: -1,
@@ -340,6 +348,7 @@
     const graphCtx = graphCanvas.getContext('2d');
     const btnAnalyze = document.getElementById('btnAnalyze');
     const statusBadge = document.getElementById('statusBadge');
+    let videoLoadGeneration = 0;
 
     function showToast(msg, type = 'info') {
       const el = document.getElementById('toast');
@@ -503,7 +512,7 @@
     function initPose() {
       if (typeof Pose === 'undefined') {
         showToast('MediaPipe Pose 라이브러리를 불러오지 못했습니다.', 'error');
-        return;
+        return false;
       }
       if (!pose) {
         pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/${file}` });
@@ -517,6 +526,77 @@
         minDetectionConfidence: 0.5,
         minTrackingConfidence: 0.5
       });
+      return true;
+    }
+
+    async function recreatePoseEngine() {
+      if (pose && typeof pose.close === 'function') {
+        await pose.close();
+      }
+      pose = null;
+      if (!initPose()) {
+        throw new Error('MediaPipe Pose 라이브러리를 초기화하지 못했습니다.');
+      }
+    }
+
+    function resetAnalysisState({ resetVideoMetadata = false } = {}) {
+      state.frameTimes = [];
+      state.handPositionsPx = [];
+      state.shoulderPositionsPx = [];
+      state.elbowPositionsPx = [];
+      state.leftArmAnglesDeg = [];
+      state.rightArmAnglesDeg = [];
+      state.lagAnglesDeg = [];
+      state.speedMs = [];
+      state.accelMs2 = [];
+      state.metersPerPixel = null;
+      state.isManualScale = false;
+      state.bodyHeightPx = null;
+      state.bodyHeightSamples = [];
+      state.bodyFrameRatioSamples = [];
+      state.validBodyFrameCount = 0;
+      state.edgeClippedBodyFrames = 0;
+      state.framingQuality = null;
+      state.topIdx = -1;
+      state.waistIdx = -1;
+      state.impactIdx = -1;
+      state.rangeEndIdx = -1;
+      state.accelPeakIdx = -1;
+      state.accelLagMs = null;
+      state.handDecelRatio = 0;
+      state.waistLagDeg = null;
+      state.lagReleaseDeg = null;
+      state.s3StrictPenaltyFactor = 1.0;
+      state.lowDiffBonusYd = 0;
+      state.s2s3s4RetentionBonusYd = 0;
+      state.whipEfficiencyFactor = 1.0;
+      state.manualTopTime = null;
+      state.manualImpactTime = null;
+      state.manualS3LagDeg = null;
+      state.s3PickMode = false;
+      state.s3PickPoints = [];
+      state.peakHandSpeedMs = 0;
+      state.signalQuality = null;
+      state.isAnalyzing = false;
+      state.activeSeekTime = null;
+      state.minCentralSpan = 1 / 240;
+
+      if (resetVideoMetadata) {
+        state.detectedFps = 60;
+        state.rawDetectedFps = 60;
+        state.fpsCorrectionFactor = 1.0;
+        document.getElementById('fpsInfoBar').classList.add('hidden');
+        document.getElementById('fpsWarningBanner').classList.add('hidden');
+      }
+
+      const scaleEl = document.getElementById('scaleCmPerPx');
+      if (scaleEl) scaleEl.value = '';
+      document.getElementById('framingWarningBanner').classList.add('hidden');
+      document.getElementById('signalQualityBadge').classList.add('hidden');
+      document.getElementById('signalQualityAlert').classList.add('hidden');
+      document.getElementById('liveHandSpeed').textContent = '0.00 m/s';
+      overlay.classList.remove('picking');
+      overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
     }
 
     function handlePoseResults(results) {
@@ -538,11 +618,30 @@
         const torsoPx = Math.hypot((sh.x - hip.x) * w, (sh.y - hip.y) * h);
         const legPx = Math.hypot((hip.x - ank.x) * w, (hip.y - ank.y) * h);
         const estHeightPx = (torsoPx + legPx) / 0.79;
-        if (estHeightPx > 80) state.bodyHeightSamples.push(estHeightPx);
+        if (estHeightPx > 80) {
+          state.bodyHeightSamples.push(estHeightPx);
+          state.bodyFrameRatioSamples.push(estHeightPx / h);
+        }
       } else if (state.isAnalyzing && state.bodyHeightSamples.length < 30 && nose && (lAnkle || rAnkle)) {
         const ankleY = (lAnkle && rAnkle) ? (lAnkle.y + rAnkle.y) / 2 : (lAnkle?.y ?? rAnkle?.y);
         const spanPx = Math.abs(ankleY - nose.y) * h;
-        if (spanPx > 60) state.bodyHeightSamples.push(spanPx / 0.88);
+        if (spanPx > 60) {
+          const estHeightPx = spanPx / 0.88;
+          state.bodyHeightSamples.push(estHeightPx);
+          state.bodyFrameRatioSamples.push(estHeightPx / h);
+        }
+      }
+
+      if (state.isAnalyzing) {
+        const essential = [nose, lShoulder, rShoulder, lHip, rHip, lAnkle, rAnkle]
+          .filter(point => point && (point.visibility ?? 0) >= 0.35);
+        if (essential.length >= 5) {
+          state.validBodyFrameCount++;
+          const isEdgeClipped = essential.some(point =>
+            point.x < 0.015 || point.x > 0.985 || point.y < 0.015 || point.y > 0.985
+          );
+          if (isEdgeClipped) state.edgeClippedBodyFrames++;
+        }
       }
 
       const lw = lm[15], rw = lm[16];
@@ -632,54 +731,27 @@
         return;
       }
 
-      state.frameTimes = [];
-      state.handPositionsPx = [];
-      state.shoulderPositionsPx = [];
-      state.elbowPositionsPx = [];
-      state.leftArmAnglesDeg = [];
-      state.rightArmAnglesDeg = [];
-      state.lagAnglesDeg = [];
-      state.speedMs = [];
-      state.accelMs2 = [];
-      state.bodyHeightPx = null;
-      state.bodyHeightSamples = [];
-      state.metersPerPixel = null;
-      if (!state.isManualScale) {
-        const scaleEl = document.getElementById('scaleCmPerPx');
-        if (scaleEl) scaleEl.value = '';
-      }
-      state.topIdx = -1;
-      state.waistIdx = -1;
-      state.impactIdx = -1;
-      state.rangeEndIdx = -1;
-      state.accelPeakIdx = -1;
-      state.accelLagMs = null;
-      state.handDecelRatio = 0;
-      state.waistLagDeg = null;
-      state.lagReleaseDeg = null;
-      state.s3StrictPenaltyFactor = 1.0;
-      state.lowDiffBonusYd = 0;
-      state.s2s3s4RetentionBonusYd = 0;
-      state.whipEfficiencyFactor = 1.0;
-      state.manualTopTime = null;
-      state.manualImpactTime = null;
-      state.peakHandSpeedMs = 0;
+      resetAnalysisState();
+      updateAllViews();
+      drawGraph(0);
       state.isAnalyzing = true;
 
       btnAnalyze.disabled = true;
+      document.getElementById('videoFile').disabled = true;
       statusBadge.textContent = '분석 중...';
       const progressWrap = document.getElementById('progressWrap');
       const progressBar = document.getElementById('progressBar');
       const progressPct = document.getElementById('progressPct');
       const progressLabel = document.getElementById('progressLabel');
+      clearTimeout(progressWrap._hideTimer);
       progressWrap.classList.remove('hidden');
 
-      initPose();
       const poseMode = getSelectedPoseMode();
       const step = (poseMode === 2 && state.detectedFps >= 45) ? (1 / 60) : (1 / 30);
       const total = Math.floor(duration / step) + 1;
 
       try {
+        await recreatePoseEngine();
         video.pause();
         for (let i = 0; i < total; i++) {
           const t = Math.min(duration, i * step);
@@ -694,6 +766,7 @@
         }
 
         computePhysicalMetrics();
+        evaluateVideoFraming();
         if (state.manualTopTime === null && state.frameTimes.length > 0) detectAndSetAutoTop(false);
         if (state.manualImpactTime === null && state.frameTimes.length > 0) detectAndSetAutoImpact(false);
         updateAllViews();
@@ -709,7 +782,8 @@
         state.isAnalyzing = false;
         state.activeSeekTime = null;
         btnAnalyze.disabled = false;
-        setTimeout(() => progressWrap.classList.add('hidden'), 1200);
+        document.getElementById('videoFile').disabled = false;
+        progressWrap._hideTimer = setTimeout(() => progressWrap.classList.add('hidden'), 1200);
       }
     }
 
@@ -1000,7 +1074,45 @@
         }
       }
 
+      if (state.framingQuality && state.framingQuality.reasons.length > 0) {
+        if (level === 'good') level = 'warn';
+        reasons.push(...state.framingQuality.reasons);
+      }
+
       state.signalQuality = { level, reasons, dropCount, majorPeakCount, fwhmFrames };
+    }
+
+    function evaluateVideoFraming() {
+      const banner = document.getElementById('framingWarningBanner');
+      const samples = state.bodyFrameRatioSamples
+        .filter(ratio => Number.isFinite(ratio) && ratio > 0)
+        .sort((a, b) => a - b);
+      const reasons = [];
+      let medianRatio = null;
+
+      if (samples.length >= 3) {
+        medianRatio = samples[Math.floor(samples.length / 2)];
+        if (medianRatio < 0.35) {
+          reasons.push(`인물이 화면 높이의 ${(medianRatio * 100).toFixed(0)}%로 너무 작아 손목 인식 오차가 커질 수 있음`);
+        } else if (medianRatio > 0.65) {
+          reasons.push(`인물이 화면 높이의 ${(medianRatio * 100).toFixed(0)}%로 너무 커서 머리·발이 잘릴 수 있음`);
+        }
+      }
+
+      if (state.validBodyFrameCount >= 3) {
+        const clippedRate = state.edgeClippedBodyFrames / state.validBodyFrameCount;
+        if (clippedRate >= 0.15) {
+          reasons.push(`인식된 몸 랜드마크의 가장자리 잘림이 감지됨(약 ${(clippedRate * 100).toFixed(0)}% 프레임)`);
+        }
+      }
+
+      state.framingQuality = { medianRatio, reasons };
+      if (banner) {
+        banner.classList.toggle('hidden', reasons.length === 0);
+        banner.textContent = reasons.length > 0
+          ? `⚠️ 촬영 비율 주의: ${reasons.join(', ')}. 카메라 거리를 조정해 인물이 화면 높이의 약 35~65%를 차지하도록 재촬영해 주세요.`
+          : '';
+      }
     }
 
     function detectAndSetAutoTop(seekVideo = true) {
@@ -1377,17 +1489,19 @@
 
     document.getElementById('videoFile').addEventListener('change', (e) => {
       const file = e.target.files[0]; if (!file) return;
-      state.isManualScale = false; state.manualTopTime = null; state.manualImpactTime = null; state.manualS3LagDeg = null;
-      state.frameTimes = []; state.handPositionsPx = []; state.speedMs = []; state.peakHandSpeedMs = 0;
+      videoLoadGeneration++;
+      resetAnalysisState({ resetVideoMetadata: true });
       if (video.src && video.src.startsWith('blob:')) URL.revokeObjectURL(video.src);
       video.src = URL.createObjectURL(file); btnAnalyze.disabled = false; statusBadge.textContent = '준비 완료';
       updateAllViews(); drawGraph(0); showToast(`영상 로드됨: ${file.name}`, 'info');
     });
 
     video.addEventListener('loadedmetadata', async () => {
+      const loadGeneration = videoLoadGeneration;
       overlay.width = video.videoWidth || 640; overlay.height = video.videoHeight || 360;
       if (!state.isAnalyzing) {
         const fps = await estimateVideoFps(video);
+        if (loadGeneration !== videoLoadGeneration) return;
         const engineSelect = document.getElementById('poseEngineSelect');
         if (engineSelect) { engineSelect.value = fps >= 42 ? '2' : '1'; initPose(); }
         updateFpsUI(fps);
