@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Golf 클럽 비거리 추정 Ver 26.1227-f-ad</title>
+  <title>SY Golf 클럽 비거리 추정 Ver 26.1227-f-ad-v2</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Pose -->
@@ -76,7 +76,7 @@
         <div class="truncate">
           <h1 class="flex items-baseline gap-2 text-base sm:text-lg font-bold tracking-tight truncate">
             <span>SY Golf 클럽 비거리 추정</span>
-            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1227-f-ad</span>
+            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1227-f-ad-v2</span>
           </h1>
         </div>
       </div>
@@ -141,9 +141,10 @@
           <label for="poseEngineSelect" class="block text-xs font-semibold text-slate-600 mb-1">랜드마크 추정 엔진</label>
           <select id="poseEngineSelect" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <option value="0">MediaPipe Pose · Lite (고속)</option>
-            <option value="1" selected>MediaPipe Pose · Full (균형 · 30fps 기준)</option>
-            <option value="2">MediaPipe Pose · Heavy (고정밀 · 60fps 기준)</option>
+            <option value="1" selected>MediaPipe Pose · Full (안정 권장 · 30/60fps 공용)</option>
+            <option value="2">MediaPipe Pose · Heavy (고정밀 비교용 · 60fps)</option>
           </select>
+          <p class="mt-1 text-[11px] text-slate-500">60fps 영상도 기본은 Full(안정)로 설정되며, 필요 시 Heavy와 직접 비교할 수 있습니다.</p>
         </div>
 
         <button id="btnAnalyze" disabled class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
@@ -182,6 +183,7 @@
           <span id="resDistanceM" class="text-sm font-medium text-emerald-100 ml-2">(-- m)</span>
         </div>
         <p id="resTotalDistance" class="text-xs font-semibold text-emerald-100/90 -mt-2">총거리: -- yd (-- m)</p>
+        <p id="highSpeedWarning" class="hidden text-[11px] font-semibold bg-amber-400/20 border border-amber-200/50 text-amber-100 rounded-lg px-2.5 py-1.5"></p>
 
         <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/20 text-center">
           <div>
@@ -260,7 +262,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-bold text-slate-900">양손 중심점 속도 그래프 (m/s)</h2>
           </div>
-          <span class="text-[11px] text-slate-500">Zero-Phase 양방향 필터 · 그래프 클릭 시 영상 이동</span>
+          <span class="text-[11px] text-slate-500">좌표 점프 차단 + Zero-Phase 필터 · 그래프 클릭 시 영상 이동</span>
         </div>
         <div id="qualityBadges" class="hidden flex flex-wrap items-center gap-1.5" aria-label="분석 품질">
           <span id="graphQualityBadge"></span>
@@ -310,6 +312,8 @@
     };
 
     const VIEW_PROJECTION_FACTOR = { front: 1.00, side: 1.00 };
+    const MAX_PHYS_HAND_JUMP_MS = 13.5; // 단일 프레임 비정상 랜드마크 점프 차단 기준
+    const HIGH_SPEED_WARN_MS = 10.5;    // 10.5 m/s(드라이버 약 351yd) 초과 경고 가드
 
     const state = {
       frameTimes: [],
@@ -348,6 +352,7 @@
       s3PickMode: false,
       s3PickPoints: [],
       peakHandSpeedMs: 0,
+      posJumpRepairedCount: 0,
       signalQuality: null,
       isAnalyzing: false,
       activeSeekTime: null,
@@ -407,6 +412,35 @@
         bwd[i] = alpha * fwd[i] + (1 - alpha) * bwd[i + 1];
       }
       return bwd;
+    }
+
+    // 좌표 단 비정상 점프 선행 보간 (EMA 전단에서 1프레임 튐이 번지는 현상 차단)
+    function repairPositionJumps(positions, times, metersPerPixel, maxJumpSpeedMs = MAX_PHYS_HAND_JUMP_MS) {
+      const n = positions.length;
+      const xs = positions.map(p => (p && Number.isFinite(p.x) ? p.x : 0));
+      const ys = positions.map(p => (p && Number.isFinite(p.y) ? p.y : 0));
+      let repairedCount = 0;
+      if (n < 3 || !Number.isFinite(metersPerPixel) || metersPerPixel <= 0) {
+        return { xs, ys, repairedCount };
+      }
+
+      const maxJumpPxPerSec = maxJumpSpeedMs / metersPerPixel;
+      for (let i = 1; i < n - 1; i++) {
+        const dtPrev = Math.max(1 / 240, times[i] - times[i - 1]);
+        const dtNext = Math.max(1 / 240, times[i + 1] - times[i]);
+        const vPrev = Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]) / dtPrev;
+        const vNext = Math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]) / dtNext;
+        const dtSpan = Math.max(1 / 240, times[i + 1] - times[i - 1]);
+        const vSpan = Math.hypot(xs[i + 1] - xs[i - 1], ys[i + 1] - ys[i - 1]) / dtSpan;
+
+        if ((vPrev > maxJumpPxPerSec && vNext > maxJumpPxPerSec) || (vPrev > maxJumpPxPerSec && vSpan < maxJumpPxPerSec * 0.85)) {
+          const ratio = dtPrev / dtSpan;
+          xs[i] = xs[i - 1] + (xs[i + 1] - xs[i - 1]) * ratio;
+          ys[i] = ys[i - 1] + (ys[i + 1] - ys[i - 1]) * ratio;
+          repairedCount++;
+        }
+      }
+      return { xs, ys, repairedCount };
     }
 
     function detectShaftAngleFromROI(videoEl, wx, wy, sx, sy) {
@@ -473,7 +507,6 @@
       return { lagDeg: Math.max(15, Math.min(175, lagDeg)), shaftAngleRad, lineLen: roiSize * 0.6 };
     }
 
-    // 휴대폰 버전(v1.4)과 동일한 물리 산출식
     function calculateClubMetrics(handSpeedMs, clubKey, whipFactor = 1.0, s3Penalty = 1.0, retentionBonusYd = 0, lowDiffBonusYd = 0) {
       const model = CLUB_MODELS[clubKey] || CLUB_MODELS.driver;
       const clubHeadSpeedMs = handSpeedMs * model.headSpeedRatio * whipFactor;
@@ -527,6 +560,12 @@
       return [0, 1, 2].includes(val) ? val : 1;
     }
 
+    function getPoseModeLabel(mode = getSelectedPoseMode()) {
+      if (mode === 0) return 'Lite (modelComplexity: 0)';
+      if (mode === 2) return 'Heavy (modelComplexity: 2)';
+      return 'Full (modelComplexity: 1)';
+    }
+
     function initPose() {
       if (typeof Pose === 'undefined') {
         showToast('MediaPipe Pose 라이브러리를 불러오지 못했습니다.', 'error');
@@ -538,7 +577,7 @@
       }
       const mode = getSelectedPoseMode();
       pose.setOptions({
-        modelComplexity: mode === 2 ? 1 : mode,
+        modelComplexity: mode,
         smoothLandmarks: false,
         enableSegmentation: false,
         minDetectionConfidence: 0.5,
@@ -594,6 +633,7 @@
       state.s3PickMode = false;
       state.s3PickPoints = [];
       state.peakHandSpeedMs = 0;
+      state.posJumpRepairedCount = 0;
       state.signalQuality = null;
       state.isAnalyzing = false;
       state.activeSeekTime = null;
@@ -612,6 +652,7 @@
       const qualityDetails = document.getElementById('qualityDetails');
       qualityDetails.classList.add('hidden');
       qualityDetails.open = false;
+      document.getElementById('highSpeedWarning').classList.add('hidden');
       document.getElementById('liveHandSpeed').textContent = '0.00 m/s';
       overlay.classList.remove('picking');
       overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
@@ -764,8 +805,7 @@
       clearTimeout(progressWrap._hideTimer);
       progressWrap.classList.remove('hidden');
 
-      const poseMode = getSelectedPoseMode();
-      const step = (poseMode === 2 && state.detectedFps >= 45) ? (1 / 60) : (1 / 30);
+      const step = state.detectedFps >= 45 ? (1 / 60) : (1 / 30);
       const total = Math.floor(duration / step) + 1;
 
       try {
@@ -830,9 +870,17 @@
       const projFactor = VIEW_PROJECTION_FACTOR[viewKey] || 1.0;
       const fpsFactor = state.fpsCorrectionFactor || 1.0;
 
-      // 휴대폰 버전(v1.4)과 동일한 EMA 계수
-      const smoothX = zeroPhaseEMA(state.handPositionsPx.map(p => p.x), 0.82);
-      const smoothY = zeroPhaseEMA(state.handPositionsPx.map(p => p.y), 0.82);
+      // 1) 좌표 단 비정상 단일 프레임 점프 선행 보간 (EMA 전단)
+      const { xs, ys, repairedCount } = repairPositionJumps(
+        state.handPositionsPx,
+        state.frameTimes,
+        state.metersPerPixel,
+        MAX_PHYS_HAND_JUMP_MS
+      );
+      state.posJumpRepairedCount = repairedCount;
+
+      const smoothX = zeroPhaseEMA(xs, 0.82);
+      const smoothY = zeroPhaseEMA(ys, 0.82);
 
       const rawSpeedMs = new Array(n).fill(0);
       for (let i = 1; i < n - 1; i++) {
@@ -842,8 +890,8 @@
       rawSpeedMs[0] = rawSpeedMs[1];
       rawSpeedMs[n - 1] = rawSpeedMs[n - 2];
 
-      const med = zeroPhaseMedian(rawSpeedMs, 3);
-      const repairedSpeed = [...med];
+      // 2) 1~3프레임 추적 누락(급락) 선행 보간
+      const repairedSpeed = [...rawSpeedMs];
       let i = 1;
       while (i < n - 1) {
         const prev = repairedSpeed[i - 1];
@@ -861,7 +909,9 @@
         i++;
       }
 
-      state.speedMs = zeroPhaseEMA(repairedSpeed, 0.72);
+      // 3) median-3 복구(단일 프레임 랜드마크 튐 차단) + EMA 0.85(피크 감쇠 최소화)
+      const med = zeroPhaseMedian(repairedSpeed, 3);
+      state.speedMs = zeroPhaseEMA(med, 0.85);
 
       const rawAccel = new Array(n).fill(0);
       for (let idx = 1; idx < n - 1; idx++) {
@@ -911,7 +961,7 @@
       state.rangeEndIdx = eIdx;
 
       const peakSpd = state.speedMs[peakIdx] || 0;
-      state.peakHandSpeedMs = Math.min(9.2, peakSpd);
+      state.peakHandSpeedMs = peakSpd;
       const angleEndIdx = (state.manualImpactTime !== null) ? eIdx : peakIdx;
 
       let aIdx = -1, maxA = -Infinity;
@@ -977,13 +1027,14 @@
       state.waistLagDeg = Number.isFinite(waistLag) ? waistLag : null;
       state.lagReleaseDeg = (Number.isFinite(waistLag) && Number.isFinite(impLag)) ? Math.max(0, impLag - waistLag) : null;
 
+      // S3 수동 3점 측정 시에만 감점 적용 + 90~130° 연속화
       let s3Penalty = 1.0;
-      if (state.waistLagDeg !== null && state.waistLagDeg > 90.0) {
+      if (state.manualS3LagDeg !== null && state.manualS3LagDeg > 90.0) {
+        const deg = state.manualS3LagDeg;
         let penaltyRatio = 0;
-        if (state.waistLagDeg > 130.0) penaltyRatio = 0.40;
-        else if (state.waistLagDeg <= 100.0) penaltyRatio = ((state.waistLagDeg - 90.0) / 10.0) * 0.07;
-        else penaltyRatio = 0.05 + ((state.waistLagDeg - 90.0) / 40.0) * 0.30;
-        if (isSideView && state.manualS3LagDeg === null) penaltyRatio *= 0.5;
+        if (deg >= 130.0) penaltyRatio = 0.40;
+        else if (deg <= 100.0) penaltyRatio = ((deg - 90.0) / 10.0) * 0.07;
+        else penaltyRatio = 0.07 + ((deg - 100.0) / 30.0) * 0.33;
         s3Penalty = 1.0 - penaltyRatio;
       }
       state.s3StrictPenaltyFactor = s3Penalty;
@@ -1071,6 +1122,14 @@
       } else if (fwhmFrames === 2 && peakSpd > 2.5 && level === 'good') {
         level = 'warn';
         reasons.push(`피크 폭이 좁음(반치폭 ${fwhmFrames}프레임)`);
+      }
+      if (state.posJumpRepairedCount >= 1) {
+        if (level === 'good') level = 'warn';
+        reasons.push(`손목 좌표 급변 점프 ${state.posJumpRepairedCount}회 선행 보정됨`);
+      }
+      if (peakSpd > HIGH_SPEED_WARN_MS) {
+        if (level === 'good') level = 'warn';
+        reasons.push(`고속 이상치 주의: 피크 손 속도 ${peakSpd.toFixed(2)} m/s (${HIGH_SPEED_WARN_MS.toFixed(1)} m/s 초과 · Full 엔진 비교 권장)`);
       }
 
       state.signalQuality = { level, reasons, dropCount, majorPeakCount, fwhmFrames };
@@ -1252,6 +1311,7 @@
       const clubKey = document.getElementById('clubSelect').value;
       const metrics = calculateClubMetrics(state.peakHandSpeedMs || 0, clubKey, 1.0, state.s3StrictPenaltyFactor, 0, 0);
       const isOutlier = state.peakHandSpeedMs > 0 && metrics.carryYd > 400;
+      const warnEl = document.getElementById('highSpeedWarning');
       document.getElementById('resClubLabel').textContent = `${metrics.name} 예상 비거리 (캐리)`;
       if (state.peakHandSpeedMs > 0 && !isOutlier) {
         document.getElementById('resDistanceYd').textContent = Math.round(metrics.carryYd);
@@ -1260,6 +1320,12 @@
         document.getElementById('resHandSpeed').textContent = `${metrics.handSpeedMs.toFixed(2)} m/s`;
         document.getElementById('resClubSpeed').innerHTML = `${metrics.clubHeadSpeedMs.toFixed(1)} m/s<br /><span class="text-[10px] font-medium text-emerald-100/90">(${toMph(metrics.clubHeadSpeedMs)} mph)</span>`;
         document.getElementById('resBallSpeed').innerHTML = `${metrics.ballSpeedMs.toFixed(1)} m/s<br /><span class="text-[10px] font-medium text-emerald-100/90">(${toMph(metrics.ballSpeedMs)} mph)</span>`;
+        if (state.peakHandSpeedMs > HIGH_SPEED_WARN_MS) {
+          warnEl.textContent = `고속 이상치 주의: 손 속도 ${state.peakHandSpeedMs.toFixed(2)} m/s (> ${HIGH_SPEED_WARN_MS.toFixed(1)} m/s). Full 엔진으로 재확인하거나 손목 가림/프레임 튐을 점검하세요.`;
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
       } else {
         document.getElementById('resDistanceYd').textContent = '--';
         document.getElementById('resDistanceM').textContent = isOutlier ? '(400yd 초과 · 보류)' : '(-- m)';
@@ -1267,6 +1333,12 @@
         document.getElementById('resHandSpeed').textContent = state.peakHandSpeedMs > 0 ? `${metrics.handSpeedMs.toFixed(2)} m/s` : '-- m/s';
         document.getElementById('resClubSpeed').innerHTML = `-- m/s<br /><span class="text-[10px] font-medium text-emerald-100/90">(-- mph)</span>`;
         document.getElementById('resBallSpeed').innerHTML = `-- m/s<br /><span class="text-[10px] font-medium text-emerald-100/90">(-- mph)</span>`;
+        if (isOutlier) {
+          warnEl.textContent = `비거리 400 yd 초과 이상치(${state.peakHandSpeedMs.toFixed(2)} m/s)가 감지되어 표시를 보류했습니다. Full 엔진으로 다시 분석해 보세요.`;
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
       }
 
       const tbody = document.getElementById('clubCompareBody');
@@ -1290,11 +1362,14 @@
       const topTxt = state.manualTopTime !== null ? `${state.manualTopTime.toFixed(2)}s` : '자동';
       const impTxt = state.manualImpactTime !== null ? `${state.manualImpactTime.toFixed(2)}s` : '자동';
       const bodyPxTxt = state.bodyHeightPx ? ` · 추정 신장: ${Math.round(state.bodyHeightPx)}px` : '';
-      const s3Txt = state.waistLagDeg !== null ? ` · <span class="${state.waistLagDeg > 90 ? 'text-rose-600 font-bold' : 'text-slate-600 font-semibold'}">S3 내각: ${state.waistLagDeg.toFixed(1)}°</span>` : '';
+      const isManualS3 = state.manualS3LagDeg !== null;
+      const s3Txt = state.waistLagDeg !== null
+        ? ` · <span class="${isManualS3 && state.waistLagDeg > 90 ? 'text-rose-600 font-bold' : 'text-slate-600 font-semibold'}">S3 내각: ${state.waistLagDeg.toFixed(1)}°${isManualS3 ? ' (수동)' : ' (자동·감점 미적용)'}</span>`
+        : '';
       const bonusTxt = state.s2s3s4RetentionBonusYd > 0 ? ` · <span class="text-sky-700 font-semibold">유지 가산: +${state.s2s3s4RetentionBonusYd.toFixed(1)} yd</span>` : '';
       const lowDiffTxt = state.lowDiffBonusYd > 0 ? ` · <span class="text-emerald-700 font-semibold">릴리스 가산: +${state.lowDiffBonusYd.toFixed(1)} yd</span>` : '';
-      const manualHintTxt = state.manualS3LagDeg === null ? ` · <span class="text-slate-400">래깅 가산: S3 수동 측정 시 적용</span>` : '';
-      document.getElementById('rangeStatus').innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${manualHintTxt}`;
+      const jumpTxt = state.posJumpRepairedCount > 0 ? ` · <span class="text-amber-700 font-semibold">좌표 점프 보정: ${state.posJumpRepairedCount}회</span>` : '';
+      document.getElementById('rangeStatus').innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${jumpTxt}`;
 
       updateQualityBadges();
     }
@@ -1373,7 +1448,8 @@
       const scaleCm = state.metersPerPixel ? (state.metersPerPixel * 100).toFixed(3) : '--';
       const lagTxt = state.accelLagMs !== null ? `${state.accelLagMs.toFixed(0)} ms 전` : '--';
       const decelTxt = `${(state.handDecelRatio * 100).toFixed(1)}%`;
-      const s3LagTxt = state.waistLagDeg !== null ? `${state.waistLagDeg.toFixed(1)}°` : '--';
+      const isManualS3 = state.manualS3LagDeg !== null;
+      const s3LagTxt = state.waistLagDeg !== null ? `${state.waistLagDeg.toFixed(1)}° (${isManualS3 ? '수동' : '자동·감점 미적용'})` : '--';
       const lagRelTxt = state.lagReleaseDeg !== null ? `${state.lagReleaseDeg.toFixed(1)}°` : '--';
       document.getElementById('detailContent').innerHTML = `
         <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -1383,13 +1459,15 @@
           <div><span class="text-slate-500">투영 보정 계수:</span> <strong>× ${projFactor.toFixed(2)}</strong></div>
           <div><span class="text-slate-500">영상 FPS:</span> <strong>${state.rawDetectedFps === null ? '확인 불가 (30fps 가정)' : `${state.rawDetectedFps.toFixed(1)} fps`}</strong></div>
           <div><span class="text-slate-500">60fps 기준 보정:</span> <strong>${state.fpsCorrectionFactor.toFixed(3)}x</strong></div>
+          <div class="col-span-2"><span class="text-slate-500">랜드마크 엔진:</span> <strong>${getPoseModeLabel()}</strong> · <span class="text-slate-500">좌표 점프 보정:</span> <strong>${state.posJumpRepairedCount}회</strong></div>
         </div>
         <div class="space-y-1.5 pt-1">
           <div class="flex justify-between"><span>피크 손 속도</span><strong class="font-mono">${m.handSpeedMs.toFixed(2)} m/s</strong></div>
           <div class="flex justify-between"><span>헤드 속도 비율 (headSpeedRatio)</span><strong class="font-mono">× ${m.headSpeedRatio.toFixed(2)}</strong></div>
           <div class="flex justify-between"><span>선수 신장 보정 계수 (기준 175cm)</span><strong class="font-mono">× ${m.heightRatioFactor.toFixed(3)}</strong></div>
           <div class="flex justify-between"><span>피크 가속 지연 / 손 감속률</span><strong class="font-mono">${lagTxt} / ${decelTxt}</strong></div>
-          <div class="flex justify-between ${state.waistLagDeg !== null && state.waistLagDeg > 90 ? 'text-rose-600' : 'text-slate-700'}"><span>허리(S3) 팔 내각</span><strong class="font-mono">${s3LagTxt}</strong></div>
+          <div class="flex justify-between ${isManualS3 && state.waistLagDeg !== null && state.waistLagDeg > 90 ? 'text-rose-600' : 'text-slate-700'}"><span>허리(S3) 팔 내각</span><strong class="font-mono">${s3LagTxt}</strong></div>
+          <div class="flex justify-between"><span>S3 감점 계수 (수동 90° 초과 시)</span><strong class="font-mono">× ${m.s3Penalty.toFixed(3)}</strong></div>
           <div class="flex justify-between text-emerald-700"><span>허리(S3)→임팩트 래그 해제량</span><strong class="font-mono">${lagRelTxt}</strong></div>
           <div class="flex justify-between"><span>추정 헤드 스피드</span><strong class="font-mono">${m.clubHeadSpeedMs.toFixed(2)} m/s (${(m.clubHeadSpeedMs * 2.23694).toFixed(1)} mph)</strong></div>
           <div class="flex justify-between"><span>스매시 팩터 (Smash Factor)</span><strong class="font-mono">× ${m.smashFactor.toFixed(2)}</strong></div>
@@ -1411,24 +1489,19 @@
       const infoBar = document.getElementById('fpsInfoBar');
       const fpsText = document.getElementById('detectedFpsText');
       const corrText = document.getElementById('fpsCorrectionText');
-      const is60Mode = getSelectedPoseMode() === 2;
       state.rawDetectedFps = Number.isFinite(fps) && fps > 0 ? fps : null;
       fps = state.rawDetectedFps === null ? 30 : state.rawDetectedFps;
+
       let snappedFps = fps;
-      if (is60Mode) {
-        if (fps >= 42) snappedFps = 60;
-        else if (fps >= 26) snappedFps = 30;
-      } else {
-        snappedFps = (fps >= 26) ? 30 : fps;
-      }
+      if (fps >= 42) snappedFps = 60;
+      else if (fps >= 26) snappedFps = 30;
       state.detectedFps = snappedFps;
-      if (is60Mode) {
-        state.fpsCorrectionFactor = snappedFps >= 58 ? 1.00 : (snappedFps >= 28 ? 1.24 : 1.28);
-      } else {
-        state.fpsCorrectionFactor = (snappedFps >= 28) ? 1.24 : 1.28;
-      }
+
+      // 실제 감지 FPS 기준으로 보정 계수 산정 (Full/Heavy 전환 시에도 60fps 영상은 1.000x 유지)
+      state.fpsCorrectionFactor = snappedFps >= 58 ? 1.00 : (snappedFps >= 28 ? 1.24 : 1.28);
+
       if (infoBar && fpsText && corrText) {
-        const modeLabel = is60Mode ? '60fps 기준' : '30fps 기준';
+        const modeLabel = snappedFps >= 58 ? '60fps 기준' : '30fps 기준';
         fpsText.textContent = state.rawDetectedFps === null ? '확인 불가 (30fps 가정)' : `${snappedFps.toFixed(1)} fps [${modeLabel}]` + (Math.abs(snappedFps - fps) >= 2 ? ` (원시 ${fps.toFixed(1)})` : '');
         corrText.textContent = `${state.fpsCorrectionFactor.toFixed(3)}x`;
         infoBar.classList.remove('hidden');
@@ -1523,8 +1596,9 @@
       if (!state.isAnalyzing) {
         const fps = await estimateVideoFps(video);
         if (loadGeneration !== videoLoadGeneration) return;
+        // 60fps 영상도 안정성이 검증된 Full(1)을 기본값으로 두고, 필요 시 사용자가 Heavy(2)로 전환
         const engineSelect = document.getElementById('poseEngineSelect');
-        if (engineSelect) { engineSelect.value = fps >= 42 ? '2' : '1'; initPose(); }
+        if (engineSelect) { engineSelect.value = '1'; initPose(); }
         updateFpsUI(fps);
       }
     });
