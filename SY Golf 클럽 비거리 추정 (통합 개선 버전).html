@@ -47,6 +47,19 @@
       pointer-events: auto;
       cursor: crosshair;
     }
+    .quality-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.125rem 0.5rem;
+      border: 1px solid;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .quality-good { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .quality-warn { background: #fff7ed; color: #9a3412; border-color: #fdba74; }
+    .quality-bad { background: #fff1f2; color: #be123c; border-color: #fda4af; }
+    .quality-unknown { background: #f8fafc; color: #475569; border-color: #e2e8f0; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -236,8 +249,6 @@
         <div id="rangeStatus" class="text-[11px] text-slate-500">
           수동 구간: 자동 탐색 (필요 시 영상 이동 후 <strong>탑 설정</strong> / <strong>임팩트 설정</strong> 클릭)
         </div>
-        <div id="framingWarningBanner" class="hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="alert"></div>
-        <div id="fpsWarningBanner" class="hidden rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"></div>
         <div id="fpsInfoBar" class="text-[11px] text-slate-500 hidden">
           감지된 영상 FPS: <strong id="detectedFpsText" class="text-slate-800">--</strong> · 60fps 기준 보정 계수: <strong id="fpsCorrectionText" class="text-emerald-700">1.00x</strong>
         </div>
@@ -245,14 +256,21 @@
 
       <!-- Speed Graph Card -->
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-bold text-slate-900">양손 중심점 속도 그래프 (m/s)</h2>
-            <span id="signalQualityBadge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border"></span>
           </div>
           <span class="text-[11px] text-slate-500">Zero-Phase 양방향 필터 · 그래프 클릭 시 영상 이동</span>
         </div>
-        <div id="signalQualityAlert" class="hidden rounded-xl border px-3 py-2 text-xs font-medium"></div>
+        <div id="qualityBadges" class="hidden flex flex-wrap items-center gap-1.5" aria-label="분석 품질">
+          <span id="graphQualityBadge"></span>
+          <span id="videoQualityBadge"></span>
+          <span id="fpsQualityBadge"></span>
+        </div>
+        <details id="qualityDetails" class="hidden text-xs text-slate-600">
+          <summary class="cursor-pointer font-semibold">주의 사항 보기</summary>
+          <div id="qualityDetailsText" class="mt-1 whitespace-pre-line"></div>
+        </details>
         <div class="w-full h-56 relative">
           <canvas id="speedGraph" class="w-full h-full block rounded-lg border border-slate-200 cursor-pointer"></canvas>
         </div>
@@ -335,7 +353,7 @@
       activeSeekTime: null,
       minCentralSpan: 1 / 240,
       detectedFps: 60,
-      rawDetectedFps: 60,
+      rawDetectedFps: null,
       fpsCorrectionFactor: 1.0
     };
 
@@ -583,17 +601,17 @@
 
       if (resetVideoMetadata) {
         state.detectedFps = 60;
-        state.rawDetectedFps = 60;
+        state.rawDetectedFps = null;
         state.fpsCorrectionFactor = 1.0;
         document.getElementById('fpsInfoBar').classList.add('hidden');
-        document.getElementById('fpsWarningBanner').classList.add('hidden');
       }
 
       const scaleEl = document.getElementById('scaleCmPerPx');
       if (scaleEl) scaleEl.value = '';
-      document.getElementById('framingWarningBanner').classList.add('hidden');
-      document.getElementById('signalQualityBadge').classList.add('hidden');
-      document.getElementById('signalQualityAlert').classList.add('hidden');
+      document.getElementById('qualityBadges').classList.add('hidden');
+      const qualityDetails = document.getElementById('qualityDetails');
+      qualityDetails.classList.add('hidden');
+      qualityDetails.open = false;
       document.getElementById('liveHandSpeed').textContent = '0.00 m/s';
       overlay.classList.remove('picking');
       overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
@@ -1055,35 +1073,10 @@
         reasons.push(`피크 폭이 좁음(반치폭 ${fwhmFrames}프레임)`);
       }
 
-      // 휴대폰 버전(v1.4)과 동일한 FPS/해상도 품질 검증
-      const rawFps = Number.isFinite(state.rawDetectedFps) ? state.rawDetectedFps : state.detectedFps;
-      if (Number.isFinite(rawFps) && rawFps > 0) {
-        const nearestDiff = Math.min(Math.abs(rawFps - 30), Math.abs(rawFps - 60));
-        if (nearestDiff >= 1.0) {
-          if (level === 'good') level = 'warn';
-          reasons.push(`비표준 프레임 레이트(감지 ${rawFps.toFixed(1)}fps · 30/60fps 기준 오차 ≥1fps)`);
-        }
-      }
-
-      const vw = video.videoWidth || 0;
-      const vh = video.videoHeight || 0;
-      if (vw > 0 && vh > 0) {
-        if (Math.min(vw, vh) < 480 || Math.max(vw, vh) < 720) {
-          if (level === 'good') level = 'warn';
-          reasons.push(`저화질 영상(${vw}×${vh} · 손목 인식 오차 가능)`);
-        }
-      }
-
-      if (state.framingQuality && state.framingQuality.reasons.length > 0) {
-        if (level === 'good') level = 'warn';
-        reasons.push(...state.framingQuality.reasons);
-      }
-
       state.signalQuality = { level, reasons, dropCount, majorPeakCount, fwhmFrames };
     }
 
     function evaluateVideoFraming() {
-      const banner = document.getElementById('framingWarningBanner');
       const samples = state.bodyFrameRatioSamples
         .filter(ratio => Number.isFinite(ratio) && ratio > 0)
         .sort((a, b) => a - b);
@@ -1107,12 +1100,67 @@
       }
 
       state.framingQuality = { medianRatio, reasons };
-      if (banner) {
-        banner.classList.toggle('hidden', reasons.length === 0);
-        banner.textContent = reasons.length > 0
-          ? `⚠️ 촬영 비율 주의: ${reasons.join(', ')}. 카메라 거리를 조정해 인물이 화면 높이의 약 35~65%를 차지하도록 재촬영해 주세요.`
-          : '';
+    }
+
+    function getQualityBadges(graph, framing, width, height, fps) {
+      const graphQuality = graph || { level: 'unknown', reasons: ['그래프를 확인할 수 없습니다.'] };
+      const videoQuality = { level: 'unknown', reasons: [] };
+      if (width > 0 && height > 0) {
+        const shortSide = Math.min(width, height), longSide = Math.max(width, height);
+        videoQuality.level = shortSide < 360 || longSide < 640 ? 'bad'
+          : shortSide < 480 || longSide < 720 ? 'warn' : 'good';
+        if (videoQuality.level !== 'good') videoQuality.reasons.push('영상 크기가 작아 손목 인식 오차가 커질 수 있습니다.');
+      } else {
+        videoQuality.reasons.push('영상 크기를 확인할 수 없습니다.');
       }
+      if (framing && framing.reasons.length) {
+        if (videoQuality.level === 'good' || videoQuality.level === 'unknown') videoQuality.level = 'warn';
+        videoQuality.reasons.push(...framing.reasons);
+        videoQuality.reasons.push('인물이 화면 높이의 약 35~65%를 차지하도록 촬영해 주세요.');
+      }
+
+      const fpsQuality = { level: 'unknown', reasons: [] };
+      if (Number.isFinite(fps) && fps > 0) {
+        const nearestDiff = Math.min(Math.abs(fps - 30), Math.abs(fps - 60));
+        fpsQuality.level = fps < 26 ? 'bad' : nearestDiff >= 1 ? 'warn' : 'good';
+        if (fpsQuality.level === 'bad') fpsQuality.reasons.push('FPS가 낮아 빠른 움직임의 측정 오차가 커질 수 있습니다.');
+        else if (fpsQuality.level === 'warn') fpsQuality.reasons.push('감지된 FPS가 30 또는 60fps 기준과 다릅니다.');
+      } else {
+        fpsQuality.reasons.push('FPS를 확인할 수 없어 30fps를 기준으로 분석합니다.');
+      }
+      return { graph: graphQuality, video: videoQuality, fps: fpsQuality };
+    }
+
+    function updateQualityBadges() {
+      const container = document.getElementById('qualityBadges');
+      const details = document.getElementById('qualityDetails');
+      if (!state.framingQuality && !(state.peakHandSpeedMs > 0 && state.signalQuality)) {
+        container.classList.add('hidden');
+        details.classList.add('hidden');
+        return;
+      }
+      const width = video.videoWidth, height = video.videoHeight, fps = state.rawDetectedFps;
+      const graph = state.peakHandSpeedMs > 0 ? state.signalQuality : null;
+      const quality = getQualityBadges(graph, state.framingQuality, width, height, fps);
+      const labels = { good: '양호', warn: '주의', bad: '낮음', unknown: '확인 불가' };
+      const entries = [
+        ['graphQualityBadge', '그래프', quality.graph, ''],
+        ['videoQualityBadge', '영상 크기/구도', quality.video, width > 0 && height > 0 ? ` · ${width}×${height}` : ''],
+        ['fpsQualityBadge', 'FPS', quality.fps, Number.isFinite(fps) && fps > 0 ? ` · ${fps.toFixed(1)}` : '']
+      ];
+      const messages = [];
+      for (const [id, name, result, value] of entries) {
+        const badge = document.getElementById(id);
+        badge.className = `quality-badge quality-${result.level}`;
+        badge.textContent = `${name}: ${labels[result.level]}${value}`;
+        if (result.reasons.length) messages.push(`${name}: ${result.reasons.join(' · ')}`);
+      }
+      if (quality.graph.level === 'bad' || quality.graph.level === 'warn') {
+        messages.push('탑/임팩트 구간과 손목 가림을 확인해 주세요.');
+      }
+      container.classList.remove('hidden');
+      details.classList.toggle('hidden', messages.length === 0);
+      document.getElementById('qualityDetailsText').textContent = messages.join('\n');
     }
 
     function detectAndSetAutoTop(seekVideo = true) {
@@ -1248,34 +1296,7 @@
       const manualHintTxt = state.manualS3LagDeg === null ? ` · <span class="text-slate-400">래깅 가산: S3 수동 측정 시 적용</span>` : '';
       document.getElementById('rangeStatus').innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${manualHintTxt}`;
 
-      const badge = document.getElementById('signalQualityBadge');
-      const alertBox = document.getElementById('signalQualityAlert');
-      if (badge && alertBox) {
-        if (state.peakHandSpeedMs > 0 && state.signalQuality) {
-          const { level, reasons } = state.signalQuality;
-          badge.classList.remove('hidden');
-          if (level === 'good') {
-            badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200';
-            badge.textContent = '🟢 신뢰도 높음';
-            alertBox.classList.add('hidden');
-          } else if (level === 'warn') {
-            badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-amber-50 text-amber-800 border-amber-300';
-            badge.textContent = '🟡 신뢰도 주의';
-            alertBox.className = 'rounded-xl border px-3 py-2 text-xs font-medium bg-amber-50 border-amber-200 text-amber-800';
-            alertBox.textContent = `⚠️ 주의: ${reasons.join(', ')}. 탑/임팩트 구간을 확인해 주세요.`;
-            alertBox.classList.remove('hidden');
-          } else {
-            badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-rose-50 text-rose-700 border-rose-300';
-            badge.textContent = '🔴 신뢰도 낮음';
-            alertBox.className = 'rounded-xl border px-3 py-2 text-xs font-medium bg-rose-50 border-rose-200 text-rose-700';
-            alertBox.textContent = `🚨 비정상 그래프 감지: ${reasons.join(', ')}. 손목 가림/포즈 튐으로 비거리 오차가 클 수 있으니 정면(Face On) 영상 또는 재촬영을 권장합니다.`;
-            alertBox.classList.remove('hidden');
-          }
-        } else {
-          badge.classList.add('hidden');
-          alertBox.classList.add('hidden');
-        }
-      }
+      updateQualityBadges();
     }
 
     function drawGraph(currentTime = 0) {
@@ -1360,7 +1381,7 @@
           <div><span class="text-slate-500">스케일:</span> <strong>${scaleCm} cm/px</strong></div>
           <div><span class="text-slate-500">촬영 각도:</span> <strong>${viewLabel}</strong></div>
           <div><span class="text-slate-500">투영 보정 계수:</span> <strong>× ${projFactor.toFixed(2)}</strong></div>
-          <div><span class="text-slate-500">감지된 영상 FPS:</span> <strong>${state.detectedFps.toFixed(1)} fps</strong></div>
+          <div><span class="text-slate-500">영상 FPS:</span> <strong>${state.rawDetectedFps === null ? '확인 불가 (30fps 가정)' : `${state.rawDetectedFps.toFixed(1)} fps`}</strong></div>
           <div><span class="text-slate-500">60fps 기준 보정:</span> <strong>${state.fpsCorrectionFactor.toFixed(3)}x</strong></div>
         </div>
         <div class="space-y-1.5 pt-1">
@@ -1388,11 +1409,11 @@
 
     function updateFpsUI(fps) {
       const infoBar = document.getElementById('fpsInfoBar');
-      const warnBanner = document.getElementById('fpsWarningBanner');
       const fpsText = document.getElementById('detectedFpsText');
       const corrText = document.getElementById('fpsCorrectionText');
       const is60Mode = getSelectedPoseMode() === 2;
-      state.rawDetectedFps = fps;
+      state.rawDetectedFps = Number.isFinite(fps) && fps > 0 ? fps : null;
+      fps = state.rawDetectedFps === null ? 30 : state.rawDetectedFps;
       let snappedFps = fps;
       if (is60Mode) {
         if (fps >= 42) snappedFps = 60;
@@ -1408,25 +1429,25 @@
       }
       if (infoBar && fpsText && corrText) {
         const modeLabel = is60Mode ? '60fps 기준' : '30fps 기준';
-        fpsText.textContent = `${snappedFps.toFixed(1)} fps [${modeLabel}]` + (Math.abs(snappedFps - fps) >= 2 ? ` (원시 ${fps.toFixed(1)})` : '');
+        fpsText.textContent = state.rawDetectedFps === null ? '확인 불가 (30fps 가정)' : `${snappedFps.toFixed(1)} fps [${modeLabel}]` + (Math.abs(snappedFps - fps) >= 2 ? ` (원시 ${fps.toFixed(1)})` : '');
         corrText.textContent = `${state.fpsCorrectionFactor.toFixed(3)}x`;
         infoBar.classList.remove('hidden');
       }
-      if (warnBanner) warnBanner.classList.toggle('hidden', snappedFps >= 30);
+      updateQualityBadges();
     }
 
     async function estimateVideoFps(videoEl) {
       return new Promise((resolve) => {
-        if (!videoEl.requestVideoFrameCallback || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) { resolve(30); return; }
+        if (!videoEl.requestVideoFrameCallback || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) { resolve(null); return; }
         const deltas = [];
         let lastTime = null, frames = 0;
         const prevTime = videoEl.currentTime;
         const finish = () => {
           videoEl.pause(); videoEl.currentTime = prevTime;
-          if (deltas.length < 3) { resolve(30); return; }
+          if (deltas.length < 3) { resolve(null); return; }
           deltas.sort((a, b) => a - b);
           const d = deltas[Math.max(0, Math.floor(deltas.length * 0.1))];
-          resolve(d > 0 ? Math.min(240, Math.max(5, 1 / d)) : 30);
+          resolve(d > 0 ? Math.min(240, Math.max(5, 1 / d)) : null);
         };
         const timeout = setTimeout(finish, 2400);
         const onFrame = (now, meta) => {
@@ -1437,7 +1458,7 @@
           else videoEl.requestVideoFrameCallback(onFrame);
         };
         videoEl.requestVideoFrameCallback(onFrame);
-        videoEl.play().catch(() => { clearTimeout(timeout); resolve(30); });
+        videoEl.play().catch(() => { clearTimeout(timeout); resolve(null); });
       });
     }
 
@@ -1559,7 +1580,7 @@
     document.getElementById('btnOpenDetail').addEventListener('click', openDetailModal);
     document.getElementById('btnCloseDetail').addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
     document.getElementById('btnCloseDetailBottom').addEventListener('click', () => document.getElementById('detailModal').classList.add('hidden'));
-    document.getElementById('poseEngineSelect').addEventListener('change', () => { initPose(); updateFpsUI(state.detectedFps || 30); });
+    document.getElementById('poseEngineSelect').addEventListener('change', () => { initPose(); updateFpsUI(state.rawDetectedFps); });
 
     window.addEventListener('resize', () => drawGraph(video.currentTime || 0));
     window.addEventListener('load', () => { initPose(); drawGraph(0); });
