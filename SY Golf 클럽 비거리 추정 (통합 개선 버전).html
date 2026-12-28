@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Golf 클럽 비거리 추정 Ver 26.1227-f-ad-v2</title>
+  <title>SY Golf 클럽 비거리 추정 Ver 26.1228-m-bell-v6</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Pose -->
@@ -76,7 +76,7 @@
         <div class="truncate">
           <h1 class="flex items-baseline gap-2 text-base sm:text-lg font-bold tracking-tight truncate">
             <span>SY Golf 클럽 비거리 추정</span>
-            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1227-f-ad-v2</span>
+            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1228-m-bell-v6</span>
           </h1>
         </div>
       </div>
@@ -165,7 +165,7 @@
         </div>
       </section>
 
-      <!-- 2. Main Unified Result Card (Single Source of Truth) -->
+      <!-- 2. Main Unified Result Card -->
       <section id="speedBasedResult" class="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 text-white shadow-md space-y-4">
         <div class="flex items-center justify-between">
           <div>
@@ -236,20 +236,20 @@
           <div class="flex flex-wrap items-center gap-2">
             <button id="btnPrevFrame" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 transition">◀ 이전 프레임</button>
             <button id="btnNextFrame" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 transition">다음 프레임 ▶</button>
-            <button id="btnAutoTop" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">탑 자동 설정</button>
-            <button id="btnSetTop" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 font-semibold text-sky-700 border border-sky-200 transition">탑 설정</button>
-            <button id="btnAutoImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">임팩트 자동 설정</button>
-            <button id="btnSetImpact" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 font-semibold text-rose-700 border border-rose-200 transition">임팩트 설정</button>
+            <button id="btnAutoTop" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">구간시작 자동 설정</button>
+            <button id="btnSetTop" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 font-semibold text-sky-700 border border-sky-200 transition">구간시작 설정</button>
+            <button id="btnAutoImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">구간종료 자동 설정</button>
+            <button id="btnSetImpact" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 font-semibold text-rose-700 border border-rose-200 transition">구간종료 설정</button>
             <button id="btnPickS3" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800 border border-amber-300 transition">S3 3점 각도 측정</button>
             <button id="btnResetRange" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-600 transition">구간 초기화</button>
-            <button id="btnJumpImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">임팩트 이동</button>
+            <button id="btnJumpImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">구간종료 이동</button>
           </div>
           <div class="font-mono text-slate-600">
             현재 시점 손 속도: <strong id="liveHandSpeed" class="text-slate-900">0.00 m/s</strong>
           </div>
         </div>
         <div id="rangeStatus" class="text-[11px] text-slate-500">
-          수동 구간: 자동 탐색 (필요 시 영상 이동 후 <strong>탑 설정</strong> / <strong>임팩트 설정</strong> 클릭)
+          수동 구간: 자동 탐색 (필요 시 영상 이동 후 <strong>구간시작 설정</strong> / <strong>구간종료 설정</strong> 클릭)
         </div>
         <div id="fpsInfoBar" class="text-[11px] text-slate-500 hidden">
           감지된 영상 FPS: <strong id="detectedFpsText" class="text-slate-800">--</strong> · 60fps 기준 보정 계수: <strong id="fpsCorrectionText" class="text-emerald-700">1.00x</strong>
@@ -261,8 +261,9 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-bold text-slate-900">양손 중심점 속도 그래프 (m/s)</h2>
+            <button id="btnReformGaussian" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">추정오류제거</button>
           </div>
-          <span class="text-[11px] text-slate-500">좌표 점프 차단 + Zero-Phase 필터 · 그래프 클릭 시 영상 이동</span>
+          <span class="text-[11px] text-slate-500">좌표 점프 차단 + M자 협곡 벨(Bell) 복원 · 그래프 클릭 시 영상 이동</span>
         </div>
         <div id="qualityBadges" class="hidden flex flex-wrap items-center gap-1.5" aria-label="분석 품질">
           <span id="graphQualityBadge"></span>
@@ -275,6 +276,7 @@
         </details>
         <div class="w-full h-56 relative">
           <canvas id="speedGraph" class="w-full h-full block rounded-lg border border-slate-200 cursor-pointer"></canvas>
+          <div id="graphHoverTooltip" class="hidden pointer-events-none absolute z-10 px-2.5 py-1.5 rounded-lg bg-slate-900/90 text-white text-[11px] font-semibold shadow-lg whitespace-nowrap border border-slate-700"></div>
         </div>
       </div>
 
@@ -323,7 +325,16 @@
       leftArmAnglesDeg: [],
       rightArmAnglesDeg: [],
       lagAnglesDeg: [],
+      rawSpeedCurveMs: [],
       speedMs: [],
+      effectiveSpeedMs: [],
+      bellCurveSpeedMs: null,
+      bellCurveRangeKey: null,
+      gaussianReformed: false,
+      manualSelectedSpeedMs: null,
+      manualSelectedIdx: -1,
+      hoverGraphIdx: -1,
+      mCanyonRepairedCount: 0,
       accelMs2: [],
       metersPerPixel: null,
       isManualScale: false,
@@ -441,6 +452,117 @@
         }
       }
       return { xs, ys, repairedCount };
+    }
+
+    // 백스윙 탑~임팩트 구간 내 M자형 협곡(두 피크 사이 급락)을 벨(Bell) 모양 곡선으로 복원
+    function repairMCanyonWithBellCurve(speedArr, sIdx, eIdx) {
+      const out = [...speedArr];
+      let repairedCount = 0;
+      if (eIdx - sIdx < 4) return { curve: out, repairedCount };
+
+      let rangeMax = 0;
+      for (let i = sIdx; i <= eIdx; i++) {
+        if ((out[i] || 0) > rangeMax) rangeMax = out[i];
+      }
+      if (rangeMax < 2.0) return { curve: out, repairedCount };
+
+      const peakThreshold = Math.max(0.8, rangeMax * 0.20);
+      const localPeaks = [];
+      for (let i = sIdx + 1; i < eIdx; i++) {
+        const prev = out[i - 1] || 0;
+        const curr = out[i] || 0;
+        const next = out[i + 1] || 0;
+        if (curr >= prev && curr >= next && curr >= peakThreshold) {
+          const last = localPeaks[localPeaks.length - 1];
+          if (!last || i - last.idx >= 2) {
+            localPeaks.push({ idx: i, val: curr });
+          } else if (curr > last.val) {
+            localPeaks[localPeaks.length - 1] = { idx: i, val: curr };
+          }
+        }
+      }
+
+      if (localPeaks.length < 2) return { curve: out, repairedCount };
+
+      // 작은 봉우리~큰 봉우리를 모두 포함하는 상위 포락선(Upper Envelope) + 벨 곡선 연결
+      for (let p = 0; p < localPeaks.length - 1; p++) {
+        const p1 = localPeaks[p];
+        const p2 = localPeaks[p + 1];
+        if (p2.idx - p1.idx < 2) continue;
+
+        let valleyMin = Infinity;
+        for (let k = p1.idx + 1; k < p2.idx; k++) {
+          if (out[k] < valleyMin) valleyMin = out[k];
+        }
+        const lowerPeak = Math.min(p1.val, p2.val);
+        const higherPeak = Math.max(p1.val, p2.val);
+
+        if (valleyMin < lowerPeak * 0.88) {
+          const span = p2.idx - p1.idx;
+          const depthRatio = Math.max(0, (lowerPeak - valleyMin) / Math.max(0.1, lowerPeak));
+          const bellLift = Math.min(higherPeak * 0.12, lowerPeak * 0.03 + lowerPeak * 0.07 * depthRatio);
+
+          for (let k = p1.idx + 1; k < p2.idx; k++) {
+            const u = (k - p1.idx) / span; // 0 ~ 1
+            const baseVal = p1.val + (p2.val - p1.val) * u;
+            const bellArch = bellLift * (1 - Math.cos(2 * Math.PI * u)) * 0.5;
+            const candidate = baseVal + bellArch;
+            if (candidate > out[k]) {
+              out[k] = candidate;
+            }
+          }
+          repairedCount++;
+        }
+      }
+
+      return { curve: out, repairedCount };
+    }
+
+    // 수동 선택된 두 구간 [sIdx, eIdx] 사이의 불규칙한 봉우리를 단일 가우시안(Gaussian) 속도 곡선으로 리포밍
+    function reformRangeToGaussian(speedArr, sIdx, eIdx) {
+      const n = speedArr.length;
+      const out = [...speedArr];
+      if (eIdx - sIdx < 2 || n < 3) return { curve: out, peakIdx: sIdx, peakVal: out[sIdx] || 0 };
+
+      let maxVal = 0;
+      let maxIdx = Math.round((sIdx + eIdx) / 2);
+      const vals = [];
+      for (let i = sIdx; i <= eIdx; i++) {
+        const v = Number.isFinite(out[i]) ? out[i] : 0;
+        vals.push({ idx: i, v });
+        if (v > maxVal) {
+          maxVal = v;
+          maxIdx = i;
+        }
+      }
+
+      // 양 끝 경계값(baseline)과 중심(mu), 표준편차(sigma) 계산
+      const baseLeft = Number.isFinite(out[sIdx]) ? out[sIdx] : 0;
+      const baseRight = Number.isFinite(out[eIdx]) ? out[eIdx] : 0;
+      const baseline = Math.min(baseLeft, baseRight);
+      const span = eIdx - sIdx;
+
+      // 가중 평균으로 에너지 중심(mu) 산출
+      let wSum = 0;
+      let muNum = 0;
+      for (const item of vals) {
+        const w = Math.max(0, item.v - baseline);
+        wSum += w;
+        muNum += item.idx * w;
+      }
+      const mu = wSum > 1e-6 ? (muNum / wSum) : (sIdx + span * 0.5);
+      // 구간 폭에 맞는 자연스러운 단일 가우시안 폭(sigma)
+      const sigma = Math.max(1.2, span * 0.28);
+      const amp = Math.max(0, maxVal - baseline);
+
+      for (let i = sIdx; i <= eIdx; i++) {
+        const g = Math.exp(-0.5 * Math.pow((i - mu) / sigma, 2));
+        out[i] = baseline + amp * g;
+      }
+
+      // 경계부 연결이 매끄럽도록 양 끝점을 원래 값과 블렌딩하지 않고 가우시안 피크는 정확히 보존
+      const peakIdx = Math.max(sIdx, Math.min(eIdx, Math.round(mu)));
+      return { curve: out, peakIdx, peakVal: out[peakIdx] };
     }
 
     function detectShaftAngleFromROI(videoEl, wx, wy, sx, sy) {
@@ -604,7 +726,16 @@
       state.leftArmAnglesDeg = [];
       state.rightArmAnglesDeg = [];
       state.lagAnglesDeg = [];
+      state.rawSpeedCurveMs = [];
       state.speedMs = [];
+      state.effectiveSpeedMs = [];
+      state.bellCurveSpeedMs = null;
+      state.bellCurveRangeKey = null;
+      state.gaussianReformed = false;
+      state.manualSelectedSpeedMs = null;
+      state.manualSelectedIdx = -1;
+      state.hoverGraphIdx = -1;
+      state.mCanyonRepairedCount = 0;
       state.accelMs2 = [];
       state.metersPerPixel = null;
       state.isManualScale = false;
@@ -831,7 +962,7 @@
         drawGraph(state.impactIdx >= 0 ? state.frameTimes[state.impactIdx] : 0);
         if (state.impactIdx >= 0) video.currentTime = state.frameTimes[state.impactIdx];
         statusBadge.textContent = '분석 완료';
-        showToast('정밀 분석 및 탑~임팩트 자동 구간 설정이 완료되었습니다.', 'success');
+        showToast('정밀 분석 및 구간시작~구간종료 자동 설정이 완료되었습니다.', 'success');
       } catch (err) {
         console.error(err);
         showToast('분석 중 오류가 발생했습니다: ' + err.message, 'error');
@@ -909,16 +1040,10 @@
         i++;
       }
 
-      // 3) median-3 복구(단일 프레임 랜드마크 튐 차단) + EMA 0.85(피크 감쇠 최소화)
+      // 3) median-3 복구 + EMA 0.85 (원본 속도 곡선 보존)
       const med = zeroPhaseMedian(repairedSpeed, 3);
-      state.speedMs = zeroPhaseEMA(med, 0.85);
-
-      const rawAccel = new Array(n).fill(0);
-      for (let idx = 1; idx < n - 1; idx++) {
-        const dt = Math.max(state.minCentralSpan, state.frameTimes[idx + 1] - state.frameTimes[idx - 1]);
-        rawAccel[idx] = (state.speedMs[idx + 1] - state.speedMs[idx - 1]) / dt;
-      }
-      state.accelMs2 = zeroPhaseEMA(zeroPhaseMedian(rawAccel, 3), 0.4);
+      const baseSpeedCurve = zeroPhaseEMA(med, 0.85);
+      state.rawSpeedCurveMs = [...baseSpeedCurve];
 
       const findNearestIdx = (targetT) => {
         let best = 0, bestDiff = Infinity;
@@ -934,8 +1059,37 @@
       const sIdx = Math.max(0, Math.min(n - 1, startIdx));
       const eIdx = Math.max(sIdx, Math.min(n - 1, endIdx));
 
+      // 4) 백스윙 탑~임팩트 구간 내 M자형 협곡 감지 시 두 피크 사이를 벨(Bell) 모양으로 연결하고 state에 그대로 유지(keep)
+      const rangeKey = `${sIdx}_${eIdx}`;
+      let effectiveCurve;
+      if (state.bellCurveSpeedMs && state.bellCurveRangeKey === rangeKey && state.bellCurveSpeedMs.length === n) {
+        effectiveCurve = [...state.bellCurveSpeedMs];
+      } else {
+        const bellResult = repairMCanyonWithBellCurve(baseSpeedCurve, sIdx, eIdx);
+        effectiveCurve = [...bellResult.curve];
+        state.mCanyonRepairedCount = bellResult.repairedCount;
+        if (bellResult.repairedCount > 0 || state.manualTopTime !== null || state.manualImpactTime !== null) {
+          state.bellCurveSpeedMs = [...effectiveCurve];
+          state.bellCurveRangeKey = rangeKey;
+        } else {
+          state.bellCurveSpeedMs = null;
+          state.bellCurveRangeKey = null;
+        }
+      }
+      state.effectiveSpeedMs = [...effectiveCurve];
+      state.speedMs = [...effectiveCurve];
+
+      const rawAccel = new Array(n).fill(0);
+      for (let idx = 1; idx < n - 1; idx++) {
+        const dt = Math.max(state.minCentralSpan, state.frameTimes[idx + 1] - state.frameTimes[idx - 1]);
+        rawAccel[idx] = (state.speedMs[idx + 1] - state.speedMs[idx - 1]) / dt;
+      }
+      state.accelMs2 = zeroPhaseEMA(zeroPhaseMedian(rawAccel, 3), 0.4);
+
+      // 5) 유지(keep)된 수정 곡선(state.effectiveSpeedMs)의 구간 [sIdx, eIdx] 내 최대값을 최대 손속도/비거리 기준으로 산출
+      const peakSource = (state.effectiveSpeedMs && state.effectiveSpeedMs.length === n) ? state.effectiveSpeedMs : state.speedMs;
       let peakIdx = sIdx, peakSpeed = 0;
-      if (state.manualImpactTime === null) {
+      if (state.manualImpactTime === null && state.mCanyonRepairedCount === 0) {
         let maxHandY = -Infinity;
         for (let idx = sIdx; idx <= eIdx; idx++) {
           const hy = state.handPositionsPx[idx]?.y;
@@ -944,15 +1098,15 @@
         const impactZoneY = Number.isFinite(maxHandY) && maxHandY > 0 ? maxHandY * 0.72 : -Infinity;
         for (let idx = sIdx; idx <= eIdx; idx++) {
           const hy = state.handPositionsPx[idx]?.y;
-          if ((!Number.isFinite(hy) || hy >= impactZoneY) && state.speedMs[idx] > peakSpeed) {
-            peakSpeed = state.speedMs[idx];
+          if ((!Number.isFinite(hy) || hy >= impactZoneY) && peakSource[idx] > peakSpeed) {
+            peakSpeed = peakSource[idx];
             peakIdx = idx;
           }
         }
       }
       if (peakSpeed === 0) {
         for (let idx = sIdx; idx <= eIdx; idx++) {
-          if (state.speedMs[idx] > peakSpeed) { peakSpeed = state.speedMs[idx]; peakIdx = idx; }
+          if (peakSource[idx] > peakSpeed) { peakSpeed = peakSource[idx]; peakIdx = idx; }
         }
       }
 
@@ -961,7 +1115,12 @@
       state.rangeEndIdx = eIdx;
 
       const peakSpd = state.speedMs[peakIdx] || 0;
-      state.peakHandSpeedMs = peakSpd;
+      if (state.manualSelectedSpeedMs !== null && state.manualSelectedIdx >= 0 && state.manualSelectedIdx < n) {
+        state.peakHandSpeedMs = state.manualSelectedSpeedMs;
+        state.impactIdx = state.manualSelectedIdx;
+      } else {
+        state.peakHandSpeedMs = peakSpd;
+      }
       const angleEndIdx = (state.manualImpactTime !== null) ? eIdx : peakIdx;
 
       let aIdx = -1, maxA = -Infinity;
@@ -1027,7 +1186,6 @@
       state.waistLagDeg = Number.isFinite(waistLag) ? waistLag : null;
       state.lagReleaseDeg = (Number.isFinite(waistLag) && Number.isFinite(impLag)) ? Math.max(0, impLag - waistLag) : null;
 
-      // S3 수동 3점 측정 시에만 감점 적용 + 90~130° 연속화
       let s3Penalty = 1.0;
       if (state.manualS3LagDeg !== null && state.manualS3LagDeg > 90.0) {
         const deg = state.manualS3LagDeg;
@@ -1108,6 +1266,10 @@
 
       const reasons = [];
       let level = 'good';
+      if (state.mCanyonRepairedCount >= 1) {
+        if (level === 'good') level = 'warn';
+        reasons.push(`M자형 협곡 ${state.mCanyonRepairedCount}회 감지되어 벨(Bell) 곡선으로 부드럽게 보정됨`);
+      }
       if (majorPeakCount >= 2) {
         level = 'bad';
         reasons.push('탑~임팩트 구간 내 이중 봉우리(깊은 골짜기) 감지');
@@ -1260,7 +1422,7 @@
       computePhysicalMetrics();
       if (seekVideo) { video.pause(); video.currentTime = state.manualTopTime; }
       updateAllViews();
-      if (seekVideo) showToast(`백스윙 탑 자동 설정: ${state.manualTopTime.toFixed(2)}s`, 'success');
+      if (seekVideo) showToast(`구간시작 자동 설정: ${state.manualTopTime.toFixed(2)}s`, 'success');
       return state.manualTopTime;
     }
 
@@ -1302,7 +1464,7 @@
       if (seekVideo) { video.pause(); video.currentTime = state.manualImpactTime; }
       updateAllViews();
       drawGraph(state.manualImpactTime);
-      if (seekVideo) showToast(`임팩트 자동 설정 (피크+2프레임): ${state.manualImpactTime.toFixed(2)}s`, 'success');
+      if (seekVideo) showToast(`구간종료 자동 설정 (피크+2프레임): ${state.manualImpactTime.toFixed(2)}s`, 'success');
       return state.manualImpactTime;
     }
 
@@ -1369,7 +1531,8 @@
       const bonusTxt = state.s2s3s4RetentionBonusYd > 0 ? ` · <span class="text-sky-700 font-semibold">유지 가산: +${state.s2s3s4RetentionBonusYd.toFixed(1)} yd</span>` : '';
       const lowDiffTxt = state.lowDiffBonusYd > 0 ? ` · <span class="text-emerald-700 font-semibold">릴리스 가산: +${state.lowDiffBonusYd.toFixed(1)} yd</span>` : '';
       const jumpTxt = state.posJumpRepairedCount > 0 ? ` · <span class="text-amber-700 font-semibold">좌표 점프 보정: ${state.posJumpRepairedCount}회</span>` : '';
-      document.getElementById('rangeStatus').innerHTML = `분석 구간: <strong>탑 ${topTxt}</strong> ~ <strong>임팩트 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${jumpTxt}`;
+      const bellTxt = state.mCanyonRepairedCount > 0 ? ` · <span class="text-emerald-700 font-semibold">M자 협곡 벨 복원: ${state.mCanyonRepairedCount}회</span>` : '';
+      document.getElementById('rangeStatus').innerHTML = `분석 구간: <strong>구간시작 ${topTxt}</strong> ~ <strong>구간종료 ${impTxt}</strong>${bodyPxTxt}${s3Txt}${bonusTxt}${lowDiffTxt}${jumpTxt}${bellTxt}`;
 
       updateQualityBadges();
     }
@@ -1396,13 +1559,14 @@
       }
 
       const maxT = Math.max(0.1, state.frameTimes[state.frameTimes.length - 1] || 0.1);
-      const maxS = Math.max(1, ...state.speedMs) * 1.15;
+      const maxS = Math.max(1, ...state.speedMs, ...(state.rawSpeedCurveMs || [])) * 1.15;
 
+      const isManualRange = state.manualTopTime !== null || state.manualImpactTime !== null;
       const shadeEndIdx = state.rangeEndIdx >= 0 ? state.rangeEndIdx : state.impactIdx;
       if (state.topIdx >= 0 && shadeEndIdx >= state.topIdx) {
         const x1 = padL + (state.frameTimes[state.topIdx] / maxT) * gw;
         const x2 = padL + (state.frameTimes[shadeEndIdx] / maxT) * gw;
-        graphCtx.fillStyle = (state.manualTopTime !== null || state.manualImpactTime !== null) ? 'rgba(2, 132, 199, 0.16)' : 'rgba(16, 185, 129, 0.12)';
+        graphCtx.fillStyle = isManualRange ? 'rgba(2, 132, 199, 0.16)' : 'rgba(16, 185, 129, 0.12)';
         graphCtx.fillRect(x1, padT, Math.max(2, x2 - x1), gh);
         graphCtx.strokeStyle = 'rgba(2, 132, 199, 0.75)';
         graphCtx.lineWidth = 1.5;
@@ -1418,17 +1582,41 @@
       graphCtx.fillText(maxS.toFixed(1), padL - 6, padT + 8);
       graphCtx.fillText('0.0', padL - 6, padT + gh);
 
-      graphCtx.strokeStyle = '#059669'; graphCtx.lineWidth = 2.2; graphCtx.beginPath();
+      // 원곡선 점선 표시 (M자 협곡 복원 발생 시 OR 수동 탑/임팩트 재설정 시)
+      const showRawDashed = (state.mCanyonRepairedCount > 0 || isManualRange) &&
+                            state.rawSpeedCurveMs &&
+                            state.rawSpeedCurveMs.length === state.frameTimes.length;
+      if (showRawDashed) {
+        graphCtx.strokeStyle = 'rgba(100, 116, 139, 0.70)';
+        graphCtx.lineWidth = 1.4;
+        graphCtx.setLineDash([4, 3]);
+        graphCtx.beginPath();
+        for (let i = 0; i < state.frameTimes.length; i++) {
+          const x = padL + (state.frameTimes[i] / maxT) * gw;
+          const y = padT + gh - Math.min(gh, ((state.rawSpeedCurveMs[i] || 0) / maxS) * gh);
+          if (i === 0) graphCtx.moveTo(x, y); else graphCtx.lineTo(x, y);
+        }
+        graphCtx.stroke();
+        graphCtx.setLineDash([]);
+      }
+
+      // 업데이트된 최종 추정 곡선 (유지(keep)된 effectiveSpeedMs 기준, 진하고 굵은 실선)
+      const plotSpeeds = (state.effectiveSpeedMs && state.effectiveSpeedMs.length === state.frameTimes.length)
+        ? state.effectiveSpeedMs
+        : state.speedMs;
+      graphCtx.strokeStyle = showRawDashed ? '#047857' : '#059669';
+      graphCtx.lineWidth = showRawDashed ? 2.8 : 2.2;
+      graphCtx.beginPath();
       for (let i = 0; i < state.frameTimes.length; i++) {
         const x = padL + (state.frameTimes[i] / maxT) * gw;
-        const y = padT + gh - Math.min(gh, ((state.speedMs[i] || 0) / maxS) * gh);
+        const y = padT + gh - Math.min(gh, ((plotSpeeds[i] || 0) / maxS) * gh);
         if (i === 0) graphCtx.moveTo(x, y); else graphCtx.lineTo(x, y);
       }
       graphCtx.stroke();
 
       if (state.impactIdx >= 0 && state.impactIdx < state.frameTimes.length) {
         const px = padL + (state.frameTimes[state.impactIdx] / maxT) * gw;
-        const py = padT + gh - Math.min(gh, ((state.speedMs[state.impactIdx] || 0) / maxS) * gh);
+        const py = padT + gh - Math.min(gh, ((plotSpeeds[state.impactIdx] || 0) / maxS) * gh);
         graphCtx.fillStyle = '#ef4444'; graphCtx.beginPath(); graphCtx.arc(px, py, 5, 0, Math.PI * 2); graphCtx.fill();
       }
 
@@ -1459,7 +1647,7 @@
           <div><span class="text-slate-500">투영 보정 계수:</span> <strong>× ${projFactor.toFixed(2)}</strong></div>
           <div><span class="text-slate-500">영상 FPS:</span> <strong>${state.rawDetectedFps === null ? '확인 불가 (30fps 가정)' : `${state.rawDetectedFps.toFixed(1)} fps`}</strong></div>
           <div><span class="text-slate-500">60fps 기준 보정:</span> <strong>${state.fpsCorrectionFactor.toFixed(3)}x</strong></div>
-          <div class="col-span-2"><span class="text-slate-500">랜드마크 엔진:</span> <strong>${getPoseModeLabel()}</strong> · <span class="text-slate-500">좌표 점프 보정:</span> <strong>${state.posJumpRepairedCount}회</strong></div>
+          <div class="col-span-2"><span class="text-slate-500">랜드마크 엔진:</span> <strong>${getPoseModeLabel()}</strong> · <span class="text-slate-500">좌표 점프 보정:</span> <strong>${state.posJumpRepairedCount}회</strong> · <span class="text-slate-500">M자 협곡 벨 복원:</span> <strong>${state.mCanyonRepairedCount}회</strong></div>
         </div>
         <div class="space-y-1.5 pt-1">
           <div class="flex justify-between"><span>피크 손 속도</span><strong class="font-mono">${m.handSpeedMs.toFixed(2)} m/s</strong></div>
@@ -1497,7 +1685,6 @@
       else if (fps >= 26) snappedFps = 30;
       state.detectedFps = snappedFps;
 
-      // 실제 감지 FPS 기준으로 보정 계수 산정 (Full/Heavy 전환 시에도 60fps 영상은 1.000x 유지)
       state.fpsCorrectionFactor = snappedFps >= 58 ? 1.00 : (snappedFps >= 28 ? 1.24 : 1.28);
 
       if (infoBar && fpsText && corrText) {
@@ -1576,6 +1763,7 @@
 
     document.getElementById('btnResetRange').addEventListener('click', () => {
       state.manualTopTime = null; state.manualImpactTime = null; state.manualS3LagDeg = null;
+      state.bellCurveSpeedMs = null; state.bellCurveRangeKey = null; state.gaussianReformed = false; state.manualSelectedSpeedMs = null; state.manualSelectedIdx = -1; state.hoverGraphIdx = -1;
       state.s3PickMode = false; state.s3PickPoints = []; overlay.classList.remove('picking');
       if (state.frameTimes.length > 2) { computePhysicalMetrics(); updateAllViews(); drawGraph(video.currentTime || 0); }
       showToast('구간 및 S3 각도가 초기화되었습니다.', 'info');
@@ -1596,7 +1784,6 @@
       if (!state.isAnalyzing) {
         const fps = await estimateVideoFps(video);
         if (loadGeneration !== videoLoadGeneration) return;
-        // 60fps 영상도 안정성이 검증된 Full(1)을 기본값으로 두고, 필요 시 사용자가 Heavy(2)로 전환
         const engineSelect = document.getElementById('poseEngineSelect');
         if (engineSelect) { engineSelect.value = '1'; initPose(); }
         updateFpsUI(fps);
@@ -1638,17 +1825,123 @@
       state.manualTopTime = video.currentTime || 0;
       computePhysicalMetrics(); updateAllViews(); drawGraph(state.manualTopTime);
     });
+    document.getElementById('btnReformGaussian').addEventListener('click', () => {
+      const n = state.frameTimes.length;
+      if (n < 3) {
+        showToast('먼저 정밀 분석을 실행해 주세요.', 'info');
+        return;
+      }
+      if (state.manualTopTime === null || state.manualImpactTime === null) {
+        showToast('먼저 영상에서 [구간시작 설정]과 [구간종료 설정] 두 구간을 수동으로 선택해 주세요.', 'info');
+        return;
+      }
+      const findNearestIdx = (targetT) => {
+        let best = 0, bestDiff = Infinity;
+        for (let idx = 0; idx < n; idx++) {
+          const d = Math.abs(state.frameTimes[idx] - targetT);
+          if (d < bestDiff) { bestDiff = d; best = idx; }
+        }
+        return best;
+      };
+      const i1 = findNearestIdx(state.manualTopTime);
+      const i2 = findNearestIdx(state.manualImpactTime);
+      const sIdx = Math.max(0, Math.min(i1, i2));
+      const eIdx = Math.min(n - 1, Math.max(i1, i2));
+      if (eIdx - sIdx < 2) {
+        showToast('선택된 두 구간이 너무 가깝습니다. 간격을 넓혀 다시 선택해 주세요.', 'info');
+        return;
+      }
+
+      const sourceCurve = (state.rawSpeedCurveMs && state.rawSpeedCurveMs.length === n)
+        ? state.rawSpeedCurveMs
+        : state.speedMs;
+      const reformed = reformRangeToGaussian(sourceCurve, sIdx, eIdx);
+      const rangeKey = `${sIdx}_${eIdx}`;
+
+      state.bellCurveSpeedMs = [...reformed.curve];
+      state.bellCurveRangeKey = rangeKey;
+      state.gaussianReformed = true;
+      state.effectiveSpeedMs = [...reformed.curve];
+      state.speedMs = [...reformed.curve];
+      state.mCanyonRepairedCount = Math.max(1, state.mCanyonRepairedCount);
+
+      computePhysicalMetrics();
+      updateAllViews();
+      drawGraph(state.impactIdx >= 0 ? state.frameTimes[state.impactIdx] : (video.currentTime || 0));
+      showToast('선택 구간을 단일 가우시안 속도 곡선으로 리포밍했습니다.', 'success');
+    });
+
     document.getElementById('btnSetImpact').addEventListener('click', () => {
       if (state.frameTimes.length < 2) return;
       state.manualImpactTime = video.currentTime || 0;
       computePhysicalMetrics(); updateAllViews(); drawGraph(state.manualImpactTime);
     });
 
-    graphCanvas.addEventListener('click', (e) => {
-      if (state.frameTimes.length < 2) return;
+    const graphHoverTooltip = document.getElementById('graphHoverTooltip');
+
+    function getGraphIndexFromEvent(e) {
+      const n = state.frameTimes.length;
+      if (n < 2) return null;
       const rect = graphCanvas.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 40) / (rect.width - 56)));
-      video.currentTime = ratio * state.frameTimes[state.frameTimes.length - 1];
+      const padL = 40, padR = 16;
+      const gw = Math.max(1, rect.width - padL - padR);
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / gw));
+      const maxT = Math.max(0.1, state.frameTimes[n - 1] || 0.1);
+      const targetT = ratio * maxT;
+      let best = 0, bestDiff = Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = Math.abs(state.frameTimes[i] - targetT);
+        if (d < bestDiff) { bestDiff = d; best = i; }
+      }
+      return { idx: best, time: state.frameTimes[best], x: e.clientX - rect.left, y: e.clientY - rect.top, rectW: rect.width, rectH: rect.height };
+    }
+
+    graphCanvas.addEventListener('mousemove', (e) => {
+      const info = getGraphIndexFromEvent(e);
+      if (!info) {
+        graphHoverTooltip.classList.add('hidden');
+        return;
+      }
+      const plotSpeeds = (state.effectiveSpeedMs && state.effectiveSpeedMs.length === state.frameTimes.length)
+        ? state.effectiveSpeedMs
+        : state.speedMs;
+      const spd = plotSpeeds[info.idx] || 0;
+      const clubKey = document.getElementById('clubSelect').value;
+      const m = calculateClubMetrics(spd, clubKey, 1.0, state.s3StrictPenaltyFactor, 0, 0);
+
+      state.hoverGraphIdx = info.idx;
+      graphHoverTooltip.textContent = `${Math.round(m.carryYd)} yd (${Math.round(m.carryM)} m) · ${spd.toFixed(2)} m/s`;
+      const leftPos = Math.min(Math.max(8, info.x + 12), Math.max(8, info.rectW - 185));
+      const topPos = Math.max(8, info.y - 34);
+      graphHoverTooltip.style.left = `${leftPos}px`;
+      graphHoverTooltip.style.top = `${topPos}px`;
+      graphHoverTooltip.classList.remove('hidden');
+    });
+
+    graphCanvas.addEventListener('mouseleave', () => {
+      state.hoverGraphIdx = -1;
+      graphHoverTooltip.classList.add('hidden');
+    });
+
+    graphCanvas.addEventListener('click', (e) => {
+      const info = getGraphIndexFromEvent(e);
+      if (!info) return;
+      const plotSpeeds = (state.effectiveSpeedMs && state.effectiveSpeedMs.length === state.frameTimes.length)
+        ? state.effectiveSpeedMs
+        : state.speedMs;
+      const selectedSpd = plotSpeeds[info.idx] || 0;
+
+      state.manualSelectedIdx = info.idx;
+      state.manualSelectedSpeedMs = selectedSpd;
+      state.impactIdx = info.idx;
+      state.peakHandSpeedMs = selectedSpd;
+      video.currentTime = info.time;
+
+      const clubKey = document.getElementById('clubSelect').value;
+      const m = calculateClubMetrics(selectedSpd, clubKey, 1.0, state.s3StrictPenaltyFactor, 0, 0);
+      updateAllViews();
+      drawGraph(info.time);
+      showToast(`최종 비거리 갱신: ${Math.round(m.carryYd)} yd (${Math.round(m.carryM)} m · ${selectedSpd.toFixed(2)} m/s)`, 'success');
     });
 
     document.getElementById('btnOpenDetail').addEventListener('click', openDetailModal);
