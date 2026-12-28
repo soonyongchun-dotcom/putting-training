@@ -1847,8 +1847,31 @@
       }
     });
 
-    function syncGraphAndLiveSpeed() {
-      const cur = video.currentTime || 0;
+    let rVfcHandle = null;
+    function startVideoFrameSync() {
+      if (!video.requestVideoFrameCallback || rVfcHandle !== null) return;
+      const onFrame = (now, meta) => {
+        if (!state.isAnalyzing) {
+          syncGraphAndLiveSpeed(meta.mediaTime);
+        }
+        if (!video.paused && !video.ended) {
+          rVfcHandle = video.requestVideoFrameCallback(onFrame);
+        } else {
+          rVfcHandle = null;
+        }
+      };
+      rVfcHandle = video.requestVideoFrameCallback(onFrame);
+    }
+
+    function stopVideoFrameSync() {
+      if (rVfcHandle !== null && video.cancelVideoFrameCallback) {
+        video.cancelVideoFrameCallback(rVfcHandle);
+      }
+      rVfcHandle = null;
+    }
+
+    function syncGraphAndLiveSpeed(overrideTime = null) {
+      const cur = (overrideTime !== null && Number.isFinite(overrideTime)) ? overrideTime : (video.currentTime || 0);
       drawGraph(cur);
       if (state.frameTimes.length > 0) {
         let best = 0, bestDiff = Infinity;
@@ -1860,7 +1883,10 @@
       }
     }
 
-    video.addEventListener('timeupdate', syncGraphAndLiveSpeed);
+    video.addEventListener('play', startVideoFrameSync);
+    video.addEventListener('pause', stopVideoFrameSync);
+    video.addEventListener('ended', stopVideoFrameSync);
+    video.addEventListener('timeupdate', () => { if (!video.requestVideoFrameCallback) syncGraphAndLiveSpeed(); });
     video.addEventListener('seeked', () => { if (!state.isAnalyzing) syncGraphAndLiveSpeed(); });
     btnAnalyze.addEventListener('click', runFullAnalysis);
 
@@ -1874,8 +1900,16 @@
 
     document.getElementById('btnAutoTop').addEventListener('click', () => detectAndSetAutoTop(true));
     document.getElementById('btnAutoImpact').addEventListener('click', () => detectAndSetAutoImpact(true));
-    document.getElementById('btnPrevFrame').addEventListener('click', () => { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 60); });
-    document.getElementById('btnNextFrame').addEventListener('click', () => { video.pause(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 1 / 60); });
+    document.getElementById('btnPrevFrame').addEventListener('click', () => {
+      video.pause();
+      const frameStep = 1 / (state.detectedFps || 60);
+      video.currentTime = Math.max(0, video.currentTime - frameStep);
+    });
+    document.getElementById('btnNextFrame').addEventListener('click', () => {
+      video.pause();
+      const frameStep = 1 / (state.detectedFps || 60);
+      video.currentTime = Math.min(video.duration || 0, video.currentTime + frameStep);
+    });
     document.getElementById('btnJumpImpact').addEventListener('click', () => { if (state.impactIdx >= 0) { video.pause(); video.currentTime = state.frameTimes[state.impactIdx]; } });
     document.getElementById('btnSetTop').addEventListener('click', () => {
       if (state.frameTimes.length < 2) return;
