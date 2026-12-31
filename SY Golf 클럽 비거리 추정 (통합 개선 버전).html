@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Golf 클럽 비거리 추정 Ver 26.1230-f-ad</title>
+  <title>SY Golf 클럽 비거리 추정 Ver 26.1229-m-bell-v7</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Pose -->
@@ -76,7 +76,7 @@
         <div class="truncate">
           <h1 class="flex items-baseline gap-2 text-base sm:text-lg font-bold tracking-tight truncate">
             <span>SY Golf 클럽 비거리 추정</span>
-            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1230-f-ad</span>
+            <span class="text-[10px] sm:text-[11px] font-semibold tracking-normal text-slate-400 whitespace-nowrap">Ver 26.1229-m-bell-v7</span>
           </h1>
         </div>
       </div>
@@ -236,12 +236,12 @@
           <div class="flex flex-wrap items-center gap-2">
             <button id="btnPrevFrame" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 transition">◀ 이전 프레임</button>
             <button id="btnNextFrame" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 transition">다음 프레임 ▶</button>
-            <button id="btnAutoTop" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">구간시작 자동 설정</button>
+            <button id="btnAutoTop" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">백스윙탑</button>
+            <button id="btnAutoImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">임팩</button>
             <button id="btnSetTop" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 font-semibold text-sky-700 border border-sky-200 transition">구간시작 설정</button>
-            <button id="btnAutoImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">구간종료 자동 설정</button>
-            <button id="btnSetImpact" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 font-semibold text-rose-700 border border-rose-200 transition">구간종료 설정</button>
-            <button id="btnPickS3" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800 border border-amber-300 transition">S3 3점 각도 측정</button>
-            <button id="btnJumpImpact" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-semibold text-emerald-700 border border-emerald-200 transition">S3 이동</button>
+            <button id="btnSetImpact" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 font-semibold text-sky-700 border border-sky-200 transition">구간종료 설정</button>
+            <button id="btnJumpImpact" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800 border border-amber-300 transition">S3 이동</button>
+            <button id="btnPickS3" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800 border border-amber-300 transition">S3 각도측정</button>
             <button id="btnResetRange" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-600 transition">구간 초기화</button>
           </div>
           <div class="font-mono text-slate-600">
@@ -1742,101 +1742,73 @@
         showToast('먼저 정밀 분석을 실행해 주세요.', 'info');
         return null;
       }
-      const smoothY = zeroPhaseEMA(state.handPositionsPx.map(p => (p && Number.isFinite(p.y) ? p.y : NaN)), 0.35);
-      // 피니시 오인식 원천 차단:
-      // 1) 전체 스윙에서 손이 가장 아래에 있고 속도가 가장 빠른 '임팩트 기준점(approxImpactIdx)'을 먼저 찾음
-      // 2) 백스윙 탑은 반드시 '임팩트 기준점 이전'이면서, '탑 이후 임팩트까지 손이 충분히 내려가는(다운스윙)' 구간에서만 탐색
-      let globalMinY = Infinity, globalMaxY = -Infinity;
+      const rawY = state.handPositionsPx.map(p => (p && Number.isFinite(p.y) ? p.y : NaN));
+      const smoothY = zeroPhaseEMA(zeroPhaseMedian(rawY, 3), 0.35);
+      const speedCurve = (state.rawSpeedCurveMs && state.rawSpeedCurveMs.length === n)
+        ? state.rawSpeedCurveMs
+        : (state.speedMs || []);
+
+      let maxHandY = -Infinity, addrY = -Infinity;
       for (let i = 0; i < n; i++) {
         if (Number.isFinite(smoothY[i])) {
-          if (smoothY[i] < globalMinY) globalMinY = smoothY[i];
-          if (smoothY[i] > globalMaxY) globalMaxY = smoothY[i];
+          if (smoothY[i] > maxHandY) maxHandY = smoothY[i];
+          if (i < Math.floor(n * 0.25) && smoothY[i] > addrY) addrY = smoothY[i];
         }
       }
-      const fullSpanY = Math.max(1, globalMaxY - globalMinY);
+      if (!Number.isFinite(addrY) || addrY <= 0) addrY = maxHandY;
 
-      // 임팩트 후보: 손의 y가 하위 35% 이내(아래쪽)이면서 속도가 가장 높은 시점
-      const impactStart = Math.floor(n * 0.15);
-      const impactEnd = Math.floor(n * 0.90);
-      let approxImpactIdx = Math.floor(n * 0.55), maxImpactScore = -Infinity;
-      for (let i = impactStart; i < impactEnd; i++) {
+      let approxImpactIdx = Math.floor(n * 0.72), maxImpactSpd = -Infinity;
+      for (let i = Math.floor(n * 0.20); i < n; i++) {
+        const s = speedCurve[i] || 0;
+        if (Number.isFinite(smoothY[i]) && smoothY[i] >= maxHandY * 0.68 && s > maxImpactSpd) {
+          maxImpactSpd = s;
+          approxImpactIdx = i;
+        }
+      }
+
+      const searchStart = Math.max(1, Math.floor(n * 0.08));
+      const searchEnd = Math.max(searchStart + 2, Math.min(Math.floor(n * 0.82), approxImpactIdx - 2));
+      const halfWin = Math.max(2, Math.min(5, Math.floor(n * 0.035)));
+
+      let bestScore = -Infinity, topIdx = -1;
+      for (let i = searchStart; i <= searchEnd; i++) {
         if (!Number.isFinite(smoothY[i])) continue;
-        const lowRatio = (smoothY[i] - globalMinY) / fullSpanY; // 1에 가까울수록 손이 아래쪽
-        if (lowRatio >= 0.65) {
-          const score = (state.speedMs[i] || 0);
-          if (score > maxImpactScore) {
-            maxImpactScore = score;
-            approxImpactIdx = i;
-          }
+        const leftIdx = Math.max(0, i - halfWin);
+        const rightIdx = Math.min(n - 1, i + halfWin);
+        const leftDrop = (Number.isFinite(smoothY[leftIdx]) ? smoothY[leftIdx] : smoothY[i]) - smoothY[i];
+        const rightRise = (Number.isFinite(smoothY[rightIdx]) ? smoothY[rightIdx] : smoothY[i]) - smoothY[i];
+        const heightGain = Math.max(0, (addrY - smoothY[i]) / Math.max(1, addrY));
+        const spdVal = speedCurve[i] || 0;
+        const maxSpdRef = Math.max(1, maxImpactSpd);
+        const speedDipBonus = 1 - Math.min(1, spdVal / maxSpdRef);
+
+        const reversal = (leftDrop > 0 && rightRise > 0) ? Math.min(leftDrop, rightRise) * 1.4 : 0;
+        const score = heightGain * 120 + reversal * 0.5 + speedDipBonus * 18;
+        if (score > bestScore) {
+          bestScore = score;
+          topIdx = i;
         }
       }
-      // 만약 수동 임팩트(manualImpactTime)가 이미 잡혀 있다면 그보다 확실히 이전으로 제한
-      if (state.manualImpactTime !== null) {
-        let mIdx = approxImpactIdx, mDiff = Infinity;
-        for (let i = 0; i < n; i++) {
-          const d = Math.abs(state.frameTimes[i] - state.manualImpactTime);
-          if (d < mDiff) { mDiff = d; mIdx = i; }
-        }
-        approxImpactIdx = Math.min(approxImpactIdx, mIdx);
-      }
-
-      // 백스윙 탑 탐색 상한: 전체 영상 길이의 앞쪽 65% 이내이면서 임팩트 기준점보다 최소 3프레임 이전 (피니시 오인식 원천 차단)
-      const searchEnd = Math.max(2, Math.min(approxImpactIdx - 3, Math.floor(n * 0.65)));
-      let topIdx = -1, bestY = Infinity;
-
-      const hasDownswingToImpact = (idx) => {
-        let maxAfter = smoothY[idx];
-        for (let j = idx + 1; j <= approxImpactIdx; j++) {
-          if (Number.isFinite(smoothY[j]) && smoothY[j] > maxAfter) maxAfter = smoothY[j];
-        }
-        return (maxAfter - smoothY[idx]) / fullSpanY >= 0.25;
-      };
-
-      // 수직 속도 벡터(vy = d(smoothY)/dt): 음수=상승(백스윙), 양수=하강(다운스윙)
-      const vy = new Array(n).fill(0);
-      for (let i = 1; i < n; i++) {
-        if (Number.isFinite(smoothY[i]) && Number.isFinite(smoothY[i - 1])) {
-          vy[i] = smoothY[i] - smoothY[i - 1];
-        }
-      }
-
-      // 1순위: 속도 벡터 vy가 상승(음수)에서 하강(양수)으로 명확하게 반전되고,
-      // 이후 3~4프레임 연속 양수(하강)를 유지하여 재반전이 없는 최초 전환 시점
-      const holdFrames = Math.min(4, Math.max(2, Math.floor(n * 0.03)));
-      for (let i = 2; i <= searchEnd - holdFrames; i++) {
-        if (!Number.isFinite(smoothY[i]) || !hasDownswingToImpact(i)) continue;
-        const wasRising = vy[i - 1] <= 0 && (vy[i - 2] < 0 || vy[i - 1] < 0);
-        if (!wasRising) continue;
-        let staysFalling = true;
-        for (let k = 1; k <= holdFrames; k++) {
-          if (vy[i + k] <= 0) { staysFalling = false; break; }
-        }
-        if (staysFalling) {
-          if (smoothY[i] < bestY) { bestY = smoothY[i]; topIdx = i; }
-        }
-      }
-      // 2순위: 임팩트까지 25% 이상 하강하는 가장 높은 지점 (폴백)
       if (topIdx < 0) {
-        for (let i = 0; i < searchEnd; i++) {
-          if (Number.isFinite(smoothY[i]) && hasDownswingToImpact(i) && smoothY[i] < bestY) {
-            bestY = smoothY[i]; topIdx = i;
-          }
-        }
-      }
-      // 3순위: 최후 폴백 (임팩트 기준점 이전의 최고점)
-      if (topIdx < 0) {
-        for (let i = 0; i < searchEnd; i++) {
-          if (Number.isFinite(smoothY[i]) && smoothY[i] < bestY) { bestY = smoothY[i]; topIdx = i; }
+        let minY = Infinity;
+        for (let i = 0; i <= searchEnd; i++) {
+          if (Number.isFinite(smoothY[i]) && smoothY[i] < minY) { minY = smoothY[i]; topIdx = i; }
         }
       }
       if (topIdx < 0) topIdx = 0;
 
-      state.manualTopTime = state.frameTimes[topIdx];
+      const topTime = state.frameTimes[topIdx];
+      if (seekVideo) {
+        video.pause();
+        video.currentTime = topTime;
+        drawGraph(topTime);
+        showToast(`백스윙 탑 프레임으로 이동했습니다: ${topTime.toFixed(2)}s (F${topIdx + 1})`, 'success');
+        return topTime;
+      }
+      state.manualTopTime = topTime;
       if (state.manualImpactTime !== null && state.manualTopTime > state.manualImpactTime) state.manualImpactTime = null;
       computePhysicalMetrics();
-      if (seekVideo) { video.pause(); video.currentTime = state.manualTopTime; }
       updateAllViews();
-      if (seekVideo) showToast(`구간시작 자동 설정: ${state.manualTopTime.toFixed(2)}s`, 'success');
       return state.manualTopTime;
     }
 
@@ -1855,30 +1827,89 @@
         }
       } else if (state.topIdx >= 0) startIdx = state.topIdx;
 
+      const curve = (state.effectiveSpeedMs && state.effectiveSpeedMs.length === n)
+        ? state.effectiveSpeedMs
+        : (state.speedMs || []);
+
       let maxHandY = -Infinity;
       for (let i = startIdx; i < n; i++) {
         const hy = state.handPositionsPx[i]?.y;
         if (Number.isFinite(hy) && hy > maxHandY) maxHandY = hy;
       }
       const impactZoneY = Number.isFinite(maxHandY) && maxHandY > 0 ? maxHandY * 0.72 : -Infinity;
+
       let peakIdx = startIdx, maxSpd = -Infinity;
       for (let i = startIdx; i < n; i++) {
         const hy = state.handPositionsPx[i]?.y;
-        const s = state.speedMs[i] || 0;
+        const s = curve[i] || 0;
         if ((!Number.isFinite(hy) || hy >= impactZoneY) && s > maxSpd) { maxSpd = s; peakIdx = i; }
       }
       if (maxSpd === -Infinity) {
         for (let i = startIdx; i < n; i++) {
-          if ((state.speedMs[i] || 0) > maxSpd) { maxSpd = state.speedMs[i] || 0; peakIdx = i; }
+          if ((curve[i] || 0) > maxSpd) { maxSpd = curve[i] || 0; peakIdx = i; }
         }
       }
-      const autoImpactIdx = Math.min(n - 1, peakIdx + 3);
-      state.manualImpactTime = state.frameTimes[autoImpactIdx];
+
+      const isSideViewImp = (document.getElementById('viewSelect')?.value || 'front') === 'side';
+      const searchStart = Math.max(startIdx + 1, peakIdx - (isSideViewImp ? 1 : 2));
+      const searchEnd = Math.min(n - 1, peakIdx + Math.max(6, Math.round((state.detectedFps || 30) * (isSideViewImp ? 0.22 : 0.18))));
+      let bestInHipScore = -Infinity, bestInHipIdx = -1;
+      let bestFallbackScore = -Infinity, bestFallbackIdx = Math.min(n - 1, peakIdx + 2);
+      const minSpdRatio = isSideViewImp ? 0.55 : 0.60;
+
+      for (let i = searchStart; i <= searchEnd; i++) {
+        const hand = state.handPositionsPx[i];
+        const lHip = state.leftHipPositionsPx?.[i] || state.hipPositionsPx?.[i];
+        const rHip = state.rightHipPositionsPx?.[i];
+        const s = curve[i] || 0;
+        const yScore = (hand && Number.isFinite(hand.y) && maxHandY > 0) ? (hand.y / maxHandY) * (isSideViewImp ? 130 : 100) : 50;
+        const sRatio = maxSpd > 0 ? s / maxSpd : 0;
+        const targetRatio = isSideViewImp ? 0.75 : 0.80;
+        const spdBonus = sRatio >= minSpdRatio ? (1 - Math.abs(sRatio - targetRatio)) * 25 : -20;
+        const timeLagBonus = Math.min(12, Math.max(0, (i - peakIdx)) * (isSideViewImp ? 3.5 : 3.0));
+
+        let isBetweenHips = false;
+        let hipCenterBonus = 0;
+        if (hand && Number.isFinite(hand.x) && lHip && rHip && Number.isFinite(lHip.x) && Number.isFinite(rHip.x)) {
+          const minHipX = Math.min(lHip.x, rHip.x);
+          const maxHipX = Math.max(lHip.x, rHip.x);
+          const hipCenterX = (lHip.x + rHip.x) / 2;
+          const rawHipWidth = Math.max(1, maxHipX - minHipX);
+          if (isSideViewImp) {
+            const sideTol = Math.max(rawHipWidth * 2.5, (overlay.width || 640) * 0.08);
+            isBetweenHips = Math.abs(hand.x - hipCenterX) <= sideTol;
+            hipCenterBonus = isBetweenHips ? (1 - Math.abs(hand.x - hipCenterX) / sideTol) * 12 : 0;
+          } else {
+            if (hand.x >= minHipX && hand.x <= maxHipX) {
+              isBetweenHips = true;
+              hipCenterBonus = (1 - Math.abs(hand.x - hipCenterX) / (rawHipWidth * 0.5)) * 20;
+            }
+          }
+        }
+
+        const score = yScore + spdBonus + timeLagBonus + hipCenterBonus;
+        if (isBetweenHips && score > bestInHipScore) {
+          bestInHipScore = score;
+          bestInHipIdx = i;
+        }
+        if (score > bestFallbackScore) {
+          bestFallbackScore = score;
+          bestFallbackIdx = i;
+        }
+      }
+      const autoImpactIdx = bestInHipIdx >= 0 ? bestInHipIdx : Math.min(n - 1, Math.max(peakIdx + 1, bestFallbackIdx));
+      const autoImpactTime = state.frameTimes[autoImpactIdx];
+      if (seekVideo) {
+        video.pause();
+        video.currentTime = autoImpactTime;
+        drawGraph(autoImpactTime);
+        showToast(`임팩트 프레임으로 이동했습니다: ${autoImpactTime.toFixed(2)}s (F${autoImpactIdx + 1})`, 'success');
+        return autoImpactTime;
+      }
+      state.manualImpactTime = autoImpactTime;
       computePhysicalMetrics();
-      if (seekVideo) { video.pause(); video.currentTime = state.manualImpactTime; }
       updateAllViews();
       drawGraph(state.manualImpactTime);
-      if (seekVideo) showToast(`구간종료 자동 설정 (임팩트+3프레임): ${state.manualImpactTime.toFixed(2)}s`, 'success');
       return state.manualImpactTime;
     }
 
@@ -2445,7 +2476,7 @@
       const isSide = document.getElementById('viewSelect')?.value === 'side';
       const btnS3 = document.getElementById('btnPickS3');
       const btnAddr = document.getElementById('btnPickAddrPlane');
-      if (btnS3) btnS3.textContent = 'S3 3점 각도 측정';
+      if (btnS3) btnS3.textContent = 'S3 각도측정';
       if (btnAddr) btnAddr.classList.toggle('hidden', !isSide);
     }
 
