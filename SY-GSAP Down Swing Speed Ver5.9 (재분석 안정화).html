@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY-GSAP Down_Swing Speed Ver6.8.12</title>
+  <title>SY-GSAP Down_Swing Speed Ver6.8.13 (안정화 패치)</title>
   <!-- MediaPipe Pose -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/pose.js" crossorigin="anonymous"></script>
   <style>
@@ -343,8 +343,8 @@
 <body>
   <header>
     <div>
-      <h1>SY-GSAP Down_Swing Speed Ver6.8.12</h1>
-      <div class="sub">정면(왼골반)·측면(오른골반) 임팩트 자동 설정 · 전환점 기반 TOP 자동 보완 · rVFC 동기화 · 3점 포물선 피크 보간</div>
+      <h1>SY-GSAP Down_Swing Speed Ver6.8.13</h1>
+      <div class="sub">A/B 독립 포즈 리셋 안정화 · 정면(왼골반)·측면(오른골반) 임팩트 자동 설정 · 전환점 기반 TOP 자동 보완 · rVFC 동기화 · 3점 포물선 피크 보간</div>
     </div>
     <div class="header-actions">
       <button id="syncTopTimeBtn" class="accent no-print" title="영상 A와 B의 재생 시점과 그래프 X축 시작점을 각자의 백스윙 탑(TOP) 프레임으로 재배열합니다. 다시 누르면 해제됩니다.">⏱ A/B 시점 동기화 (TOP 기준)</button>
@@ -606,6 +606,15 @@
     window.sySavedIsManualScaleB = false;
     window.syDownsample30Active = false;
 
+    function resetTopSyncUI() {
+      window.syTopSyncActive = false;
+      const syncTopBtn = document.getElementById('syncTopTimeBtn');
+      if (syncTopBtn) {
+        syncTopBtn.classList.remove('mode-active');
+        syncTopBtn.textContent = '⏱ A/B 시점 동기화 (TOP 기준)';
+      }
+    }
+
     function getSharedPose() {
       if (typeof Pose === 'undefined') return null;
       if (!window.sySharedPose) {
@@ -626,12 +635,6 @@
       return window.sySharedPose;
     }
 
-    /**
-     * 3점 포물선 보간(Parabolic Interpolation)
-     * (i-1, i, i+1) 3개 프레임에 2차 곡선 y = a*u^2 + b*u + c 를 맞추어
-     * 프레임 사이에 숨은 실제 정점의 시간(time)과 크기(value)를 추정합니다.
-     * 비등간격(dt1 != dt2)에도 정확히 동작하는 라그랑주 2차 도함수=0 해를 사용합니다.
-     */
     function parabolicPeak(times, values, idx, minIdx, maxIdx) {
       if (!times || !values || idx < minIdx || idx > maxIdx) return null;
       const baseTime = times[idx];
@@ -656,22 +659,18 @@
         return { index: idx, time: baseTime, value: baseVal, interpolated: false };
       }
 
-      // 2차 다항식 계수 a, b, c (y = a*x^2 + b*x + c)
       const a = y1 / (d12 * d13) - y2 / (d12 * d23) + y3 / (d13 * d23);
       const b = -y1 * (x2 + x3) / (d12 * d13) + y2 * (x1 + x3) / (d12 * d23) - y3 * (x1 + x2) / (d13 * d23);
       const c = y1 * (x2 * x3) / (d12 * d13) - y2 * (x1 * x3) / (d12 * d23) + y3 * (x1 * x2) / (d13 * d23);
 
-      // 위로 볼록한(최댓값) 곡선이 아니면 원본 반환
       if (a >= -1e-9) {
         return { index: idx, time: baseTime, value: baseVal, interpolated: false };
       }
 
       let xPeak = -b / (2 * a);
-      // 안전 범위: 직전~직후 프레임 사이로 제한
       xPeak = Math.max(x1, Math.min(x3, xPeak));
       const yPeak = a * xPeak * xPeak + b * xPeak + c;
 
-      // 보간 결과가 원본보다 작거나 비정상적으로 크면 원본 유지
       if (!Number.isFinite(yPeak) || yPeak < baseVal || yPeak > baseVal * 1.25) {
         return { index: idx, time: baseTime, value: baseVal, interpolated: false };
       }
@@ -881,6 +880,9 @@
         this.analysisStep = this.detectedFps >= 45 ? (1 / 60) : (1 / 30);
         this.bodyHeightSamples = [];
         this.bodyHeightPx = null;
+        if (this.overlayCtx && this.overlay) {
+          this.overlayCtx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+        }
         this.updateReadouts(0);
         this.drawGraph(0);
       }
@@ -889,6 +891,9 @@
         this.fileInput.addEventListener('change', (e) => {
           const file = e.target.files[0];
           if (!file) return;
+          // [수정 2] 새 영상 로드 시 전역 TOP 동기화 자동 해제 (후속 영상 그래프 잘림 방지)
+          resetTopSyncUI();
+
           if (this.video.src && this.video.src.startsWith('blob:')) URL.revokeObjectURL(this.video.src);
           this.video.src = URL.createObjectURL(file);
           this.isManualScale = false;
@@ -1005,6 +1010,7 @@
         this.reanalyzeButton.addEventListener('click', () => {
           if (this.isAnalyzingAll) return;
           if (!this.video.src) { this.setStatus('먼저 영상을 불러오세요.'); return; }
+          resetTopSyncUI();
           this.resetData();
           this.runDeterministicAnalysis();
         });
@@ -1065,11 +1071,6 @@
         return topTime;
       }
 
-      /**
-       * 단일 기준값 동기화:
-       * 분석 데이터가 있으면 가장 가까운 분석 프레임(frameTimes[idx])을 단일 기준값으로 삼아
-       * 오버레이 마커, 그래프 수직 바, 현재 손 속도 수치를 동일한 시점으로 맞춥니다.
-       */
       syncVisualsAtTime(mediaTime) {
         const rawTime = Number.isFinite(mediaTime) ? mediaTime : (this.video.currentTime || 0);
         if (this.frameTimes.length > 0) {
@@ -1180,12 +1181,7 @@
       clearManualBoundaries() {
         this.manualTopTime = null;
         this.manualImpactTime = null;
-        window.syTopSyncActive = false;
-        const syncTopBtn = document.getElementById('syncTopTimeBtn');
-        if (syncTopBtn) {
-          syncTopBtn.classList.remove('mode-active');
-          syncTopBtn.textContent = '⏱ A/B 시점 동기화 (TOP 기준)';
-        }
+        resetTopSyncUI();
         this.recomputeDerivedMetrics();
         const cur = this.video.currentTime || 0;
         this.drawGraph(cur);
@@ -1212,7 +1208,6 @@
         const rawY = this.framePositionsHand.map(p => (p && Number.isFinite(p.y) ? p.y : NaN));
         const smoothY = zeroPhaseTimeEMA(rawY, this.frameTimes, 0.035);
 
-        // 1) 어드레스 기준 손 높이 (초기 10% 프레임 중앙값)
         const addrCount = Math.max(3, Math.min(15, Math.floor(len * 0.1)));
         const addrVals = smoothY.slice(0, addrCount).filter(Number.isFinite).sort((a, b) => a - b);
         const yAddr = addrVals.length > 0 ? addrVals[Math.floor(addrVals.length / 2)] : (smoothY[0] || 0);
@@ -1221,7 +1216,6 @@
         const searchEnd = Math.max(3, Math.floor(len * 0.80));
         const halfWin = Math.max(2, Math.min(6, Math.floor(len * 0.035)));
 
-        // 먼저 기본 백스윙 탑 후보(전환 극소점)를 찾아 탐색 범위의 기준으로 활용
         let baseTopIdx = -1;
         let bestScore = -Infinity;
         for (let i = halfWin; i < searchEnd - halfWin; i++) {
@@ -1247,7 +1241,6 @@
 
         let topIdx = baseTopIdx;
         if (viewMode === 'front') {
-          // 정면(FO): 백스윙 탑 이후(다운스윙 진입) 손의 중심 X좌표가 오른골반을 지나 왼골반 사이에 존재하는 프레임 선택
           let bestFrontIdx = -1;
           let bestDist = Infinity;
           const frontEnd = Math.min(len - 1, this.findNearestFrameIndex(this.frameTimes[baseTopIdx] + 0.55));
@@ -1268,7 +1261,6 @@
           }
           if (bestFrontIdx >= 0) topIdx = bestFrontIdx;
         } else {
-          // 측면(DTL): 백스윙 탑 이후 허리(골반) 위치를 지나 어드레스 시 Y축 높이에 도달한 프레임 선택
           let passedWaist = false;
           let bestSideIdx = -1;
           let bestYDiff = Infinity;
@@ -1313,7 +1305,6 @@
 
         let impIdx = -1;
         if (viewMode === 'front') {
-          // 정면(FO): 백스윙 탑 이후 두 손 중심 X좌표가 왼골반(lm[23]) 앞에 도달하는 시점
           let bestDist = Infinity;
           for (let i = searchStart; i <= searchEnd; i++) {
             const hand = this.framePositionsHand[i];
@@ -1323,18 +1314,16 @@
             if (dX < bestDist) { bestDist = dX; impIdx = i; }
           }
         } else {
-          // 측면(DTL): 백스윙 탑 이후 손이 허리/골반 높이까지 내려와 오른골반(lm[24]) 앞에 도달하는 시점
           let bestDist = Infinity;
           for (let i = searchStart; i <= searchEnd; i++) {
             const hand = this.framePositionsHand[i];
             const rHip = this.framePositionsRHip[i];
-            if (!hand || !rHip || !Number.isFinite(hand.x) || !Number.isFinite(rHip.x)) continue;
+            if (!hand || !rHip || !Number.isFinite(hand.x) || !Number.isFinite(hand.y)) continue;
             const d = Math.hypot(hand.x - rHip.x, hand.y - rHip.y);
             if (d < bestDist) { bestDist = d; impIdx = i; }
           }
         }
 
-        // 골반 랜드마크가 없는 경우의 안전 폴백: TOP 이후 최대 손 속도 지점
         if (impIdx < 0) {
           let maxSpd = -Infinity;
           for (let i = searchStart; i <= searchEnd; i++) {
@@ -1437,6 +1426,9 @@
         this.framePositionsLHip = [];
         this.framePositionsRHip = [];
         this.bodyHeightSamples = [];
+        if (this.overlayCtx && this.overlay) {
+          this.overlayCtx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+        }
 
         this.reanalyzeButton.disabled = true;
         this.fileInput.disabled = true;
@@ -1450,8 +1442,12 @@
         const totalFrames = Math.floor(duration / step) + 1;
 
         try {
+          // [수정 1] 이전 영상의 MediaPipe 내부 트래킹 상태(ROI 및 랜드마크 잔상) 완전 초기화
+          if (typeof pose.reset === 'function') {
+            await pose.reset();
+          }
           this.isWarmingUp = true;
-          this.setStatus(`포즈 엔진 예열(Warm-up) 중... · ${this.fpsTag()}`);
+          this.setStatus(`포즈 엔진 초기화·예열(Warm-up) 중... · ${this.fpsTag()}`);
           await this.seekToTime(0);
           for (let w = 0; w < 3; w++) await pose.send({ image: this.video });
           this.isWarmingUp = false;
@@ -1608,7 +1604,6 @@
         const medAccel = zeroPhaseTimeMedian(rawAccel, this.frameTimes, 0.05);
         this.smoothedAccelHand = zeroPhaseTimeEMA(medAccel, this.frameTimes, 0.045);
 
-        // 1) impactPeak: 구간 내 50ms 안정화 기준 최대 속도 인덱스 탐색 후 3점 포물선 보간
         let impactIdx = -1, maxStableSpeed = -Infinity;
         for (let idx = rStart; idx <= rEnd; idx++) {
           const ti = this.frameTimes[idx];
@@ -1625,7 +1620,6 @@
           this.impactPeak = null;
         }
 
-        // 2) accelPeak: impactPeak 이전 구간 최대 양(+)가속도 인덱스 탐색 후 3점 포물선 보간
         let accelIdx = -1;
         if (impactIdx >= 0) {
           const impactTime = this.frameTimes[impactIdx];
@@ -1757,10 +1751,6 @@
         ctx.fillText(window.syTopSyncActive ? '0 (TOP)' : '0', 4, marginT + gh);
       }
 
-      /**
-       * 비교 스냅샷 생성 (stride = 1 원본 / stride = 2 60→30fps 등가 다운샘플링)
-       * 다운샘플링 시에도 3점 포물선 피크 보간 및 선형 보간 진입 구간을 동일하게 재산출합니다.
-       */
       getSnapshot(downsampleStride = 1) {
         const { startIdx, endIdx } = this.getAnalysisIndexRange();
         const rawTimes = [];
@@ -1775,7 +1765,6 @@
           rawAccels.push(this.smoothedAccelHand[i] ?? 0);
           rawFrameNums.push(i + 1);
         }
-        // 마지막 끝점(임팩트)이 stride로 인해 빠졌다면 포함
         if (rawTimes.length > 0 && rawFrameNums[rawFrameNums.length - 1] !== (endIdx + 1)) {
           rawTimes.push(this.frameTimes[endIdx] ?? 0);
           rawSpeeds.push(this.smoothedSpeedHand[endIdx] ?? 0);
@@ -1788,7 +1777,6 @@
         const relTimes = rawTimes.map(t => Math.max(0, t - t0));
         const selectedEndTime = n > 0 ? rawTimes[n - 1] : null;
 
-        // 스냅샷 내부에서 3점 포물선 피크 보간 재계산
         let localPeakSpeedIdx = -1, maxSpd = -Infinity;
         for (let i = 0; i < n; i++) {
           if (rawSpeeds[i] > maxSpd) { maxSpd = rawSpeeds[i]; localPeakSpeedIdx = i; }
@@ -1806,7 +1794,6 @@
           ? parabolicPeak(rawTimes, rawAccels, localPeakAccelIdx, 0, accelEndIdx)
           : null;
 
-        // stride=1일 때는 전체 배열 기준의 50ms 안정화 impactPeak/accelPeak 우선 사용
         const useLocal = stride > 1;
         const effImpactPeak = useLocal ? localImpactPeak : (this.impactPeak || localImpactPeak);
         const effAccelPeak = useLocal ? localAccelPeak : (this.accelPeak || localAccelPeak);
@@ -1821,7 +1808,6 @@
         const accelToImpactMs = (effImpactPeak && effAccelPeak) ? (effImpactPeak.time - effAccelPeak.time) * 1000 : null;
         const avgAccelRate = (peakSpeed !== null && downswingDuration !== null && downswingDuration > 0) ? (peakSpeed / downswingDuration) : null;
 
-        // 서브 프레임 선형 보간 적용 진입 구간 계산
         const findEntry = (ratio) => {
           if (!Number.isFinite(peakSpeed) || peakSpeed <= 0 || n === 0) return null;
           const target = peakSpeed * ratio;
@@ -1853,7 +1839,6 @@
           return null;
         };
 
-        // accelPeak 시점에서의 속도 추정
         let accelPeakSpeed = null;
         if (effAccelPeak) {
           const apTime = effAccelPeak.time;
@@ -2171,9 +2156,7 @@
 
     syncTopTimeBtn.addEventListener('click', () => {
       if (window.syTopSyncActive) {
-        window.syTopSyncActive = false;
-        syncTopTimeBtn.classList.remove('mode-active');
-        syncTopTimeBtn.textContent = '⏱ A/B 시점 동기화 (TOP 기준)';
+        resetTopSyncUI();
         if (analyzerA.frameTimes.length > 0) {
           analyzerA.drawGraph(analyzerA.video.currentTime || 0);
           analyzerA.setStatus(`시점 동기화 해제됨 · ${analyzerA.fpsTag()}`);
@@ -2249,7 +2232,7 @@
       const { snapA, snapB } = getComparisonSnapshots();
       const payload = {
         format: 'SY-DownSwingSpeed',
-        version: 'Ver6.8.12',
+        version: 'Ver6.8.13',
         downsample30Equivalent: window.syDownsample30Active,
         exportedAt: new Date().toISOString(),
         videoA: snapA,
@@ -2259,7 +2242,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `SY-GSAP_DownSwing_Speed_Ver6.8.12_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `SY-GSAP_DownSwing_Speed_Ver6.8.13_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     });
