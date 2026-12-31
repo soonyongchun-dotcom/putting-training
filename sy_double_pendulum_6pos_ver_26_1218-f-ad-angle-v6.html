@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY Double Pendulum 6-Pos Analyzer (v7.8-v6.3 · 에너지전환/속도 로직 이식)</title>
+  <title>SY Double Pendulum 6-Pos Analyzer (v7.8-v7.2 · S5 채찍 외각 보정 및 에너지전환 가점 적용)</title>
   <!-- MediaPipe Pose (첨부 SY_GSAP휴대폰(ver32).html 동일 버전) -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/pose.js" crossorigin="anonymous"></script>
   <style>
@@ -440,7 +440,7 @@
 </head>
 <body>
   <header>
-    <h1>SY Double Pendulum 6-Pos Analyzer <span style="font-size:11px;font-weight:500;color:#94a3b8;margin-left:4px;">(v7.8-v6 · 스케일/손속도)</span></h1>
+    <h1>SY Double Pendulum 6-Pos Analyzer <span style="font-size:11px;font-weight:500;color:#94a3b8;margin-left:4px;">(v7.8-v7.2 · S5채찍보정)</span></h1>
     <div class="toolbar">
       <input type="file" id="videoInput" accept="video/*" />
       <select id="viewSelect" title="촬영 각도 (정면 스윙 평가 원칙)">
@@ -495,6 +495,7 @@
           <div id="impactGradeText" class="score-sub">슬롯 완성 대기<br/>(0 / 6 완료)</div>
         </div>
         <div class="small-note" id="impactDetailText">S0~S5의 P0·P1·P2 좌표가 모두 입력되면 효율점수가 산출됩니다.</div>
+        <div class="small-note" id="impactConfidenceText" style="color:#f59e0b;margin-top:4px;"></div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label">Δθ1 Pre / Post</div>
@@ -520,19 +521,9 @@
             <span id="valLag">-</span>
           </div>
           <div class="bar-row">
-            <span>래그 방출</span>
-            <div class="bar-track"><div class="bar-fill" id="barRelease"></div></div>
-            <span id="valRelease">-</span>
-          </div>
-          <div class="bar-row">
             <span>에너지전환</span>
             <div class="bar-track"><div class="bar-fill" id="barSeq"></div></div>
             <span id="valSeq">-</span>
-          </div>
-          <div class="bar-row">
-            <span>시간/각속도</span>
-            <div class="bar-track"><div class="bar-fill" id="barWhip"></div></div>
-            <span id="valWhip">-</span>
           </div>
         </div>
       </div>
@@ -580,8 +571,9 @@
             <tr>
               <th>슬롯</th>
               <th>F</th>
-              <th>P0-P1-P2</th>
-              <th>잠금</th>
+              <th>θ2(내각)</th>
+              <th>r(P2)</th>
+              <th>상태</th>
             </tr>
           </thead>
           <tbody id="summaryBody"></tbody>
@@ -629,7 +621,10 @@
         p0_x: null, p0_y: null,
         p1_x: null, p1_y: null,
         p2_x: null, p2_y: null,
-        angle_deg: null
+        angle_deg: null,
+        p2_ratio: null,
+        proj_ratio: null,
+        warn_flags: []
       })),
       frameTimes: [],
       handPositionsPx: [],
@@ -707,16 +702,106 @@
       );
     }
 
-    function calcAngleDeg(rec) {
+    function getAspectDims() {
+      const vw = videoEl.videoWidth || 1280;
+      const vh = videoEl.videoHeight || 720;
+      return { vw, vh };
+    }
+
+    const MIN_P2_DIST_PX = 12; // P1-P2 최소 유효 거리 가드레일 (원본 픽셀 기준)
+
+    function getArmLengthsAndMax() {
+      const { vw, vh } = getAspectDims();
+      const lens = state.slotData.map((r) => {
+        if (Number.isFinite(r.p0_x) && Number.isFinite(r.p1_x)) {
+          return Math.hypot((r.p1_x - r.p0_x) * vw, (r.p1_y - r.p0_y) * vh);
+        }
+        return null;
+      });
+      const valid = lens.filter((v) => v !== null && v > 1e-3);
+      const L_max = valid.length ? Math.max(...valid) : 120;
+      const sorted = valid.slice().sort((a, b) => a - b);
+      const L_ref = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 120;
+      return { lens, L_max, L_ref, vw, vh };
+    }
+
+    function updateSlotDiagnostics() {
+      const { lens, L_max, L_ref, vw, vh } = getArmLengthsAndMax();
+      for (let i = 0; i < state.slotData.length; i++) {
+        const rec = state.slotData[i];
+        const flags = [];
+        const lArm = lens[i];
+        if (lArm !== null && L_max > 1e-3) {
+          rec.proj_ratio = +(lArm / L_max).toFixed(2);
+          if (rec.proj_ratio < 0.70) flags.push("투영단축");
+        } else {
+          rec.proj_ratio = null;
+        }
+        if (isComplete(rec)) {
+          const lP2 = Math.hypot((rec.p2_x - rec.p1_x) * vw, (rec.p2_y - rec.p1_y) * vh);
+          rec.p2_ratio = +(lP2 / Math.max(1e-3, L_ref)).toFixed(2);
+          if (lP2 < MIN_P2_DIST_PX) flags.push("P2근접");
+          else if (rec.p2_ratio < 0.35 || rec.p2_ratio > 2.2) flags.push("P2편차");
+        } else {
+          rec.p2_ratio = null;
+        }
+        rec.warn_flags = flags;
+      }
+      return { L_max, L_ref };
+    }
+
+    function calcWhipExteriorAngleDeg(rec) {
       if (!isComplete(rec)) return null;
-      const v1x = rec.p0_x - rec.p1_x;
-      const v1y = rec.p0_y - rec.p1_y;
-      const v2x = rec.p2_x - rec.p1_x;
-      const v2y = rec.p2_y - rec.p1_y;
+      const { vw, vh } = getAspectDims();
+      // P1(손목) 기준 P0(어깨) 방향과 P2(샤프트) 방향의 부호 있는 각도 차이로 180° 초과 채찍 외각 산출
+      const v1x = (rec.p0_x - rec.p1_x) * vw;
+      const v1y = (rec.p0_y - rec.p1_y) * vh;
+      const v2x = (rec.p2_x - rec.p1_x) * vw;
+      const v2y = (rec.p2_y - rec.p1_y) * vh;
       const m1 = Math.hypot(v1x, v1y);
       const m2 = Math.hypot(v2x, v2y);
       if (m1 < 1e-6 || m2 < 1e-6) return null;
-      const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+      const u1x = v1x / m1, u1y = v1y / m1;
+      const u2x = v2x / m2, u2y = v2y / m2;
+      const cos = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
+      const innerDeg = Math.acos(cos) * 180 / Math.PI;
+      const cross = u1x * u2y - u1y * u2x;
+      // S0(탑) 대비 회전 방향(viewSelect)을 고려해 180°를 넘어선 채찍 외각(180° + 초과각)을 계산
+      const s0Rec = state.slotData && state.slotData[0];
+      let refSign = 1;
+      if (s0Rec && isComplete(s0Rec)) {
+        const s0v1x = (s0Rec.p0_x - s0Rec.p1_x) * vw;
+        const s0v1y = (s0Rec.p0_y - s0Rec.p1_y) * vh;
+        const s0v2x = (s0Rec.p2_x - s0Rec.p1_x) * vw;
+        const s0v2y = (s0Rec.p2_y - s0Rec.p1_y) * vh;
+        const s0Cross = s0v1x * s0v2y - s0v1y * s0v2x;
+        if (Math.abs(s0Cross) > 1e-4) refSign = Math.sign(s0Cross);
+      }
+      const isWhipOver180 = (Math.abs(cross) > 1e-4) && (Math.sign(cross) !== refSign);
+      if (!isWhipOver180) return +innerDeg.toFixed(1);
+      // 180° 직선 정렬을 넘어 채찍처럼 꺾인 외각(180° ~ 360°)
+      const extDeg = 180 + (180 - innerDeg);
+      return +extDeg.toFixed(1);
+    }
+
+    function calcAngleDeg(rec, slotIdx = null) {
+      if (!isComplete(rec)) return null;
+      const isS5 = (slotIdx === 5) || (rec.slot === "S5");
+      if (isS5) {
+        return calcWhipExteriorAngleDeg(rec);
+      }
+      const { vw, vh } = getAspectDims();
+      // 종횡비 보정 단위벡터 기반 P0-P1-P2 내각 (0~180°)
+      const v1x = (rec.p0_x - rec.p1_x) * vw;
+      const v1y = (rec.p0_y - rec.p1_y) * vh;
+      const v2x = (rec.p2_x - rec.p1_x) * vw;
+      const v2y = (rec.p2_y - rec.p1_y) * vh;
+      const m1 = Math.hypot(v1x, v1y);
+      const m2 = Math.hypot(v2x, v2y);
+      if (m1 < 1e-6 || m2 < 1e-6) return null;
+      const u1x = v1x / m1, u1y = v1y / m1;
+      const u2x = v2x / m2, u2y = v2y / m2;
+      const cos = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
       return +(Math.acos(cos) * 180 / Math.PI).toFixed(1);
     }
 
@@ -864,9 +949,10 @@
         const tSec = frame / fps;
         let theta1Deg = null;
         if (Number.isFinite(rec.p0_x) && Number.isFinite(rec.p1_x)) {
-          theta1Deg = Math.atan2(rec.p1_y - rec.p0_y, rec.p1_x - rec.p0_x) * 180 / Math.PI;
+          const { vw, vh } = getAspectDims();
+          theta1Deg = Math.atan2((rec.p1_y - rec.p0_y) * vh, (rec.p1_x - rec.p0_x) * vw) * 180 / Math.PI;
         }
-        const theta2Deg = calcAngleDeg(rec);
+        const theta2Deg = calcAngleDeg(rec, i);
         return {
           slot: rec.slot,
           index: i,
@@ -922,17 +1008,25 @@
       const spanFrames = Math.max(1, rows[5].frame - rows[0].frame);
       const spanSec = spanFrames / fps;
 
-      // 1) 래그 유지 (S0~S3 절대 각도 수준 + S1→S2 조기 방출 패널티 + 단조성 보정)
-      const s0 = rows[0].theta2Deg;
-      const s1 = rows[1].theta2Deg;
-      const s2 = rows[2].theta2Deg;
-      const s3 = rows[3].theta2Deg;
+      // 0) 진단 정보 갱신 (팔 투영 단축비, P2 샤프트 거리 비율)
+      const { L_max } = updateSlotDiagnostics();
+      const projWarnSlots = state.slotData.filter(r => r.warn_flags && r.warn_flags.includes("투영단축")).map(r => r.slot);
+      const p2WarnSlots = state.slotData.filter(r => r.warn_flags && (r.warn_flags.includes("P2근접") || r.warn_flags.includes("P2편차"))).map(r => r.slot);
+
+      // 1) 래그 유지 (단위벡터 내각 + 시계열 언래핑 Δθ + 구간 일관성 보정)
+      const theta2Unwrap = unwrapDegrees(rows.map(r => r.theta2Deg));
+      const s0 = theta2Unwrap[0];
+      const s1 = theta2Unwrap[1];
+      const s2 = theta2Unwrap[2];
+      const s3 = theta2Unwrap[3];
       const s1ToS2 = s2 - s1;
-      const earlyCastPenalty = clamp01(Math.max(0, s1ToS2 - 15) / 55) * 0.55;
+      const earlyCastPenalty = clamp01(Math.max(0, s1ToS2 - 36) / 65) * 0.35;
       const s2SpikePenalty = s2 > s3 ? clamp01((s2 - s3) / 45) * 0.35 : 0;
+      // S0 대비 S1/S2 유지 편차 보너스 (절대각 바이어스 완화)
+      const relHoldBias = clamp01(1 - Math.max(0, ((s1 + s2) * 0.5 - s0) - 22) / 70);
       const midLagAvg = (s1 + s2) * 0.5;
-      const baseLagHold = clamp01(1 - Math.max(0, midLagAvg - 65) / 80);
-      const lagRetention = clamp01(baseLagHold - earlyCastPenalty - s2SpikePenalty);
+      const baseLagHold = clamp01(1 - Math.max(0, midLagAvg - 55) / 95);
+      const lagRetention = clamp01(baseLagHold * 0.70 + relHoldBias * 0.30 - earlyCastPenalty - s2SpikePenalty);
       const lagScore = +(lagRetention * 10).toFixed(2);
 
       // 2) 래그 방출 (S3→S5 구간)
@@ -940,12 +1034,13 @@
       const releaseScore = +(releaseDelta * 10).toFixed(2);
 
       // 3) 에너지 전환 (신체 스케일 L_ref 정규화 + Ver6.8.12 시간축 EMA/중앙값/3점 포물선 피크 보간 결합)
+      const { vw, vh } = getAspectDims();
       const armLens = state.slotData
         .filter(r => Number.isFinite(r.p0_x) && Number.isFinite(r.p1_x))
-        .map(r => Math.hypot(r.p1_x - r.p0_x, r.p1_y - r.p0_y))
-        .filter(l => l > 1e-4)
+        .map(r => Math.hypot((r.p1_x - r.p0_x) * vw, (r.p1_y - r.p0_y) * vh))
+        .filter(l => l > 1e-3)
         .sort((a, b) => a - b);
-      const L_ref = armLens.length ? armLens[Math.floor(armLens.length / 2)] : 0.25;
+      const L_ref = armLens.length ? armLens[Math.floor(armLens.length / 2)] : 120;
 
       // 3-1) 슬롯 기반 P1 선속도 (L_ref / s)
       const handSegTimes = [];
@@ -955,7 +1050,7 @@
         const a = state.slotData[i];
         const b = state.slotData[i + 1];
         const dt = Math.max(1e-4, (rows[i + 1].frame - rows[i].frame) / fps);
-        const distNorm = Math.hypot(b.p1_x - a.p1_x, b.p1_y - a.p1_y) / L_ref;
+        const distNorm = Math.hypot((b.p1_x - a.p1_x) * vw, (b.p1_y - a.p1_y) * vh) / L_ref;
         const vHand = distNorm / dt;
         const tMid = (rows[i].tSec + rows[i + 1].tSec) * 0.5;
         const tauMid = ((rows[i].frame + rows[i + 1].frame) * 0.5 - rows[0].frame) / spanFrames;
@@ -1021,29 +1116,49 @@
         handDecelRatio = +clamp01(1 - vHandEnd / peakHandSpeed).toFixed(2);
       }
 
-      // 3-3) 정규화 시간 기반 각속도 전환비 + 손 속도 피크 위상/감속 전달 점수
+      // 3-3) 에너지 전환 (근위→원위 전달: 각속도 전환비 + 손속도 피크 위상 + 임팩트 직전 감속 + 가속 선행)
       const preW1 = (segs[0].w1 + segs[1].w1 + segs[2].w1) / 3;
       const postW2 = (segs[3].w2 + segs[4].w2) / 2;
       const seqRatio = preW1 > 1 ? postW2 / preW1 : 1;
-      const angularTransfer = clamp01(seqRatio / 2.2);
-      const peakPhaseFit = 1 - Math.min(1, Math.abs(tauHandPeak - 0.65) / 0.45);
-      const decelFit = clamp01(handDecelRatio / 0.35);
-      const handTransfer = clamp01(peakPhaseFit * 0.55 + decelFit * 0.45);
-      const seqScore = +(clamp01(angularTransfer * 0.55 + handTransfer * 0.45) * 10).toFixed(2);
+      const angularTransfer = clamp01(seqRatio / 1.45);
+      const peakPhaseFit = 1 - Math.min(1, Math.abs(tauHandPeak - 0.68) / 0.26);
+      // 감속비(0.25~0.55 적정): 과도한 급정거(>0.75)나 무감속(<0.10) 모두 감점
+      const decelFit = handDecelRatio < 0.10
+        ? clamp01(handDecelRatio / 0.10) * 0.5
+        : (handDecelRatio <= 0.55 ? clamp01(0.6 + (handDecelRatio - 0.10) / 0.75) : clamp01(1.0 - (handDecelRatio - 0.55) / 0.55));
+      const accelLeadFit = (accelToImpactMs !== null && Number.isFinite(accelToImpactMs))
+        ? (1 - Math.min(1, Math.abs(accelToImpactMs - 95) / 140))
+        : 0.65;
+      const handTransfer = clamp01(peakPhaseFit * 0.45 + decelFit * 0.35 + accelLeadFit * 0.20);
+      const baseSeqScore = clamp01(angularTransfer * 0.40 + handTransfer * 0.60) * 10;
+      const s5AngleDeg = rows[5].theta2Deg;
+      let s5WhipAdj = 0;
+      if (Number.isFinite(s5AngleDeg) && s5AngleDeg > 180) {
+        const overDeg = s5AngleDeg - 180; // 180° 초과 채찍 외각 (0° ~ 180°)
+        if (overDeg <= 30) {
+          // 180° -> 0점, 180°+30°(210°) -> +3.0점 선형 보간
+          s5WhipAdj = (overDeg / 30) * 3.0;
+        } else if (overDeg <= 50) {
+          // 30° 초과 -> 50°까지 반대로 선형 보간 (각도가 커질수록 3점까지 감점: +3.0 -> -3.0)
+          s5WhipAdj = 3.0 - ((overDeg - 30) / 20) * 6.0;
+        } else {
+          s5WhipAdj = -3.0;
+        }
+      }
+      const seqScore = +Math.min(10, Math.max(0, baseSeqScore + s5WhipAdj)).toFixed(2);
 
-      // 4) 시간/각속도 비율 (피크 ω2 / ω1 및 다운스윙 시간 적정성)
+      // 4) 시간/각속도 지표 (원위/근위 각속도 증폭비 ω2/ω1 + 다운스윙 템포 spanSec)
       const peakW1 = Math.max(1, ...segs.map(s => s.w1));
       const peakW2 = Math.max(0, ...segs.map(s => s.w2));
       const omegaPeakRatio = +(peakW2 / peakW1).toFixed(2);
-      const ratioFit = 1 - Math.min(1, Math.abs(omegaPeakRatio - 1.65) / 1.65);
-      const timeFit = 1 - Math.min(1, Math.abs(spanSec - 0.32) / 0.45);
-      const whipScore = +(clamp01(ratioFit * 0.65 + timeFit * 0.35) * 10).toFixed(2);
+      const ratioFit = 1 - Math.min(1, Math.abs(omegaPeakRatio - 1.30) / 0.70);
+      const timeFit = 1 - Math.min(1, Math.abs(spanSec - 0.333) / 0.18);
+      const whipScore = +(clamp01(ratioFit * 0.60 + timeFit * 0.40) * 10).toFixed(2);
 
+      // 각속도(시간/각속도) 지표 제외 → 2대 지표 가중치 재정규화 (래그 유지 55%, 에너지전환 45%)
       const whip_score_10 = +(
-        lagScore * 0.30 +
-        releaseScore * 0.30 +
-        seqScore * 0.20 +
-        whipScore * 0.20
+        lagScore * 0.55 +
+        seqScore * 0.45
       ).toFixed(1);
 
       let grade = "보통";
@@ -1070,6 +1185,12 @@
         tauHandPeak,
         handDecelRatio,
         accelToImpactMs,
+        projWarnSlots,
+        p2WarnSlots,
+        maxArmLenPx: +L_max.toFixed(1),
+        s5AngleDeg: +rows[5].theta2Deg.toFixed(1),
+        s5WhipAdj: +s5WhipAdj.toFixed(2),
+        confidenceLevel: (projWarnSlots.length + p2WarnSlots.length) === 0 ? "높음" : ((projWarnSlots.length + p2WarnSlots.length) <= 2 ? "주의" : "낮음"),
         subscores: {
           lag: lagScore,
           release: releaseScore,
@@ -1082,9 +1203,23 @@
 
     function s5ReleaseDelta(angleS3, angleS5) {
       const diff = angleS5 - angleS3;
-      if (diff >= 15 && diff <= 115) return 1.0;
-      if (diff > 0) return clamp01(diff / 25);
-      return clamp01(1 + diff / 45) * 0.4;
+      // 변별력 강화: S3→S5에서 +1°~+15°(기준 +3.9° / +2.1°) 구간은 최상, 미방출(0° 이하)·과도 캐스팅(+25° 이상) 감점 폭 확대
+      if (diff >= 2 && diff <= 14) {
+        return 1.0;
+      }
+      if (diff > 14 && diff <= 40) {
+        // 과도한 얼리 릴리스/오버 스쿠핑 완만 감점
+        return clamp01(1.0 - ((diff - 14) / 26) * 0.35);
+      }
+      if (diff > 40) {
+        return clamp01(0.65 - ((diff - 40) / 50) * 0.45);
+      }
+      if (diff >= -6 && diff < 2) {
+        // 임팩트 직전 미세 축소/지연 구간
+        return clamp01(0.75 + ((diff + 6) / 8) * 0.25);
+      }
+      // -6° 미만(큰 역각/치킨윙/미방출) 급감점
+      return clamp01(0.75 + (diff + 6) / 35) * 0.65;
     }
 
     function renderImpactScore() {
@@ -1101,6 +1236,20 @@
 
       gradeEl.innerHTML = `${m.grade}<br/>(${m.completedCount} / 6 완료)`;
       detailEl.textContent = m.detail;
+      const confEl = document.getElementById("impactConfidenceText");
+      if (confEl) {
+        if (!m.ready) {
+          confEl.textContent = "";
+        } else {
+          const warns = [];
+          if (m.projWarnSlots && m.projWarnSlots.length) warns.push(`투영단축(${m.projWarnSlots.join(",")})`);
+          if (m.p2WarnSlots && m.p2WarnSlots.length) warns.push(`P2거리편차(${m.p2WarnSlots.join(",")})`);
+          confEl.textContent = warns.length
+            ? `신뢰도: ${m.confidenceLevel} · 경고: ${warns.join(" / ")}`
+            : `신뢰도: 높음 (투영·P2 거리 양호)`;
+          confEl.style.color = warns.length ? "#f59e0b" : "#22c55e";
+        }
+      }
 
       if (!m.ready) {
         scoreEl.textContent = "- / 10";
@@ -1124,9 +1273,7 @@
         document.getElementById(valId).textContent = m.ready ? val.toFixed(1) : "-";
       };
       setBar("barLag", "valLag", m.subscores.lag);
-      setBar("barRelease", "valRelease", m.subscores.release);
       setBar("barSeq", "valSeq", m.subscores.energyTransfer ?? m.subscores.sequence);
-      setBar("barWhip", "valWhip", m.subscores.whip);
     }
 
     // =========================================================================
@@ -1170,7 +1317,7 @@
       }
 
       const lw = lm[15], rw = lm[16];
-      const rSh = lm[12];
+      const rSh = lm[11]; // 외팔(왼팔) 기준 어깨 (MediaPipe LEFT_SHOULDER=11)
       const lHip = lm[23], rHip = lm[24];
 
       let hx = NaN, hy = NaN, hnx = NaN, hny = NaN;
@@ -1499,7 +1646,7 @@
       }
       rec.frame = f;
       rec.time_sec = frameTime(f);
-      rec.angle_deg = calcAngleDeg(rec);
+      rec.angle_deg = calcAngleDeg(rec, idx);
 
       const readyP0 = Number.isFinite(rec.p0_x);
       const readyP1 = Number.isFinite(rec.p1_x);
@@ -1520,7 +1667,7 @@
           if (!hasP1) { existing.p1_x = auto.p1_x; existing.p1_y = auto.p1_y; }
           existing.frame = f;
           existing.time_sec = frameTime(f);
-          existing.angle_deg = calcAngleDeg(existing);
+          existing.angle_deg = calcAngleDeg(existing, idx);
         }
       }
 
@@ -1572,15 +1719,19 @@
         }
       });
 
+      updateSlotDiagnostics();
       summaryBody.innerHTML = state.slotData.map((rec, i) => {
         const ang = rec.angle_deg != null ? `${rec.angle_deg}°` : "-";
+        const rTxt = rec.p2_ratio != null ? `${rec.p2_ratio.toFixed(2)}` : "-";
         const lockTxt = state.slotLocked[i] ? "🔒" : "○";
+        const warnTxt = (rec.warn_flags && rec.warn_flags.length) ? ` <span title="${rec.warn_flags.join(", ")}" style="color:#f59e0b;">⚠</span>` : "";
         return `
           <tr>
             <td>${rec.slot}</td>
             <td>${getSlotFrame(i)}</td>
             <td>${ang}</td>
-            <td>${lockTxt}</td>
+            <td>${rTxt}</td>
+            <td>${lockTxt}${warnTxt}</td>
           </tr>
         `;
       }).join("");
@@ -1737,7 +1888,7 @@
       curRec[`${state.activePt}_y`] = +ny.toFixed(4);
       curRec.frame = getSlotFrame(i);
       curRec.time_sec = frameTime(curRec.frame);
-      curRec.angle_deg = calcAngleDeg(curRec);
+      curRec.angle_deg = calcAngleDeg(curRec, i);
 
       refreshLockUI();
 
@@ -1831,7 +1982,7 @@
           ctx.fillRect(pts.p1.x + 8 / state.zoom, pts.p1.y + 4 / state.zoom, 48 / state.zoom, 16 / state.zoom);
           ctx.fillStyle = "#a3e635";
           ctx.font = `600 ${10 / state.zoom}px sans-serif`;
-          ctx.fillText(`${rec.angle_deg}°`, pts.p1.x + 12 / state.zoom, pts.p1.y + 15 / state.zoom);
+          const angLbl = (state.activeSlot === 5 && rec.angle_deg > 180) ? `${rec.angle_deg}°(외)` : `${rec.angle_deg}°`; ctx.fillText(angLbl, pts.p1.x + 12 / state.zoom, pts.p1.y + 15 / state.zoom);
         }
       }
 
@@ -2055,7 +2206,7 @@
             dst.p1_y = Number.isFinite(Number(src.p1_y)) ? Number(src.p1_y) : null;
             dst.p2_x = Number.isFinite(Number(src.p2_x)) ? Number(src.p2_x) : null;
             dst.p2_y = Number.isFinite(Number(src.p2_y)) ? Number(src.p2_y) : null;
-            dst.angle_deg = calcAngleDeg(dst);
+            dst.angle_deg = calcAngleDeg(dst, i);
             state.slotLocked[i] = isComplete(dst);
           }
           state.analyzed = true;
