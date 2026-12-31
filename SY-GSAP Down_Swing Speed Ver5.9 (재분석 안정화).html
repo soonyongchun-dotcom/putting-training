@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SY-GSAP Down_Swing Speed Ver6.8.3 (FPS 초기화·TOP 시점 동기화)</title>
+  <title>SY-GSAP Down_Swing Speed Ver6.8.12</title>
   <!-- MediaPipe Pose -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/pose.js" crossorigin="anonymous"></script>
   <style>
@@ -141,6 +141,14 @@
       border-color: #a7f3d0;
     }
     button.accent:hover { background: #d1fae5; }
+    button.mode-active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    button.mode-active:hover {
+      background: #1e293b;
+    }
     input[type="number"], select {
       width: 72px;
       padding: 4px 6px;
@@ -149,9 +157,7 @@
       font-size: 12px;
       background: #fff;
     }
-    select.fps-select {
-      width: 78px;
-    }
+    select.fps-select { width: 78px; }
     .toggle-label {
       display: inline-flex;
       align-items: center;
@@ -176,6 +182,11 @@
       background: #fffbeb;
       color: #b45309;
     }
+    .toggle-label.fps-eq {
+      border-color: #a7f3d0;
+      background: #ecfdf5;
+      color: #047857;
+    }
     .metrics {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -187,10 +198,7 @@
       border-radius: 10px;
       padding: 8px 10px;
     }
-    .metric-label {
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .metric-label { font-size: 11px; color: var(--muted); }
     .metric-val {
       font-size: 16px;
       font-weight: 800;
@@ -220,14 +228,33 @@
       padding: 14px;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
+    .compare-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
     .compare-panel h2 {
-      margin: 0 0 8px;
+      margin: 0;
       font-size: 15px;
       font-weight: 800;
     }
-    .compare-panel h2.mt {
-      margin-top: 16px;
+    .compare-panel h2.mt { margin-top: 16px; margin-bottom: 8px; }
+    .mismatch-banner {
+      display: none;
+      margin-bottom: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid #fcd34d;
+      background: #fffbeb;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.45;
     }
+    .mismatch-banner.show { display: block; }
     canvas.compare-graph {
       width: 100%;
       height: 210px;
@@ -252,10 +279,7 @@
       margin-right: 4px;
       vertical-align: middle;
     }
-    .compare-table-wrap {
-      margin-top: 14px;
-      overflow-x: auto;
-    }
+    .compare-table-wrap { margin-top: 14px; overflow-x: auto; }
     table.compare-metrics {
       width: 100%;
       border-collapse: collapse;
@@ -285,9 +309,21 @@
       color: var(--muted);
       font-size: 11px;
     }
+    table.compare-metrics tr.section-divider td {
+      background: #f0fdf4;
+      color: #065f46;
+      font-weight: 800;
+      font-size: 11px;
+      text-align: left;
+      border-top: 2px solid #10b981;
+      border-bottom: 1px solid #a7f3d0;
+      padding: 6px 10px;
+    }
+    table.compare-metrics tr.entry-row {
+      background: #f8fafc;
+    }
     .delta-pos { color: #059669; font-weight: 700; }
     .delta-neg { color: #dc2626; font-weight: 700; }
-
     .header-actions {
       display: flex;
       align-items: center;
@@ -295,54 +331,24 @@
       flex-wrap: wrap;
     }
     @media print {
-      @page {
-        size: A4 landscape;
-        margin: 10mm;
-      }
-      body {
-        background: #ffffff;
-        padding: 0;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-      .no-print,
-      .controls,
-      .toolbar input[type="file"],
-      video {
-        display: none !important;
-      }
-      .video-wrap {
-        display: none !important;
-      }
-      .panel,
-      .compare-panel {
-        box-shadow: none;
-        border: 1px solid #cbd5e1;
-        break-inside: avoid;
-        page-break-inside: avoid;
-      }
-      .grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 10px;
-      }
-      canvas.graph {
-        height: 120px !important;
-      }
-      canvas.compare-graph {
-        height: 120px !important;
-      }
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: #fff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print, .controls, .toolbar input[type="file"], video, .video-wrap { display: none !important; }
+      .panel, .compare-panel { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+      canvas.graph, canvas.compare-graph { height: 120px !important; }
     }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>SY-GSAP Down_Swing Speed Ver6.8.3</h1>
-      <div class="sub">FPS 기본값 30 고정(A창 첫 분석 2배 프레임 방지) · 2중 중복 방지 · A/B 독립 벨 복원 · TOP 시점 동기화</div>
+      <h1>SY-GSAP Down_Swing Speed Ver6.8.12</h1>
+      <div class="sub">정면(왼골반)·측면(오른골반) 임팩트 자동 설정 · 전환점 기반 TOP 자동 보완 · rVFC 동기화 · 3점 포물선 피크 보간</div>
     </div>
     <div class="header-actions">
-      <button id="syncTopTimeBtn" class="accent no-print" title="영상 A와 B의 재생 시점을 각자의 백스윙 탑(TOP) 프레임으로 동시에 맞춥니다.">⏱ A/B 시점 동기화 (TOP 기준)</button>
-      <button id="syncScaleBtn" class="accent no-print" title="영상 A의 스케일(cm/px)을 영상 B에 동일하게 적용">🔗 A→B 스케일 동기화</button>
+      <button id="syncTopTimeBtn" class="accent no-print" title="영상 A와 B의 재생 시점과 그래프 X축 시작점을 각자의 백스윙 탑(TOP) 프레임으로 재배열합니다. 다시 누르면 해제됩니다.">⏱ A/B 시점 동기화 (TOP 기준)</button>
+      <button id="syncScaleBtn" class="accent no-print" title="영상 A의 스케일(cm/px)을 영상 B에 동일하게 적용합니다. 다시 누르면 해제되고 B 스케일이 복원됩니다.">🔗 A→B 스케일 동기화</button>
       <button id="exportJsonBtn" class="accent no-print">💾 JSON 저장</button>
       <button id="exportPdfBtn" class="primary no-print">📄 PDF 저장 (인쇄)</button>
     </div>
@@ -364,6 +370,12 @@
               <option value="60">60fps</option>
             </select>
           </label>
+          <label>시점:
+            <select id="viewModeA" class="fps-select" title="정면(FO): 두 손 중심이 왼골반 앞에 도달하는 시점 / 측면(DTL): 두 손 중심이 오른골반 앞에 도달하는 시점">
+              <option value="front" selected>정면(FO)</option>
+              <option value="side">측면(DTL)</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="video-wrap">
@@ -375,8 +387,9 @@
         <button id="prevFrameA">◀ 프레임 뒤</button>
         <button id="nextFrameA">프레임 앞으로 ▶</button>
         <button id="autoTopA" class="accent">탑 자동 설정</button>
-        <button id="setTopA" class="accent">탑 설정</button>
-        <button id="setImpactA" class="accent">임팩트 설정</button>
+        <button id="autoImpactA" class="accent">임팩트 자동 설정</button>
+        <button id="setTopA" class="accent">탑수동선택</button>
+        <button id="setImpactA" class="accent">임팩수동선택</button>
         <button id="clearRangeA">구간 해제</button>
         <button id="reanalyzeA" class="primary">재분석</button>
         <label class="toggle-label bell-a no-print" title="영상 A의 백스윙 탑(TOP)~임팩트(IMP) 구간만 독립적으로 단일 가우시안 종(Bell) 곡선으로 교체합니다.">
@@ -390,11 +403,11 @@
           <div class="metric-val" id="handSpeedA">0.00 m/s</div>
         </div>
         <div class="metric-box">
-          <div class="metric-label">최대 속도 (구간 내)</div>
+          <div class="metric-label">최대 속도 (3점 보간)</div>
           <div class="metric-val" id="peakSpeedA">0.00 m/s</div>
         </div>
         <div class="metric-box">
-          <div class="metric-label">최대 가속도 (구간 내)</div>
+          <div class="metric-label">최대 가속도 (3점 보간)</div>
           <div class="metric-val" id="peakAccelA">0.00 m/s²</div>
         </div>
       </div>
@@ -417,6 +430,12 @@
               <option value="60">60fps</option>
             </select>
           </label>
+          <label>시점:
+            <select id="viewModeB" class="fps-select" title="정면(FO): 두 손 중심이 왼골반 앞에 도달하는 시점 / 측면(DTL): 두 손 중심이 오른골반 앞에 도달하는 시점">
+              <option value="front" selected>정면(FO)</option>
+              <option value="side">측면(DTL)</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="video-wrap">
@@ -428,8 +447,9 @@
         <button id="prevFrameB">◀ 프레임 뒤</button>
         <button id="nextFrameB">프레임 앞으로 ▶</button>
         <button id="autoTopB" class="accent">탑 자동 설정</button>
-        <button id="setTopB" class="accent">탑 설정</button>
-        <button id="setImpactB" class="accent">임팩트 설정</button>
+        <button id="autoImpactB" class="accent">임팩트 자동 설정</button>
+        <button id="setTopB" class="accent">탑수동선택</button>
+        <button id="setImpactB" class="accent">임팩수동선택</button>
         <button id="clearRangeB">구간 해제</button>
         <button id="reanalyzeB" class="primary">재분석</button>
         <label class="toggle-label bell-b no-print" title="영상 B의 백스윙 탑(TOP)~임팩트(IMP) 구간만 독립적으로 단일 가우시안 종(Bell) 곡선으로 교체합니다.">
@@ -443,11 +463,11 @@
           <div class="metric-val" id="handSpeedB">0.00 m/s</div>
         </div>
         <div class="metric-box">
-          <div class="metric-label">최대 속도 (구간 내)</div>
+          <div class="metric-label">최대 속도 (3점 보간)</div>
           <div class="metric-val" id="peakSpeedB">0.00 m/s</div>
         </div>
         <div class="metric-box">
-          <div class="metric-label">최대 가속도 (구간 내)</div>
+          <div class="metric-label">최대 가속도 (3점 보간)</div>
           <div class="metric-val" id="peakAccelB">0.00 m/s²</div>
         </div>
       </div>
@@ -458,22 +478,35 @@
 
   <!-- Comparison Panel -->
   <section class="compare-panel">
-    <h2>A / B 다운스윙 속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s)</h2>
+    <div class="compare-header">
+      <h2 id="compareSpeedTitle">A / B 다운스윙 속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s)</h2>
+      <div class="no-print" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+        <label class="toggle-label fps-eq" title="한쪽이 30fps, 다른 쪽이 60fps일 때 비교 모드에서만 60fps 데이터를 2프레임 간격(30fps 등가)으로 샘플링하여 샘플링 밀도 오차를 0으로 만듭니다.">
+          <input type="checkbox" id="toggleDownsample30" />
+          60→30fps 등가 비교
+        </label>
+        <button id="xModeTimeBtn" class="mode-active">절대시간 (s)</button>
+        <button id="xModeNormBtn">진행률 (0~100%)</button>
+      </div>
+    </div>
+
+    <div id="mismatchBanner" class="mismatch-banner"></div>
+
     <canvas id="compareGraph" class="compare-graph"></canvas>
     <div class="legend">
       <span><span class="dot" style="background:#0284c7"></span>A 손 속도 (m/s)</span>
       <span><span class="dot" style="background:#d97706"></span>B 손 속도 (m/s)</span>
       <span><span class="dot" style="background:#10b981"></span>유효 분석 구간(백스윙 탑 ~ 임팩트)</span>
-      <span><span class="dot" style="background:#ef4444"></span>최대 가속도 피크 시점(●)</span>
+      <span><span class="dot" style="background:#ef4444"></span>최대 가속도 피크 시점(● · 3점 포물선 보간)</span>
     </div>
 
-    <h2 class="mt">A / B 다운스윙 가속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s²)</h2>
+    <h2 id="compareAccelTitle" class="mt">A / B 다운스윙 가속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s²)</h2>
     <canvas id="compareAccelGraph" class="compare-graph"></canvas>
     <div class="legend">
       <span><span class="dot" style="background:#0284c7"></span>A 손 가속도 (m/s²)</span>
       <span><span class="dot" style="background:#d97706"></span>B 손 가속도 (m/s²)</span>
       <span><span class="dot" style="background:#94a3b8"></span>0 m/s² 기준선 (위: 가속, 아래: 감속)</span>
-      <span><span class="dot" style="background:#ef4444"></span>최대 가속도 피크(●)</span>
+      <span><span class="dot" style="background:#ef4444"></span>최대 가속도 피크(● · 3점 포물선 보간)</span>
     </div>
 
     <div class="compare-table-wrap">
@@ -493,35 +526,66 @@
             <td id="cmpDurationA">-</td>
             <td id="cmpDurationB">-</td>
             <td id="cmpDurationDelta">-</td>
-            <td class="desc">impactTime - topTime (초) · 전환~임팩트 템포 및 리듬 차이</td>
+            <td class="desc">선택된 임팩트 - 백스윙 탑 (초) · 전환~임팩트 템포 및 리듬 차이</td>
           </tr>
           <tr>
             <td>피크 가속도 도달 시점</td>
             <td id="cmpAccelLagA">-</td>
             <td id="cmpAccelLagB">-</td>
             <td id="cmpAccelLagDelta">-</td>
-            <td class="desc">impactTime - accelPeakTime (ms) · 값이 작을수록 임팩트 직전 늦은 가속(효율 우수)</td>
+            <td class="desc">impactTime - accelPeakTime (ms, 3점 포물선 보간) · 값이 작을수록 늦은 가속</td>
           </tr>
           <tr>
             <td>평균 가속률 (기울기)</td>
             <td id="cmpAvgRateA">-</td>
             <td id="cmpAvgRateB">-</td>
             <td id="cmpAvgRateDelta">-</td>
-            <td class="desc">peakSpeed / (impactTime - topTime) · 짧은 시간에 속도를 끌어올린 효율</td>
+            <td class="desc">peakSpeed / 다운스윙 소요 시간 · 짧은 시간에 속도를 끌어올린 효율</td>
           </tr>
           <tr>
             <td>최대 속도 (Δ 최대 속도)</td>
             <td id="cmpPeakSpeedA">-</td>
             <td id="cmpPeakSpeedB">-</td>
             <td id="cmpPeakSpeedDelta">-</td>
-            <td class="desc">B - A · 3프레임 안정화 기준 실제 손 스피드의 직관적 증감 (m/s)</td>
+            <td class="desc">B - A · 3점 포물선 보간 적용 최대 손 스피드 증감 (m/s)</td>
           </tr>
           <tr>
             <td>최대 가속도 (Δ 최대 가속도)</td>
             <td id="cmpPeakAccelA">-</td>
             <td id="cmpPeakAccelB">-</td>
             <td id="cmpPeakAccelDelta">-</td>
-            <td class="desc">B - A · 다운스윙 파워 및 가속의 직관적 증감 (m/s²)</td>
+            <td class="desc">B - A · 3점 포물선 보간 적용 다운스윙 가속 증감 (m/s²)</td>
+          </tr>
+          <tr class="section-divider">
+            <td colspan="5">구간 내 최대 속도 진입 시점 (선택된 백스윙 탑 = 0.000s / 0.0% / F# 기준 · 서브 프레임 선형 보간 적용)</td>
+          </tr>
+          <tr class="entry-row">
+            <td>최대 속도 30% 진입 구간</td>
+            <td id="cmpEntry30A">-</td>
+            <td id="cmpEntry30B">-</td>
+            <td id="cmpEntry30Delta">-</td>
+            <td class="desc">TOP→IMP 전체 시간 대비 30% 도달 시점의 시간(s), 비율(%), 프레임(F#)</td>
+          </tr>
+          <tr class="entry-row">
+            <td>최대 속도 50% 진입 구간</td>
+            <td id="cmpEntry50A">-</td>
+            <td id="cmpEntry50B">-</td>
+            <td id="cmpEntry50Delta">-</td>
+            <td class="desc">TOP→IMP 전체 시간 대비 50% 도달 시점의 시간(s), 비율(%), 프레임(F#)</td>
+          </tr>
+          <tr class="entry-row">
+            <td>최대 속도 70% 진입 구간</td>
+            <td id="cmpEntry70A">-</td>
+            <td id="cmpEntry70B">-</td>
+            <td id="cmpEntry70Delta">-</td>
+            <td class="desc">TOP→IMP 전체 시간 대비 70% 도달 시점의 시간(s), 비율(%), 프레임(F#)</td>
+          </tr>
+          <tr class="entry-row">
+            <td>최대 속도 90% 진입 구간</td>
+            <td id="cmpEntry90A">-</td>
+            <td id="cmpEntry90B">-</td>
+            <td id="cmpEntry90Delta">-</td>
+            <td class="desc">TOP→IMP 전체 시간 대비 90% 도달 시점의 시간(s), 비율(%), 프레임(F#)</td>
           </tr>
         </tbody>
       </table>
@@ -529,13 +593,18 @@
   </section>
 
   <script>
-    const MAX_PHYS_HAND_JUMP_MS = 11.0; // 단일 프레임 비정상 랜드마크 점프 차단 기준
-    const BODY_VIS_THRESHOLD = 0.6;     // 자동 스케일 신장 샘플링 고신뢰도 기준
+    const MAX_PHYS_HAND_JUMP_MS = 11.0;
+    const BODY_VIS_THRESHOLD = 0.6;
 
-    // Ver6.8.3: 전역 단일 Pose 인스턴스 및 활성 분석기 라우팅
     window.syAnalysisLock = false;
     window.sySharedPose = null;
     window.syActiveAnalyzer = null;
+    window.syCompareXMode = 'time'; // 'time' | 'norm'
+    window.syTopSyncActive = false;
+    window.syScaleSyncActive = false;
+    window.sySavedScaleB = null;
+    window.sySavedIsManualScaleB = false;
+    window.syDownsample30Active = false;
 
     function getSharedPose() {
       if (typeof Pose === 'undefined') return null;
@@ -551,45 +620,107 @@
           minTrackingConfidence: 0.5
         });
         window.sySharedPose.onResults((res) => {
-          if (window.syActiveAnalyzer) {
-            window.syActiveAnalyzer.handlePoseResults(res);
-          }
+          if (window.syActiveAnalyzer) window.syActiveAnalyzer.handlePoseResults(res);
         });
       }
       return window.sySharedPose;
     }
 
-    function zeroPhaseEMA(arr, alpha = 0.45) {
-      if (!arr || arr.length === 0) return [];
-      const fwd = new Array(arr.length);
+    /**
+     * 3점 포물선 보간(Parabolic Interpolation)
+     * (i-1, i, i+1) 3개 프레임에 2차 곡선 y = a*u^2 + b*u + c 를 맞추어
+     * 프레임 사이에 숨은 실제 정점의 시간(time)과 크기(value)를 추정합니다.
+     * 비등간격(dt1 != dt2)에도 정확히 동작하는 라그랑주 2차 도함수=0 해를 사용합니다.
+     */
+    function parabolicPeak(times, values, idx, minIdx, maxIdx) {
+      if (!times || !values || idx < minIdx || idx > maxIdx) return null;
+      const baseTime = times[idx];
+      const baseVal = values[idx];
+      if (!Number.isFinite(baseTime) || !Number.isFinite(baseVal)) return null;
+      if (idx <= minIdx || idx >= maxIdx) {
+        return { index: idx, time: baseTime, value: baseVal, interpolated: false };
+      }
+      const x1 = times[idx - 1] - baseTime;
+      const x2 = 0;
+      const x3 = times[idx + 1] - baseTime;
+      const y1 = values[idx - 1];
+      const y2 = baseVal;
+      const y3 = values[idx + 1];
+
+      if (!Number.isFinite(y1) || !Number.isFinite(y3)) {
+        return { index: idx, time: baseTime, value: baseVal, interpolated: false };
+      }
+
+      const d12 = x1 - x2, d13 = x1 - x3, d23 = x2 - x3;
+      if (Math.abs(d12) < 1e-6 || Math.abs(d13) < 1e-6 || Math.abs(d23) < 1e-6) {
+        return { index: idx, time: baseTime, value: baseVal, interpolated: false };
+      }
+
+      // 2차 다항식 계수 a, b, c (y = a*x^2 + b*x + c)
+      const a = y1 / (d12 * d13) - y2 / (d12 * d23) + y3 / (d13 * d23);
+      const b = -y1 * (x2 + x3) / (d12 * d13) + y2 * (x1 + x3) / (d12 * d23) - y3 * (x1 + x2) / (d13 * d23);
+      const c = y1 * (x2 * x3) / (d12 * d13) - y2 * (x1 * x3) / (d12 * d23) + y3 * (x1 * x2) / (d13 * d23);
+
+      // 위로 볼록한(최댓값) 곡선이 아니면 원본 반환
+      if (a >= -1e-9) {
+        return { index: idx, time: baseTime, value: baseVal, interpolated: false };
+      }
+
+      let xPeak = -b / (2 * a);
+      // 안전 범위: 직전~직후 프레임 사이로 제한
+      xPeak = Math.max(x1, Math.min(x3, xPeak));
+      const yPeak = a * xPeak * xPeak + b * xPeak + c;
+
+      // 보간 결과가 원본보다 작거나 비정상적으로 크면 원본 유지
+      if (!Number.isFinite(yPeak) || yPeak < baseVal || yPeak > baseVal * 1.25) {
+        return { index: idx, time: baseTime, value: baseVal, interpolated: false };
+      }
+
+      return {
+        index: idx,
+        time: baseTime + xPeak,
+        value: yPeak,
+        interpolated: true
+      };
+    }
+
+    function zeroPhaseTimeEMA(arr, times, tauSec = 0.025) {
+      const n = arr ? arr.length : 0;
+      if (n === 0) return [];
+      const fwd = new Array(n);
       fwd[0] = Number.isFinite(arr[0]) ? arr[0] : 0;
-      for (let i = 1; i < arr.length; i++) {
+      for (let i = 1; i < n; i++) {
+        const dt = Math.max(1 / 240, (times && times[i] !== undefined && times[i - 1] !== undefined) ? (times[i] - times[i - 1]) : (1 / 30));
+        const alpha = 1 - Math.exp(-dt / Math.max(0.001, tauSec));
         const v = Number.isFinite(arr[i]) ? arr[i] : fwd[i - 1];
         fwd[i] = alpha * v + (1 - alpha) * fwd[i - 1];
       }
-      const bwd = new Array(arr.length);
-      bwd[arr.length - 1] = fwd[arr.length - 1];
-      for (let i = arr.length - 2; i >= 0; i--) {
+      const bwd = new Array(n);
+      bwd[n - 1] = fwd[n - 1];
+      for (let i = n - 2; i >= 0; i--) {
+        const dt = Math.max(1 / 240, (times && times[i + 1] !== undefined && times[i] !== undefined) ? (times[i + 1] - times[i]) : (1 / 30));
+        const alpha = 1 - Math.exp(-dt / Math.max(0.001, tauSec));
         bwd[i] = alpha * fwd[i] + (1 - alpha) * bwd[i + 1];
       }
       return bwd;
     }
 
-    function zeroPhaseMedian(arr, windowSize = 3) {
-      if (!arr || arr.length < windowSize) return arr ? arr.slice() : [];
-      const half = Math.floor(windowSize / 2);
-      const out = new Array(arr.length);
-      for (let i = 0; i < arr.length; i++) {
+    function zeroPhaseTimeMedian(arr, times, windowSec = 0.05) {
+      const n = arr ? arr.length : 0;
+      if (n < 3) return arr ? arr.slice() : [];
+      const halfSec = windowSec * 0.5;
+      const out = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const ti = times[i];
         const win = [];
-        for (let j = Math.max(0, i - half); j <= Math.min(arr.length - 1, i + half); j++) {
+        for (let j = i; j >= 0 && ti - times[j] <= halfSec; j--) {
           if (Number.isFinite(arr[j])) win.push(arr[j]);
         }
-        if (win.length === 0) {
-          out[i] = 0;
-        } else {
-          win.sort((a, b) => a - b);
-          out[i] = win[Math.floor(win.length / 2)];
+        for (let j = i + 1; j < n && times[j] - ti <= halfSec; j++) {
+          if (Number.isFinite(arr[j])) win.push(arr[j]);
         }
+        if (win.length === 0) out[i] = 0;
+        else { win.sort((a, b) => a - b); out[i] = win[Math.floor(win.length / 2)]; }
       }
       return out;
     }
@@ -599,9 +730,7 @@
       const xs = positions.map(p => (p && Number.isFinite(p.x) ? p.x : 0));
       const ys = positions.map(p => (p && Number.isFinite(p.y) ? p.y : 0));
       let repairedCount = 0;
-      if (n < 3 || !Number.isFinite(metersPerPixel) || metersPerPixel <= 0) {
-        return { xs, ys, repairedCount };
-      }
+      if (n < 3 || !Number.isFinite(metersPerPixel) || metersPerPixel <= 0) return { xs, ys, repairedCount };
 
       const maxJumpPxPerSec = maxJumpSpeedMs / metersPerPixel;
       for (let i = 1; i < n - 1; i++) {
@@ -611,7 +740,6 @@
         const vNext = Math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]) / dtNext;
         const dtSpan = Math.max(1 / 240, times[i + 1] - times[i - 1]);
         const vSpan = Math.hypot(xs[i + 1] - xs[i - 1], ys[i + 1] - ys[i - 1]) / dtSpan;
-
         if ((vPrev > maxJumpPxPerSec && vNext > maxJumpPxPerSec) || (vPrev > maxJumpPxPerSec && vSpan < maxJumpPxPerSec * 0.85)) {
           const ratio = dtPrev / dtSpan;
           xs[i] = xs[i - 1] + (xs[i + 1] - xs[i - 1]) * ratio;
@@ -622,59 +750,44 @@
       return { xs, ys, repairedCount };
     }
 
-    // TOP~IMP 구간 전체를 부드러운 단일 가우시안 벨(종 모양) 곡선으로 교체
     function repairMCanyonWithBellCurve(speedArr, sIdx, eIdx) {
       const out = [...speedArr];
       const span = eIdx - sIdx;
       if (span < 3) return { curve: out, repairedCount: 0 };
 
-      let maxVal = -Infinity;
-      let peakIdx = sIdx;
+      let maxVal = -Infinity, peakIdx = sIdx;
       for (let i = sIdx; i <= eIdx; i++) {
         const v = out[i] || 0;
-        if (v > maxVal) {
-          maxVal = v;
-          peakIdx = i;
-        }
+        if (v > maxVal) { maxVal = v; peakIdx = i; }
       }
       if (!Number.isFinite(maxVal) || maxVal < 1.5) return { curve: out, repairedCount: 0 };
 
-      const startVal = out[sIdx] || 0;
-      const endVal = out[eIdx] || 0;
-      const mu = (sIdx + eIdx) * 0.55;
-      const sigma = Math.max(1.2, span * 0.28);
-
+      const startVal = out[sIdx] || 0, endVal = out[eIdx] || 0;
+      const mu = peakIdx, sigma = Math.max(1.2, span * 0.28);
       const gStart = Math.exp(-0.5 * Math.pow((sIdx - mu) / sigma, 2));
       const gEnd = Math.exp(-0.5 * Math.pow((eIdx - mu) / sigma, 2));
-      const gPeak = Math.exp(-0.5 * Math.pow((peakIdx - mu) / sigma, 2));
-
-      const baseAtPeak = startVal + (endVal - startVal) * ((peakIdx - sIdx) / span);
-      const amp = Math.max(0.5, maxVal - baseAtPeak);
+      const uPeak = (peakIdx - sIdx) / span;
+      const baseAtPeak = startVal + (endVal - startVal) * uPeak;
+      const gBasePeak = gStart + (gEnd - gStart) * uPeak;
+      const denom = Math.max(0.05, 1.0 - gBasePeak);
+      const amp = Math.max(0, maxVal - baseAtPeak);
 
       for (let i = sIdx; i <= eIdx; i++) {
         const u = (i - sIdx) / span;
         const base = startVal + (endVal - startVal) * u;
         const g = Math.exp(-0.5 * Math.pow((i - mu) / sigma, 2));
         const gEndLine = gStart + (gEnd - gStart) * u;
-        const bellShape = Math.max(0, (g - gEndLine) / Math.max(0.15, (gPeak - (gStart + (gEnd - gStart) * ((peakIdx - sIdx) / span)))));
-        out[i] = base + amp * bellShape;
+        out[i] = base + amp * Math.max(0, Math.min(1, (g - gEndLine) / denom));
       }
-
       return { curve: out, repairedCount: 1 };
     }
 
     async function estimateVideoFps(videoEl) {
       return new Promise((resolve) => {
-        if (!videoEl.requestVideoFrameCallback || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) {
-          resolve(null);
-          return;
-        }
-        const deltas = [];
-        let lastTime = null, frames = 0;
-        const prevTime = videoEl.currentTime;
+        if (!videoEl.requestVideoFrameCallback || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) { resolve(null); return; }
+        const deltas = []; let lastTime = null, frames = 0; const prevTime = videoEl.currentTime;
         const finish = () => {
-          videoEl.pause();
-          videoEl.currentTime = prevTime;
+          videoEl.pause(); videoEl.currentTime = prevTime;
           if (deltas.length < 3) { resolve(null); return; }
           deltas.sort((a, b) => a - b);
           const d = deltas[Math.max(0, Math.floor(deltas.length * 0.1))];
@@ -683,22 +796,13 @@
         const timeout = setTimeout(finish, 2400);
         const onFrame = (now, meta) => {
           frames++;
-          if (frames > 4 && lastTime !== null && meta.mediaTime > lastTime) {
-            deltas.push(meta.mediaTime - lastTime);
-          }
+          if (frames > 4 && lastTime !== null && meta.mediaTime > lastTime) deltas.push(meta.mediaTime - lastTime);
           lastTime = meta.mediaTime;
-          if (frames >= 24 || videoEl.ended) {
-            clearTimeout(timeout);
-            finish();
-          } else {
-            videoEl.requestVideoFrameCallback(onFrame);
-          }
+          if (frames >= 24 || videoEl.ended) { clearTimeout(timeout); finish(); }
+          else videoEl.requestVideoFrameCallback(onFrame);
         };
         videoEl.requestVideoFrameCallback(onFrame);
-        videoEl.play().catch(() => {
-          clearTimeout(timeout);
-          resolve(null);
-        });
+        videoEl.play().catch(() => { clearTimeout(timeout); resolve(null); });
       });
     }
 
@@ -716,10 +820,12 @@
         this.heightInput = document.getElementById(`height${id}`);
         this.scaleInput = document.getElementById(`scale${id}`);
         this.fpsModeSelect = document.getElementById(`fpsMode${id}`);
+        this.viewModeSelect = document.getElementById(`viewMode${id}`);
         this.toggleAccelButton = document.getElementById(`toggleAccel${id}`);
         this.prevFrameButton = document.getElementById(`prevFrame${id}`);
         this.nextFrameButton = document.getElementById(`nextFrame${id}`);
         this.autoTopButton = document.getElementById(`autoTop${id}`);
+        this.autoImpactButton = document.getElementById(`autoImpact${id}`);
         this.setTopButton = document.getElementById(`setTop${id}`);
         this.setImpactButton = document.getElementById(`setImpact${id}`);
         this.clearRangeButton = document.getElementById(`clearRange${id}`);
@@ -732,32 +838,31 @@
         this.statusEl = document.getElementById(`status${id}`);
 
         this.showAccel = true;
-        this.useBellRepair = false; // A/B 영상별 독립 벨 복원 상태
+        this.useBellRepair = false;
         this.minCentralSpan = 1 / 240;
         this.isManualScale = false;
         this.bodyHeightSamples = [];
         this.bodyHeightPx = null;
-        this.detectedFps = 30; // Ver6.8.3: 기본값을 30으로 고정하여 첫 분석 2배 프레임 방지
+        this.detectedFps = 30;
         this.rawDetectedFps = null;
-        this.fpsCorrectionFactor = 1.24;
+        this.fpsCorrectionFactor = 1.00;
 
         this.resetData();
         this.bindEvents();
       }
 
-      fpsTag() {
-        return `FPS ${this.detectedFps} · 보정 ${this.fpsCorrectionFactor.toFixed(2)}x`;
-      }
-
+      fpsTag() { return `FPS ${this.detectedFps} · 보정 1.00x (실제 dt 기반)`; }
       applyFpsConfig(snappedFps) {
         this.detectedFps = snappedFps;
-        this.fpsCorrectionFactor = snappedFps >= 58 ? 1.00 : (snappedFps >= 28 ? 1.24 : 1.28);
+        this.fpsCorrectionFactor = 1.00;
         this.analysisStep = this.detectedFps >= 45 ? (1 / 60) : (1 / 30);
       }
 
       resetData() {
         this.frameTimes = [];
         this.framePositionsHand = [];
+        this.framePositionsLHip = [];
+        this.framePositionsRHip = [];
         this.rawSpeedCurveMs = [];
         this.smoothedSpeedHand = [];
         this.smoothedAccelHand = [];
@@ -771,6 +876,8 @@
         this.isAnalyzingAll = false;
         this.isWarmingUp = false;
         this.activeSeekTime = null;
+        this.stopSyncLoop();
+        this.lastSyncedTime = null;
         this.analysisStep = this.detectedFps >= 45 ? (1 / 60) : (1 / 30);
         this.bodyHeightSamples = [];
         this.bodyHeightPx = null;
@@ -782,11 +889,8 @@
         this.fileInput.addEventListener('change', (e) => {
           const file = e.target.files[0];
           if (!file) return;
-          if (this.video.src && this.video.src.startsWith('blob:')) {
-            URL.revokeObjectURL(this.video.src);
-          }
-          const url = URL.createObjectURL(file);
-          this.video.src = url;
+          if (this.video.src && this.video.src.startsWith('blob:')) URL.revokeObjectURL(this.video.src);
+          this.video.src = URL.createObjectURL(file);
           this.isManualScale = false;
           this.scaleInput.value = '';
           this.resetData();
@@ -801,17 +905,13 @@
             const mode = this.fpsModeSelect ? this.fpsModeSelect.value : 'auto';
             if (mode === '30' || mode === '60') {
               this.applyFpsConfig(parseInt(mode, 10));
-              this.setStatus(`영상 준비 완료 · ${this.fpsTag()} (수동 고정 · 재생하여 분석 시작)`);
+              this.setStatus(`영상 준비 완료 · ${this.fpsTag()} (수동 고정)`);
             } else {
               const fps = await estimateVideoFps(this.video);
               this.rawDetectedFps = Number.isFinite(fps) && fps > 0 ? fps : null;
               const effFps = this.rawDetectedFps === null ? 30 : this.rawDetectedFps;
-              let snappedFps = effFps;
-              if (effFps >= 42) snappedFps = 60;
-              else if (effFps >= 26) snappedFps = 30;
-              this.applyFpsConfig(snappedFps);
-              const fpsNote = this.rawDetectedFps === null ? '추정 불가→30fps' : '자동 감지';
-              this.setStatus(`영상 준비 완료 · ${this.fpsTag()} (${fpsNote} · 재생하여 분석 시작)`);
+              this.applyFpsConfig(effFps >= 42 ? 60 : (effFps >= 26 ? 30 : effFps));
+              this.setStatus(`영상 준비 완료 · ${this.fpsTag()} (${this.rawDetectedFps === null ? '추정 불가→30fps' : '자동 감지'})`);
             }
           }
         });
@@ -819,13 +919,8 @@
         if (this.fpsModeSelect) {
           this.fpsModeSelect.addEventListener('change', () => {
             const mode = this.fpsModeSelect.value;
-            if (mode === '30' || mode === '60') {
-              this.applyFpsConfig(parseInt(mode, 10));
-            } else if (this.rawDetectedFps !== null) {
-              const effFps = this.rawDetectedFps;
-              let snappedFps = effFps >= 42 ? 60 : (effFps >= 26 ? 30 : effFps);
-              this.applyFpsConfig(snappedFps);
-            }
+            if (mode === '30' || mode === '60') this.applyFpsConfig(parseInt(mode, 10));
+            else if (this.rawDetectedFps !== null) this.applyFpsConfig(this.rawDetectedFps >= 42 ? 60 : (this.rawDetectedFps >= 26 ? 30 : this.rawDetectedFps));
             if (this.frameTimes.length >= 2) {
               this.recomputeDerivedMetrics();
               this.drawGraph(this.video.currentTime || 0);
@@ -836,7 +931,6 @@
           });
         }
 
-        // 개별 패널의 M자 벨 복원 체크박스 독립 작동
         if (this.bellRepairCheckbox) {
           this.bellRepairCheckbox.addEventListener('change', () => {
             this.useBellRepair = this.bellRepairCheckbox.checked;
@@ -844,55 +938,45 @@
             const cur = this.video.currentTime || 0;
             this.drawGraph(cur);
             this.updateReadouts(cur);
-            if (this.frameTimes.length >= 2) {
-              this.setStatus(`벨 복원(${this.id}) ${this.useBellRepair ? 'ON' : 'OFF'} · ${this.frameTimes.length}프레임 · ${this.fpsTag()}`);
-            }
+            if (this.frameTimes.length >= 2) this.setStatus(`벨 복원(${this.id}) ${this.useBellRepair ? 'ON' : 'OFF'} · ${this.frameTimes.length}프레임 · ${this.fpsTag()}`);
             this.onUpdate();
           });
         }
 
         this.video.addEventListener('play', () => {
           if (this.isAnalyzingAll) return;
-          if (!this.analysisFrozen && this.frameTimes.length === 0) {
-            this.video.pause();
-            this.runDeterministicAnalysis();
+          if (!this.analysisFrozen && this.frameTimes.length === 0) { this.video.pause(); this.runDeterministicAnalysis(); return; }
+          this.startSyncLoop();
+        });
+        this.video.addEventListener('pause', () => {
+          this.stopSyncLoop();
+          if (!this.isAnalyzingAll) this.syncVisualsAtTime(this.video.currentTime || 0);
+        });
+        this.video.addEventListener('ended', () => {
+          this.stopSyncLoop();
+          if (!this.isAnalyzingAll) {
+            this.syncVisualsAtTime(this.video.currentTime || 0);
+            this.freezeAnalysis();
           }
         });
-
-        this.video.addEventListener('ended', () => {
-          if (this.isAnalyzingAll) return;
-          this.freezeAnalysis();
-        });
-
-        this.video.addEventListener('timeupdate', () => {
-          const cur = this.video.currentTime || 0;
-          this.drawGraph(cur);
-          this.updateReadouts(cur);
-          this.drawOverlayAtTime(cur);
-        });
-
         this.video.addEventListener('seeked', () => {
           if (this.isAnalyzingAll) return;
-          const cur = this.video.currentTime || 0;
-          this.drawGraph(cur);
-          this.updateReadouts(cur);
-          this.drawOverlayAtTime(cur);
+          this.syncVisualsAtTime(this.video.currentTime || 0);
         });
 
         this.graphCanvas.addEventListener('click', (e) => {
           if (this.frameTimes.length < 2) return;
           const rect = this.graphCanvas.getBoundingClientRect();
-          const marginL = 38;
-          const marginR = 44;
+          const marginL = 38, marginR = 44;
           const gw = Math.max(1, rect.width - marginL - marginR);
           const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - marginL) / gw));
-          const timeSpan = Math.max(0.001, this.frameTimes[this.frameTimes.length - 1]);
-          const targetTime = ratio * timeSpan;
+          const { startIdx } = this.getAnalysisIndexRange();
+          const originTime = window.syTopSyncActive ? (this.frameTimes[startIdx] ?? 0) : 0;
+          const timeSpan = Math.max(0.001, (this.frameTimes[this.frameTimes.length - 1] ?? 0) - originTime);
+          const targetTime = originTime + ratio * timeSpan;
           this.video.pause();
           this.video.currentTime = targetTime;
-          this.drawGraph(targetTime);
-          this.updateReadouts(targetTime);
-          this.drawOverlayAtTime(targetTime);
+          this.syncVisualsAtTime(targetTime);
         });
 
         this.toggleAccelButton.addEventListener('click', () => {
@@ -904,16 +988,23 @@
         this.prevFrameButton.addEventListener('click', () => this.moveFrame(-1));
         this.nextFrameButton.addEventListener('click', () => this.moveFrame(1));
         this.autoTopButton.addEventListener('click', () => this.detectAndSetAutoTop(true));
+        if (this.autoImpactButton) {
+          this.autoImpactButton.addEventListener('click', () => this.detectAndSetAutoImpact(true));
+        }
+        if (this.viewModeSelect) {
+          this.viewModeSelect.addEventListener('change', () => {
+            if (this.frameTimes.length > 0 && this.manualTopTime !== null) {
+              this.detectAndSetAutoImpact(false);
+            }
+          });
+        }
         this.setTopButton.addEventListener('click', () => this.setManualBoundary('top'));
         this.setImpactButton.addEventListener('click', () => this.setManualBoundary('impact'));
         this.clearRangeButton.addEventListener('click', () => this.clearManualBoundaries());
 
         this.reanalyzeButton.addEventListener('click', () => {
           if (this.isAnalyzingAll) return;
-          if (!this.video.src) {
-            this.setStatus('먼저 영상을 불러오세요.');
-            return;
-          }
+          if (!this.video.src) { this.setStatus('먼저 영상을 불러오세요.'); return; }
           this.resetData();
           this.runDeterministicAnalysis();
         });
@@ -926,7 +1017,6 @@
           this.updateReadouts(this.video.currentTime || 0);
           this.onUpdate();
         });
-
         this.scaleInput.addEventListener('input', () => {
           const v = parseFloat(this.scaleInput.value);
           this.isManualScale = Number.isFinite(v) && v > 0;
@@ -937,7 +1027,6 @@
             this.onUpdate();
           }
         });
-
         if (this.heightInput) {
           this.heightInput.addEventListener('change', () => {
             this.isManualScale = false;
@@ -950,14 +1039,10 @@
         }
       }
 
-      setStatus(msg) {
-        if (this.statusEl) this.statusEl.textContent = msg;
-      }
-
+      setStatus(msg) { if (this.statusEl) this.statusEl.textContent = msg; }
       metersPerPixelSafe() {
         const cmPerPx = parseFloat(this.scaleInput.value);
-        if (Number.isFinite(cmPerPx) && cmPerPx > 0) return cmPerPx / 100;
-        return 0.0025;
+        return (Number.isFinite(cmPerPx) && cmPerPx > 0) ? cmPerPx / 100 : 0.0025;
       }
 
       moveFrame(dir) {
@@ -967,54 +1052,124 @@
         const dur = Number.isFinite(this.video.duration) ? this.video.duration : 0;
         const nextTime = Math.max(0, Math.min(dur, (this.video.currentTime || 0) + dir * step));
         this.video.currentTime = nextTime;
-        this.drawGraph(nextTime);
-        this.updateReadouts(nextTime);
-        this.drawOverlayAtTime(nextTime);
+        this.syncVisualsAtTime(nextTime);
       }
 
-      // Ver6.8.3: 현재 영상의 시점을 백스윙 탑(TOP) 프레임으로 정확히 이동
       syncToTop() {
         if (!this.video.src || this.frameTimes.length === 0) return null;
         this.video.pause();
         const { startIdx } = this.getAnalysisIndexRange();
-        const topTime = this.manualTopTime !== null ? this.manualTopTime : (this.frameTimes[startIdx] ?? 0);
+        const topTime = this.frameTimes[startIdx] ?? 0;
         this.video.currentTime = topTime;
-        this.drawGraph(topTime);
-        this.updateReadouts(topTime);
-        this.drawOverlayAtTime(topTime);
+        this.syncVisualsAtTime(topTime);
         return topTime;
+      }
+
+      /**
+       * 단일 기준값 동기화:
+       * 분석 데이터가 있으면 가장 가까운 분석 프레임(frameTimes[idx])을 단일 기준값으로 삼아
+       * 오버레이 마커, 그래프 수직 바, 현재 손 속도 수치를 동일한 시점으로 맞춥니다.
+       */
+      syncVisualsAtTime(mediaTime) {
+        const rawTime = Number.isFinite(mediaTime) ? mediaTime : (this.video.currentTime || 0);
+        if (this.frameTimes.length > 0) {
+          const idx = this.findNearestFrameIndex(rawTime);
+          const snappedTime = this.frameTimes[idx] ?? rawTime;
+          this.lastSyncedTime = snappedTime;
+          this.drawGraph(snappedTime);
+          this.updateReadoutsByIndex(idx);
+          this.drawOverlayByIndex(idx);
+        } else {
+          this.lastSyncedTime = rawTime;
+          this.drawGraph(rawTime);
+          this.updateReadouts(rawTime);
+        }
+      }
+
+      startSyncLoop() {
+        this.stopSyncLoop();
+        if (this.video.requestVideoFrameCallback) {
+          this._useRVFC = true;
+          const onVideoFrame = (now, metadata) => {
+            if (this.video.paused || this.video.ended || this.isAnalyzingAll) {
+              this._syncHandle = null;
+              return;
+            }
+            const t = (metadata && Number.isFinite(metadata.mediaTime)) ? metadata.mediaTime : (this.video.currentTime || 0);
+            this.syncVisualsAtTime(t);
+            this._syncHandle = this.video.requestVideoFrameCallback(onVideoFrame);
+          };
+          this._syncHandle = this.video.requestVideoFrameCallback(onVideoFrame);
+        } else {
+          this._useRVFC = false;
+          const onRaf = () => {
+            if (this.video.paused || this.video.ended || this.isAnalyzingAll) {
+              this._syncHandle = null;
+              return;
+            }
+            this.syncVisualsAtTime(this.video.currentTime || 0);
+            this._syncHandle = requestAnimationFrame(onRaf);
+          };
+          this._syncHandle = requestAnimationFrame(onRaf);
+        }
+      }
+
+      stopSyncLoop() {
+        if (this._syncHandle != null) {
+          if (this._useRVFC && this.video.cancelVideoFrameCallback) {
+            this.video.cancelVideoFrameCallback(this._syncHandle);
+          } else {
+            cancelAnimationFrame(this._syncHandle);
+          }
+          this._syncHandle = null;
+        }
+      }
+
+      updateReadoutsByIndex(idx) {
+        if (this.smoothedSpeedHand.length === 0) {
+          this.handSpeedEl.textContent = '0.00 m/s';
+          this.peakSpeedEl.textContent = '0.00 m/s';
+          this.peakAccelEl.textContent = '0.00 m/s²';
+          return;
+        }
+        const safeIdx = Math.max(0, Math.min(this.smoothedSpeedHand.length - 1, idx));
+        this.handSpeedEl.textContent = `${(this.smoothedSpeedHand[safeIdx] || 0).toFixed(2)} m/s`;
+        this.peakSpeedEl.textContent = this.impactPeak ? `${this.impactPeak.value.toFixed(2)} m/s` : '0.00 m/s';
+        this.peakAccelEl.textContent = this.accelPeak ? `${this.accelPeak.value.toFixed(2)} m/s²` : '0.00 m/s²';
+      }
+
+      drawOverlayByIndex(idx) {
+        if (this.isAnalyzingAll || this.frameTimes.length === 0) return;
+        const pos = this.framePositionsHand[idx];
+        this.overlayCtx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+        if (!pos) return;
+        this.overlayCtx.fillStyle = '#10b981';
+        this.overlayCtx.beginPath(); this.overlayCtx.arc(pos.x, pos.y, 7, 0, Math.PI * 2); this.overlayCtx.fill();
+        this.overlayCtx.strokeStyle = '#ffffff'; this.overlayCtx.lineWidth = 2; this.overlayCtx.stroke();
       }
 
       drawOverlayAtTime(currentTime) {
         if (this.isAnalyzingAll || this.frameTimes.length === 0) return;
         const idx = this.findNearestFrameIndex(currentTime);
         const pos = this.framePositionsHand[idx];
-        const w = this.overlay.width;
-        const h = this.overlay.height;
-        this.overlayCtx.clearRect(0, 0, w, h);
+        this.overlayCtx.clearRect(0, 0, this.overlay.width, this.overlay.height);
         if (!pos) return;
         this.overlayCtx.fillStyle = '#10b981';
-        this.overlayCtx.beginPath();
-        this.overlayCtx.arc(pos.x, pos.y, 7, 0, Math.PI * 2);
-        this.overlayCtx.fill();
-        this.overlayCtx.strokeStyle = '#ffffff';
-        this.overlayCtx.lineWidth = 2;
-        this.overlayCtx.stroke();
+        this.overlayCtx.beginPath(); this.overlayCtx.arc(pos.x, pos.y, 7, 0, Math.PI * 2); this.overlayCtx.fill();
+        this.overlayCtx.strokeStyle = '#ffffff'; this.overlayCtx.lineWidth = 2; this.overlayCtx.stroke();
       }
 
       setManualBoundary(type) {
         const cur = this.video.currentTime || 0;
         if (type === 'top') {
           this.manualTopTime = cur;
-          this.setStatus(`백스윙 탑 설정: ${cur.toFixed(3)}s · ${this.fpsTag()}`);
+          this.setStatus(`백스윙 탑 설정: ${cur.toFixed(3)}s (F${this.findNearestFrameIndex(cur) + 1}) · ${this.fpsTag()}`);
         } else {
           this.manualImpactTime = cur;
-          this.setStatus(`임팩트 종료 설정: ${cur.toFixed(3)}s · ${this.fpsTag()}`);
+          this.setStatus(`임팩트 종료 설정: ${cur.toFixed(3)}s (F${this.findNearestFrameIndex(cur) + 1}) · ${this.fpsTag()}`);
         }
         if (this.manualTopTime !== null && this.manualImpactTime !== null && this.manualTopTime > this.manualImpactTime) {
-          const tmp = this.manualTopTime;
-          this.manualTopTime = this.manualImpactTime;
-          this.manualImpactTime = tmp;
+          [this.manualTopTime, this.manualImpactTime] = [this.manualImpactTime, this.manualTopTime];
         }
         this.recomputeDerivedMetrics();
         this.drawGraph(cur);
@@ -1025,88 +1180,185 @@
       clearManualBoundaries() {
         this.manualTopTime = null;
         this.manualImpactTime = null;
+        window.syTopSyncActive = false;
+        const syncTopBtn = document.getElementById('syncTopTimeBtn');
+        if (syncTopBtn) {
+          syncTopBtn.classList.remove('mode-active');
+          syncTopBtn.textContent = '⏱ A/B 시점 동기화 (TOP 기준)';
+        }
         this.recomputeDerivedMetrics();
         const cur = this.video.currentTime || 0;
         this.drawGraph(cur);
         this.updateReadouts(cur);
-        this.setStatus(`수동 구간 해제됨 · ${this.fpsTag()}`);
+        this.setStatus(`수동 구간 및 TOP 동기화 해제됨 · ${this.fpsTag()}`);
         this.onUpdate();
       }
 
       findNearestFrameIndex(targetTime) {
         const len = this.frameTimes.length;
         if (len === 0) return 0;
-        let bestIdx = 0;
-        let bestDiff = Infinity;
+        let bestIdx = 0, bestDiff = Infinity;
         for (let i = 0; i < len; i++) {
           const d = Math.abs(this.frameTimes[i] - targetTime);
-          if (d < bestDiff) {
-            bestDiff = d;
-            bestIdx = i;
-          }
+          if (d < bestDiff) { bestDiff = d; bestIdx = i; }
         }
         return bestIdx;
       }
 
       detectAndSetAutoTop(seekVideo = false) {
         const len = this.frameTimes.length;
-        if (len === 0) {
-          this.setStatus('먼저 영상을 재생/분석한 뒤 자동 탑 설정을 실행하세요.');
-          return null;
-        }
-
+        if (len === 0) { this.setStatus('먼저 영상을 재생/분석한 뒤 자동 탑 설정을 실행하세요.'); return null; }
+        const viewMode = this.viewModeSelect ? this.viewModeSelect.value : 'front';
         const rawY = this.framePositionsHand.map(p => (p && Number.isFinite(p.y) ? p.y : NaN));
-        const smoothY = zeroPhaseEMA(rawY, 0.35);
+        const smoothY = zeroPhaseTimeEMA(rawY, this.frameTimes, 0.035);
 
-        const searchEnd = Math.max(2, Math.floor(len * 0.75));
-        const halfWin = Math.max(2, Math.min(6, Math.floor(len * 0.04)));
+        // 1) 어드레스 기준 손 높이 (초기 10% 프레임 중앙값)
+        const addrCount = Math.max(3, Math.min(15, Math.floor(len * 0.1)));
+        const addrVals = smoothY.slice(0, addrCount).filter(Number.isFinite).sort((a, b) => a - b);
+        const yAddr = addrVals.length > 0 ? addrVals[Math.floor(addrVals.length / 2)] : (smoothY[0] || 0);
+        const bodyH = (this.bodyHeightPx && this.bodyHeightPx > 50) ? this.bodyHeightPx : (this.overlay.height || 360) * 0.7;
+        const minRisePx = bodyH * 0.12;
+        const searchEnd = Math.max(3, Math.floor(len * 0.80));
+        const halfWin = Math.max(2, Math.min(6, Math.floor(len * 0.035)));
 
-        let topIdx = -1;
-        let bestY = Infinity;
+        // 먼저 기본 백스윙 탑 후보(전환 극소점)를 찾아 탐색 범위의 기준으로 활용
+        let baseTopIdx = -1;
+        let bestScore = -Infinity;
         for (let i = halfWin; i < searchEnd - halfWin; i++) {
-          const prevDy = smoothY[i] - smoothY[i - halfWin];
-          const nextDy = smoothY[i + halfWin] - smoothY[i];
-          if (prevDy < 0 && nextDy > 0) {
-            if (smoothY[i] < bestY) {
-              bestY = smoothY[i];
-              topIdx = i;
-            }
+          const yCur = smoothY[i];
+          if (!Number.isFinite(yCur) || yCur > yAddr - minRisePx) continue;
+          const prevDrop = smoothY[i - halfWin] - yCur;
+          const nextDrop = smoothY[i + halfWin] - yCur;
+          if (prevDrop > 0 && nextDrop > 0) {
+            const lookIdx = Math.min(len - 1, this.findNearestFrameIndex(this.frameTimes[i] + 0.25));
+            const downswingDrop = Math.max(0, smoothY[lookIdx] - yCur);
+            const heightGain = Math.max(0, yAddr - yCur);
+            const score = heightGain * 0.6 + downswingDrop * 1.2;
+            if (score > bestScore) { bestScore = score; baseTopIdx = i; }
           }
         }
-
-        if (topIdx < 0) {
+        if (baseTopIdx < 0) {
           let minY = Infinity;
           for (let i = 0; i < searchEnd; i++) {
-            if (Number.isFinite(smoothY[i]) && smoothY[i] < minY) {
-              minY = smoothY[i];
-              topIdx = i;
-            }
+            if (Number.isFinite(smoothY[i]) && smoothY[i] < minY) { minY = smoothY[i]; baseTopIdx = i; }
           }
         }
-        if (topIdx < 0) topIdx = 0;
+        if (baseTopIdx < 0) baseTopIdx = 0;
+
+        let topIdx = baseTopIdx;
+        if (viewMode === 'front') {
+          // 정면(FO): 백스윙 탑 이후(다운스윙 진입) 손의 중심 X좌표가 오른골반을 지나 왼골반 사이에 존재하는 프레임 선택
+          let bestFrontIdx = -1;
+          let bestDist = Infinity;
+          const frontEnd = Math.min(len - 1, this.findNearestFrameIndex(this.frameTimes[baseTopIdx] + 0.55));
+          for (let i = baseTopIdx; i <= frontEnd; i++) {
+            const hand = this.framePositionsHand[i];
+            const lHip = this.framePositionsLHip[i];
+            const rHip = this.framePositionsRHip[i];
+            if (!hand || !lHip || !rHip || !Number.isFinite(hand.x) || !Number.isFinite(lHip.x) || !Number.isFinite(rHip.x)) continue;
+            const minHipX = Math.min(lHip.x, rHip.x);
+            const maxHipX = Math.max(lHip.x, rHip.x);
+            if (hand.x >= minHipX && hand.x <= maxHipX) {
+              bestFrontIdx = i;
+              break;
+            }
+            const midHipX = (minHipX + maxHipX) / 2;
+            const d = Math.abs(hand.x - midHipX);
+            if (d < bestDist) { bestDist = d; bestFrontIdx = i; }
+          }
+          if (bestFrontIdx >= 0) topIdx = bestFrontIdx;
+        } else {
+          // 측면(DTL): 백스윙 탑 이후 허리(골반) 위치를 지나 어드레스 시 Y축 높이에 도달한 프레임 선택
+          let passedWaist = false;
+          let bestSideIdx = -1;
+          let bestYDiff = Infinity;
+          const sideEnd = Math.min(len - 1, this.findNearestFrameIndex(this.frameTimes[baseTopIdx] + 0.65));
+          for (let i = baseTopIdx; i <= sideEnd; i++) {
+            const hand = this.framePositionsHand[i];
+            const rHip = this.framePositionsRHip[i];
+            const lHip = this.framePositionsLHip[i];
+            if (!hand || !Number.isFinite(hand.y)) continue;
+            const hipY = (rHip && Number.isFinite(rHip.y)) ? rHip.y : ((lHip && Number.isFinite(lHip.y)) ? lHip.y : yAddr);
+            if (hand.y >= hipY) passedWaist = true;
+            if (passedWaist) {
+              const yDiff = Math.abs(hand.y - yAddr);
+              if (yDiff < bestYDiff) { bestYDiff = yDiff; bestSideIdx = i; }
+              if (hand.y >= yAddr) { bestSideIdx = i; break; }
+            }
+          }
+          if (bestSideIdx >= 0) topIdx = bestSideIdx;
+        }
 
         const topTime = this.frameTimes[topIdx];
         this.manualTopTime = topTime;
-        if (this.manualImpactTime !== null && this.manualTopTime > this.manualImpactTime) {
-          this.manualImpactTime = null;
-        }
+        if (this.manualImpactTime !== null && this.manualTopTime > this.manualImpactTime) this.manualImpactTime = null;
         this.recomputeDerivedMetrics();
-        if (seekVideo) {
-          this.video.pause();
-          this.video.currentTime = topTime;
-        }
-        this.drawGraph(this.video.currentTime || topTime);
-        this.updateReadouts(this.video.currentTime || topTime);
-        this.setStatus(`백스윙 탑 자동 설정: ${topTime.toFixed(3)}s · ${this.fpsTag()}`);
+        if (seekVideo) { this.video.pause(); this.video.currentTime = topTime; }
+        this.syncVisualsAtTime(this.video.currentTime || topTime);
+        const modeLabel = viewMode === 'front' ? '정면·골반사이' : '측면·허리지나어드레스Y';
+        this.setStatus(`탑 자동 설정(${modeLabel}): ${topTime.toFixed(3)}s (F${topIdx + 1}) · ${this.fpsTag()}`);
         this.onUpdate();
         return topTime;
+      }
+
+      detectAndSetAutoImpact(seekVideo = false) {
+        const len = this.frameTimes.length;
+        if (len === 0) { this.setStatus('먼저 영상을 재생/분석한 뒤 자동 임팩트 설정을 실행하세요.'); return null; }
+
+        const viewMode = this.viewModeSelect ? this.viewModeSelect.value : 'front';
+        const topTime = this.manualTopTime !== null ? this.manualTopTime : (this.frameTimes[0] ?? 0);
+        const topIdx = this.findNearestFrameIndex(topTime);
+        const searchStart = Math.min(len - 1, topIdx + 1);
+        const searchEnd = Math.min(len - 1, this.findNearestFrameIndex(topTime + 0.65));
+
+        let impIdx = -1;
+        if (viewMode === 'front') {
+          // 정면(FO): 백스윙 탑 이후 두 손 중심 X좌표가 왼골반(lm[23]) 앞에 도달하는 시점
+          let bestDist = Infinity;
+          for (let i = searchStart; i <= searchEnd; i++) {
+            const hand = this.framePositionsHand[i];
+            const lHip = this.framePositionsLHip[i];
+            if (!hand || !lHip || !Number.isFinite(hand.x) || !Number.isFinite(lHip.x)) continue;
+            const dX = Math.abs(hand.x - lHip.x);
+            if (dX < bestDist) { bestDist = dX; impIdx = i; }
+          }
+        } else {
+          // 측면(DTL): 백스윙 탑 이후 손이 허리/골반 높이까지 내려와 오른골반(lm[24]) 앞에 도달하는 시점
+          let bestDist = Infinity;
+          for (let i = searchStart; i <= searchEnd; i++) {
+            const hand = this.framePositionsHand[i];
+            const rHip = this.framePositionsRHip[i];
+            if (!hand || !rHip || !Number.isFinite(hand.x) || !Number.isFinite(rHip.x)) continue;
+            const d = Math.hypot(hand.x - rHip.x, hand.y - rHip.y);
+            if (d < bestDist) { bestDist = d; impIdx = i; }
+          }
+        }
+
+        // 골반 랜드마크가 없는 경우의 안전 폴백: TOP 이후 최대 손 속도 지점
+        if (impIdx < 0) {
+          let maxSpd = -Infinity;
+          for (let i = searchStart; i <= searchEnd; i++) {
+            const s = this.smoothedSpeedHand[i] ?? 0;
+            if (s > maxSpd) { maxSpd = s; impIdx = i; }
+          }
+        }
+        if (impIdx < 0) impIdx = Math.min(len - 1, topIdx + 1);
+
+        const impTime = this.frameTimes[impIdx];
+        this.manualImpactTime = impTime;
+        this.recomputeDerivedMetrics();
+        if (seekVideo) { this.video.pause(); this.video.currentTime = impTime; }
+        this.syncVisualsAtTime(this.video.currentTime || impTime);
+        const modeLabel = viewMode === 'front' ? '정면·왼골반앞' : '측면·오른골반앞';
+        this.setStatus(`임팩트 자동 설정(${modeLabel}): ${impTime.toFixed(3)}s (F${impIdx + 1}) · ${this.fpsTag()}`);
+        this.onUpdate();
+        return impTime;
       }
 
       getAnalysisIndexRange() {
         const len = this.frameTimes.length;
         if (len === 0) return { startIdx: 0, endIdx: 0 };
-        let startIdx = 0;
-        let endIdx = len - 1;
+        let startIdx = 0, endIdx = len - 1;
 
         if (this.manualTopTime !== null) {
           startIdx = this.findNearestFrameIndex(this.manualTopTime);
@@ -1114,40 +1366,28 @@
           let minY = Infinity;
           for (let i = 0; i < len; i++) {
             const p = this.framePositionsHand[i];
-            if (p && Number.isFinite(p.y) && p.y < minY) {
-              minY = p.y;
-              startIdx = i;
-            }
+            if (p && Number.isFinite(p.y) && p.y < minY) { minY = p.y; startIdx = i; }
           }
         }
 
         if (this.manualImpactTime !== null) {
           endIdx = this.findNearestFrameIndex(this.manualImpactTime);
         } else {
-          let maxSpeed = -Infinity;
-          let maxIdx = len - 1;
+          let maxSpeed = -Infinity, maxIdx = len - 1;
           for (let i = startIdx; i < len; i++) {
             const s = this.smoothedSpeedHand[i] ?? 0;
-            if (s > maxSpeed) {
-              maxSpeed = s;
-              maxIdx = i;
-            }
+            if (s > maxSpeed) { maxSpeed = s; maxIdx = i; }
           }
           const impactTime = this.frameTimes[maxIdx] ?? this.frameTimes[len - 1];
           endIdx = this.findNearestFrameIndex(impactTime + 0.15);
         }
-
-        if (startIdx >= endIdx) {
-          return { startIdx: 0, endIdx: len - 1 };
-        }
-        return { startIdx, endIdx };
+        return startIdx >= endIdx ? { startIdx: 0, endIdx: len - 1 } : { startIdx, endIdx };
       }
 
       freezeAnalysis() {
         this.analysisFrozen = true;
-        if (this.manualTopTime === null && this.frameTimes.length > 0) {
-          this.detectAndSetAutoTop(true);
-        }
+        if (this.manualTopTime === null && this.frameTimes.length > 0) this.detectAndSetAutoTop(false);
+        if (this.manualImpactTime === null && this.frameTimes.length > 0) this.detectAndSetAutoImpact(true);
         const topInfo = this.manualTopTime !== null ? ` · 탑 ${this.manualTopTime.toFixed(2)}s` : '';
         const scaleInfo = this.scaleInput.value ? ` · 스케일 ${this.scaleInput.value}cm/px` : '';
         const jumpInfo = this.posJumpRepairedCount > 0 ? ` · 점프보정 ${this.posJumpRepairedCount}회` : '';
@@ -1161,20 +1401,16 @@
           let settled = false;
           const finish = () => {
             if (settled) return;
-            settled = true;
-            clearTimeout(timer);
+            settled = true; clearTimeout(timer);
             this.video.removeEventListener('seeked', onSeeked);
             const waitReady = (retries = 0) => {
-              if (this.video.readyState >= 2 || retries >= 25) {
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-              } else {
-                setTimeout(() => waitReady(retries + 1), 20);
-              }
+              if (this.video.readyState >= 2 || retries >= 25) requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+              else setTimeout(() => waitReady(retries + 1), 20);
             };
             waitReady();
           };
-          const onSeeked = () => finish();
           const timer = setTimeout(finish, 1800);
+          const onSeeked = () => finish();
           this.video.addEventListener('seeked', onSeeked, { once: true });
           this.video.currentTime = targetTime;
         });
@@ -1182,72 +1418,51 @@
 
       async runDeterministicAnalysis() {
         if (!this.video.src || this.isAnalyzingAll) return;
-
         if (window.syAnalysisLock) {
           this.setStatus('다른 창 분석 완료 대기 중... (단일 Pose 공유)');
-          while (window.syAnalysisLock) {
-            await new Promise(r => setTimeout(r, 120));
-          }
+          while (window.syAnalysisLock) await new Promise(r => setTimeout(r, 120));
         }
 
         const duration = this.video.duration;
-        if (!Number.isFinite(duration) || duration <= 0) {
-          this.setStatus('영상 길이를 확인할 수 없습니다. 잠시 후 다시 시도하세요.');
-          return;
-        }
-
+        if (!Number.isFinite(duration) || duration <= 0) { this.setStatus('영상 길이를 확인할 수 없습니다.'); return; }
         const pose = getSharedPose();
-        if (!pose) {
-          this.setStatus('MediaPipe Pose 로드를 기다리는 중입니다. 네트워크 상태를 확인하세요.');
-          return;
-        }
+        if (!pose) { this.setStatus('MediaPipe Pose 로드 대기 중...'); return; }
 
         window.syAnalysisLock = true;
         window.syActiveAnalyzer = this;
         this.isAnalyzingAll = true;
         this.analysisFrozen = false;
-        // 2중 중복 방지 (1): 분석 시작 직전 배열 강제 초기화
         this.frameTimes = [];
         this.framePositionsHand = [];
+        this.framePositionsLHip = [];
+        this.framePositionsRHip = [];
         this.bodyHeightSamples = [];
 
         this.reanalyzeButton.disabled = true;
         this.fileInput.disabled = true;
         this.video.pause();
 
-        // Ver6.8.3: 분석 시작 시점에 FPS 모드를 확정하여 step(1/30 vs 1/60) 불일치 차단
         const mode = this.fpsModeSelect ? this.fpsModeSelect.value : 'auto';
-        if (mode === '30' || mode === '60') {
-          this.applyFpsConfig(parseInt(mode, 10));
-        } else {
-          this.applyFpsConfig(this.detectedFps || 30);
-        }
+        this.applyFpsConfig((mode === '30' || mode === '60') ? parseInt(mode, 10) : (this.detectedFps || 30));
 
         const step = this.detectedFps >= 45 ? (1 / 60) : (1 / 30);
         this.analysisStep = step;
         const totalFrames = Math.floor(duration / step) + 1;
 
         try {
-          // WebGL/WASM 콜드 스타트 방지를 위한 첫 프레임 워밍업 3회 (데이터 기록 안 함)
           this.isWarmingUp = true;
           this.setStatus(`포즈 엔진 예열(Warm-up) 중... · ${this.fpsTag()}`);
           await this.seekToTime(0);
-          for (let w = 0; w < 3; w++) {
-            await pose.send({ image: this.video });
-          }
+          for (let w = 0; w < 3; w++) await pose.send({ image: this.video });
           this.isWarmingUp = false;
 
-          this.setStatus(`정밀 전수 분석 시작 (0 / ${totalFrames} · ${this.fpsTag()})`);
           for (let i = 0; i < totalFrames; i++) {
             if (!this.isAnalyzingAll) break;
             const targetTime = Math.min(duration, i * step);
             await this.seekToTime(targetTime);
             this.activeSeekTime = targetTime;
             await pose.send({ image: this.video });
-
-            if (i % 5 === 0 || i === totalFrames - 1) {
-              this.setStatus(`정밀 전수 분석 중... (${i + 1} / ${totalFrames} · ${this.fpsTag()})`);
-            }
+            if (i % 5 === 0 || i === totalFrames - 1) this.setStatus(`정밀 전수 분석 중... (${i + 1} / ${totalFrames} · ${this.fpsTag()})`);
           }
           if (this.manualTopTime !== null) {
             this.recomputeDerivedMetrics();
@@ -1256,7 +1471,7 @@
           }
         } catch (err) {
           console.warn('Deterministic analysis error:', err);
-          this.setStatus('분석 중 오류가 발생했습니다. 다시 시도해 주세요.');
+          this.setStatus('분석 중 오류가 발생했습니다.');
         } finally {
           this.isWarmingUp = false;
           this.activeSeekTime = null;
@@ -1271,84 +1486,49 @@
 
       handlePoseResults(results) {
         if (this.isWarmingUp) return;
+        const t = (this.isAnalyzingAll && Number.isFinite(this.video.currentTime)) ? this.video.currentTime : (this.activeSeekTime !== null ? this.activeSeekTime : (this.video.currentTime || 0));
+        if (this.isAnalyzingAll && this.frameTimes.length > 0 && t <= this.frameTimes[this.frameTimes.length - 1] + 0.001) return;
 
-        // 2중 중복 방지 (2): 시간 역행 및 동일 시간 중복 기록 차단
-        const t = this.activeSeekTime !== null ? this.activeSeekTime : (this.video.currentTime || 0);
-        if (this.isAnalyzingAll && this.frameTimes.length > 0 && t <= this.frameTimes[this.frameTimes.length - 1] + 0.001) {
-          return;
-        }
-
-        const w = this.overlay.width;
-        const h = this.overlay.height;
+        const w = this.overlay.width, h = this.overlay.height;
         const ctx = this.overlayCtx;
         ctx.clearRect(0, 0, w, h);
-
         if (!results.poseLandmarks) return;
         const lm = results.poseLandmarks;
 
-        const nose = lm[0];
-        const lShoulder = lm[11], rShoulder = lm[12];
-        const lHip = lm[23], rHip = lm[24];
-        const lAnkle = lm[27], rAnkle = lm[28];
-
+        const nose = lm[0], lShoulder = lm[11], rShoulder = lm[12], lHip = lm[23], rHip = lm[24], lAnkle = lm[27], rAnkle = lm[28];
         const isVis = (pt) => pt && (pt.visibility ?? 0) >= BODY_VIS_THRESHOLD;
 
         if (!this.isManualScale && this.isAnalyzingAll) {
           const shOk = isVis(lShoulder) || isVis(rShoulder);
           const hipOk = isVis(lHip) || isVis(rHip);
           const ankOk = isVis(lAnkle) || isVis(rAnkle);
-
           if (shOk && hipOk && ankOk) {
             const midVis = (a, b) => (isVis(a) && isVis(b)) ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : (isVis(a) ? a : b);
-            const sh = midVis(lShoulder, rShoulder);
-            const hip = midVis(lHip, rHip);
-            const ank = midVis(lAnkle, rAnkle);
-            const torsoPx = Math.hypot((sh.x - hip.x) * w, (sh.y - hip.y) * h);
-            const legPx = Math.hypot((hip.x - ank.x) * w, (hip.y - ank.y) * h);
-            const estHeightPx = (torsoPx + legPx) / 0.79;
-            if (estHeightPx > 80) {
-              this.bodyHeightSamples.push(estHeightPx);
-              this.applyAutoScale();
-            }
+            const sh = midVis(lShoulder, rShoulder), hip = midVis(lHip, rHip), ank = midVis(lAnkle, rAnkle);
+            const estHeightPx = (Math.hypot((sh.x - hip.x) * w, (sh.y - hip.y) * h) + Math.hypot((hip.x - ank.x) * w, (hip.y - ank.y) * h)) / 0.79;
+            if (estHeightPx > 80) { this.bodyHeightSamples.push(estHeightPx); this.applyAutoScale(); }
           } else if (this.bodyHeightSamples.length < 30 && isVis(nose) && ankOk) {
             const ankleY = (isVis(lAnkle) && isVis(rAnkle)) ? (lAnkle.y + rAnkle.y) / 2 : (isVis(lAnkle) ? lAnkle.y : rAnkle.y);
             const spanPx = Math.abs(ankleY - nose.y) * h;
-            if (spanPx > 60) {
-              this.bodyHeightSamples.push(spanPx / 0.88);
-              this.applyAutoScale();
-            }
+            if (spanPx > 60) { this.bodyHeightSamples.push(spanPx / 0.88); this.applyAutoScale(); }
           }
         }
 
-        const lw = lm[15];
-        const rw = lm[16];
+        const lw = lm[15], rw = lm[16];
         if (!lw || !rw) return;
-
-        let hx, hy;
-        const lVis = lw.visibility ?? 1;
-        const rVis = rw.visibility ?? 1;
-        if (lVis >= 0.2 && rVis >= 0.2) {
-          hx = ((lw.x + rw.x) / 2) * w;
-          hy = ((lw.y + rw.y) / 2) * h;
-        } else if (lVis >= rVis) {
-          hx = lw.x * w;
-          hy = lw.y * h;
-        } else {
-          hx = rw.x * w;
-          hy = rw.y * h;
-        }
+        const lVis = lw.visibility ?? 1, rVis = rw.visibility ?? 1;
+        const hx = (lVis >= 0.2 && rVis >= 0.2) ? ((lw.x + rw.x) / 2) * w : (lVis >= rVis ? lw.x * w : rw.x * w);
+        const hy = (lVis >= 0.2 && rVis >= 0.2) ? ((lw.y + rw.y) / 2) * h : (lVis >= rVis ? lw.y * h : rw.y * h);
 
         ctx.fillStyle = '#10b981';
-        ctx.beginPath();
-        ctx.arc(hx, hy, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
 
         if (this.isAnalyzingAll) {
           this.frameTimes.push(t);
           this.framePositionsHand.push({ x: hx, y: hy });
+          this.framePositionsLHip.push(lHip ? { x: lHip.x * w, y: lHip.y * h, v: lHip.visibility ?? 0 } : null);
+          this.framePositionsRHip.push(rHip ? { x: rHip.x * w, y: rHip.y * h, v: rHip.visibility ?? 0 } : null);
         }
       }
 
@@ -1359,10 +1539,8 @@
           const sorted = [...this.bodyHeightSamples].sort((a, b) => a - b);
           this.bodyHeightPx = sorted[Math.floor(sorted.length * 0.50)];
         }
-        const fallbackBodyPx = (this.overlay.height || 360) * 0.72;
-        const bodyPx = (this.bodyHeightPx && this.bodyHeightPx > 50) ? this.bodyHeightPx : fallbackBodyPx;
-        const cmPerPx = userHeightCm / bodyPx;
-        this.scaleInput.value = cmPerPx.toFixed(3);
+        const bodyPx = (this.bodyHeightPx && this.bodyHeightPx > 50) ? this.bodyHeightPx : (this.overlay.height || 360) * 0.72;
+        this.scaleInput.value = (userHeightCm / bodyPx).toFixed(3);
       }
 
       recomputeDerivedMetrics() {
@@ -1377,23 +1555,16 @@
         }
 
         const mpp = this.metersPerPixelSafe();
-        const fpsFactor = this.fpsCorrectionFactor || 1.0;
-
-        const { xs, ys, repairedCount } = repairPositionJumps(
-          this.framePositionsHand,
-          this.frameTimes,
-          mpp,
-          MAX_PHYS_HAND_JUMP_MS
-        );
+        const { xs, ys, repairedCount } = repairPositionJumps(this.framePositionsHand, this.frameTimes, mpp, MAX_PHYS_HAND_JUMP_MS);
         this.posJumpRepairedCount = repairedCount;
 
-        const smoothX = zeroPhaseEMA(xs, 0.82);
-        const smoothY = zeroPhaseEMA(ys, 0.82);
+        const smoothX = zeroPhaseTimeEMA(xs, this.frameTimes, 0.015);
+        const smoothY = zeroPhaseTimeEMA(ys, this.frameTimes, 0.015);
 
         const rawSpeedMs = new Array(n).fill(0);
         for (let i = 1; i < n - 1; i++) {
           const dt = Math.max(this.minCentralSpan, this.frameTimes[i + 1] - this.frameTimes[i - 1]);
-          rawSpeedMs[i] = (Math.hypot(smoothX[i + 1] - smoothX[i - 1], smoothY[i + 1] - smoothY[i - 1]) / dt) * mpp * fpsFactor;
+          rawSpeedMs[i] = (Math.hypot(smoothX[i + 1] - smoothX[i - 1], smoothY[i + 1] - smoothY[i - 1]) / dt) * mpp;
         }
         rawSpeedMs[0] = rawSpeedMs[1];
         rawSpeedMs[n - 1] = rawSpeedMs[n - 2];
@@ -1408,21 +1579,17 @@
             const next = repairedSpeed[j];
             if (j > i && j < n && next > prev * 0.55) {
               const span = j - (i - 1);
-              for (let k = i; k < j; k++) {
-                repairedSpeed[k] = prev + ((next - prev) * (k - (i - 1))) / span;
-              }
-              i = j;
-              continue;
+              for (let k = i; k < j; k++) repairedSpeed[k] = prev + ((next - prev) * (k - (i - 1))) / span;
+              i = j; continue;
             }
           }
           i++;
         }
 
-        const medSpeed = zeroPhaseMedian(repairedSpeed, 3);
-        const baseSpeedCurve = zeroPhaseEMA(medSpeed, 0.85);
+        const medSpeed = zeroPhaseTimeMedian(repairedSpeed, this.frameTimes, 0.05);
+        const baseSpeedCurve = zeroPhaseTimeEMA(medSpeed, this.frameTimes, 0.015);
         this.rawSpeedCurveMs = [...baseSpeedCurve];
 
-        // 각 패널의 독립적인 this.useBellRepair 상태만 참조
         const { startIdx: rStart, endIdx: rEnd } = this.getAnalysisIndexRange();
         if (this.useBellRepair) {
           const bellResult = repairMCanyonWithBellCurve(baseSpeedCurve, rStart, rEnd);
@@ -1438,47 +1605,42 @@
           const dt = Math.max(this.minCentralSpan, this.frameTimes[idx + 1] - this.frameTimes[idx - 1]);
           rawAccel[idx] = (this.smoothedSpeedHand[idx + 1] - this.smoothedSpeedHand[idx - 1]) / dt;
         }
-        this.smoothedAccelHand = zeroPhaseEMA(zeroPhaseMedian(rawAccel, 3), 0.28);
+        const medAccel = zeroPhaseTimeMedian(rawAccel, this.frameTimes, 0.05);
+        this.smoothedAccelHand = zeroPhaseTimeEMA(medAccel, this.frameTimes, 0.045);
 
-        let impactIdx = -1;
-        let maxStableSpeed = -Infinity;
+        // 1) impactPeak: 구간 내 50ms 안정화 기준 최대 속도 인덱스 탐색 후 3점 포물선 보간
+        let impactIdx = -1, maxStableSpeed = -Infinity;
         for (let idx = rStart; idx <= rEnd; idx++) {
-          const p0 = this.smoothedSpeedHand[Math.max(rStart, idx - 1)] || 0;
-          const p1 = this.smoothedSpeedHand[idx] || 0;
-          const p2 = this.smoothedSpeedHand[Math.min(rEnd, idx + 1)] || 0;
-          const stableVal = (p0 + p1 + p2) / 3;
-          if (stableVal > maxStableSpeed) {
-            maxStableSpeed = stableVal;
-            impactIdx = idx;
-          }
+          const ti = this.frameTimes[idx];
+          let sum = 0, cnt = 0;
+          for (let j = idx; j >= rStart && ti - this.frameTimes[j] <= 0.025; j--) { sum += this.smoothedSpeedHand[j] || 0; cnt++; }
+          for (let j = idx + 1; j <= rEnd && this.frameTimes[j] - ti <= 0.025; j++) { sum += this.smoothedSpeedHand[j] || 0; cnt++; }
+          const stableVal = cnt > 0 ? sum / cnt : (this.smoothedSpeedHand[idx] || 0);
+          if (stableVal > maxStableSpeed) { maxStableSpeed = stableVal; impactIdx = idx; }
         }
-        this.impactPeak = impactIdx >= 0 ? {
-          index: impactIdx,
-          time: this.frameTimes[impactIdx],
-          value: maxStableSpeed
-        } : null;
+        if (impactIdx >= 0) {
+          const pSpeed = parabolicPeak(this.frameTimes, this.smoothedSpeedHand, impactIdx, rStart, rEnd);
+          this.impactPeak = pSpeed || { index: impactIdx, time: this.frameTimes[impactIdx], value: maxStableSpeed, interpolated: false };
+        } else {
+          this.impactPeak = null;
+        }
 
+        // 2) accelPeak: impactPeak 이전 구간 최대 양(+)가속도 인덱스 탐색 후 3점 포물선 보간
         let accelIdx = -1;
         if (impactIdx >= 0) {
           const impactTime = this.frameTimes[impactIdx];
-          const candidates = [];
+          let maxA = -Infinity;
           for (let idx = rStart; idx <= impactIdx; idx++) {
-            const t = this.frameTimes[idx];
-            const a = this.smoothedAccelHand[idx];
-            if (t >= impactTime - 0.5 && t <= impactTime && a > 0) {
-              candidates.push({ index: idx, accel: a });
-            }
-          }
-          if (candidates.length > 0) {
-            candidates.sort((a, b) => b.accel - a.accel);
-            accelIdx = candidates[0].index;
+            const t = this.frameTimes[idx], a = this.smoothedAccelHand[idx];
+            if (t >= impactTime - 0.5 && t <= impactTime && a > 0 && a > maxA) { maxA = a; accelIdx = idx; }
           }
         }
-        this.accelPeak = accelIdx >= 0 ? {
-          index: accelIdx,
-          time: this.frameTimes[accelIdx],
-          value: this.smoothedAccelHand[accelIdx]
-        } : null;
+        if (accelIdx >= 0) {
+          const pAccel = parabolicPeak(this.frameTimes, this.smoothedAccelHand, accelIdx, rStart, impactIdx);
+          this.accelPeak = pAccel || { index: accelIdx, time: this.frameTimes[accelIdx], value: this.smoothedAccelHand[accelIdx], interpolated: false };
+        } else {
+          this.accelPeak = null;
+        }
       }
 
       updateReadouts(currentTime) {
@@ -1489,8 +1651,7 @@
           return;
         }
         const idx = this.findNearestFrameIndex(currentTime);
-        const curSpeed = this.smoothedSpeedHand[idx] || 0;
-        this.handSpeedEl.textContent = `${curSpeed.toFixed(2)} m/s`;
+        this.handSpeedEl.textContent = `${(this.smoothedSpeedHand[idx] || 0).toFixed(2)} m/s`;
         this.peakSpeedEl.textContent = this.impactPeak ? `${this.impactPeak.value.toFixed(2)} m/s` : '0.00 m/s';
         this.peakAccelEl.textContent = this.accelPeak ? `${this.accelPeak.value.toFixed(2)} m/s²` : '0.00 m/s²';
       }
@@ -1504,182 +1665,233 @@
         const ctx = this.graphCtx;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const w = rect.width;
-        const h = rect.height;
-        const marginL = 38;
-        const marginR = 44;
-        const marginT = 22;
-        const marginB = 20;
-        const gw = w - marginL - marginR;
-        const gh = h - marginT - marginB;
+        const w = rect.width, h = rect.height;
+        const marginL = 38, marginR = 44, marginT = 22, marginB = 20;
+        const gw = w - marginL - marginR, gh = h - marginT - marginB;
         ctx.clearRect(0, 0, w, h);
 
         if (this.frameTimes.length < 2) {
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '12px sans-serif';
-          ctx.textAlign = 'center';
+          ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
           ctx.fillText('영상 재생 후 속도 그래프가 표시됩니다', w / 2, h / 2);
           return;
         }
 
-        const timeSpan = Math.max(0.001, this.frameTimes[this.frameTimes.length - 1]);
-        const speeds = this.smoothedSpeedHand;
-        const accels = this.smoothedAccelHand;
-
         const { startIdx, endIdx } = this.getAnalysisIndexRange();
-        const tStart = this.frameTimes[startIdx] ?? 0;
-        const tEnd = this.frameTimes[endIdx] ?? timeSpan;
-        const x1 = marginL + (tStart / timeSpan) * gw;
-        const x2 = marginL + (tEnd / timeSpan) * gw;
+        const originTime = window.syTopSyncActive ? (this.frameTimes[startIdx] ?? 0) : 0;
+        const plotStartIdx = window.syTopSyncActive ? startIdx : 0;
+        const maxTime = this.frameTimes[this.frameTimes.length - 1] ?? 0.1;
+        const timeSpan = Math.max(0.001, maxTime - originTime);
+        const speeds = this.smoothedSpeedHand, accels = this.smoothedAccelHand;
+
+        const xForT = (t) => marginL + Math.max(0, Math.min(1, (t - originTime) / timeSpan)) * gw;
+        const x1 = xForT(this.frameTimes[startIdx] ?? originTime);
+        const x2 = xForT(this.frameTimes[endIdx] ?? maxTime);
         ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
         ctx.fillRect(x1, marginT, Math.max(2, x2 - x1), gh);
 
         const drawBoundary = (t, label, color) => {
-          const bx = marginL + Math.max(0, Math.min(1, t / timeSpan)) * gw;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 2]);
-          ctx.beginPath();
-          ctx.moveTo(bx, marginT);
-          ctx.lineTo(bx, marginT + gh);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = color;
-          ctx.font = 'bold 10px sans-serif';
-          ctx.textAlign = 'center';
+          const bx = xForT(t);
+          ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash([4, 2]);
+          ctx.beginPath(); ctx.moveTo(bx, marginT); ctx.lineTo(bx, marginT + gh); ctx.stroke();
+          ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(label, bx, marginT - 5);
         };
         if (this.manualTopTime !== null) drawBoundary(this.manualTopTime, 'TOP', '#0284c7');
         if (this.manualImpactTime !== null) drawBoundary(this.manualImpactTime, 'IMP', '#e11d48');
 
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(marginL, marginT + gh);
-        ctx.lineTo(marginL + gw, marginT + gh);
-        ctx.stroke();
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(marginL, marginT + gh); ctx.lineTo(marginL + gw, marginT + gh); ctx.stroke();
 
         const speedMax = Math.max(1, ...speeds.slice(startIdx, endIdx + 1), ...(this.rawSpeedCurveMs || []).slice(startIdx, endIdx + 1)) * 1.15;
         const accelAbsMax = Math.max(5, ...accels.slice(startIdx, endIdx + 1).map(v => Math.abs(v))) * 1.15;
 
         if (this.mCanyonRepairedCount > 0 && this.rawSpeedCurveMs.length === this.frameTimes.length) {
-          ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
-          ctx.lineWidth = 1.3;
-          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
           ctx.beginPath();
-          for (let i = 0; i < this.frameTimes.length; i++) {
-            const x = marginL + (this.frameTimes[i] / timeSpan) * gw;
+          for (let i = plotStartIdx; i < this.frameTimes.length; i++) {
+            const x = xForT(this.frameTimes[i]);
             const y = marginT + gh - Math.min(gh, ((this.rawSpeedCurveMs[i] || 0) / speedMax) * gh);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+            if (i === plotStartIdx) ctx.moveTo(x, y); else ctx.lineTo(x, y);
           }
-          ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.stroke(); ctx.setLineDash([]);
         }
 
-        ctx.strokeStyle = this.id === 'A' ? '#0284c7' : '#d97706';
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = this.id === 'A' ? '#0284c7' : '#d97706'; ctx.lineWidth = 2.2;
         ctx.beginPath();
-        for (let i = 0; i < this.frameTimes.length; i++) {
-          const x = marginL + (this.frameTimes[i] / timeSpan) * gw;
+        for (let i = plotStartIdx; i < this.frameTimes.length; i++) {
+          const x = xForT(this.frameTimes[i]);
           const y = marginT + gh - Math.min(gh, ((speeds[i] || 0) / speedMax) * gh);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          if (i === plotStartIdx) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.stroke();
 
         if (this.showAccel) {
-          ctx.strokeStyle = 'rgba(139, 92, 246, 0.65)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = 'rgba(139, 92, 246, 0.65)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
           ctx.beginPath();
-          for (let i = 0; i < this.frameTimes.length; i++) {
-            const x = marginL + (this.frameTimes[i] / timeSpan) * gw;
+          for (let i = plotStartIdx; i < this.frameTimes.length; i++) {
+            const x = xForT(this.frameTimes[i]);
             const norm = ((accels[i] || 0) + accelAbsMax) / (2 * accelAbsMax);
             const y = marginT + gh - Math.max(0, Math.min(gh, norm * gh));
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+            if (i === plotStartIdx) ctx.moveTo(x, y); else ctx.lineTo(x, y);
           }
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = '#7c3aed';
-          ctx.font = '9px sans-serif';
-          ctx.textAlign = 'left';
+          ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = '#7c3aed'; ctx.font = '9px sans-serif'; ctx.textAlign = 'left';
           ctx.fillText(`+${accelAbsMax.toFixed(0)}`, marginL + gw + 4, marginT + 8);
           ctx.fillText(`0 m/s²`, marginL + gw + 4, marginT + gh / 2 + 3);
           ctx.fillText(`-${accelAbsMax.toFixed(0)}`, marginL + gw + 4, marginT + gh);
         }
 
-        if (this.accelPeak) {
-          const px = marginL + (this.accelPeak.time / timeSpan) * gw;
+        if (this.accelPeak && this.accelPeak.index >= plotStartIdx) {
+          const px = xForT(this.accelPeak.time);
           const py = marginT + gh - Math.min(gh, ((speeds[this.accelPeak.index] || 0) / speedMax) * gh);
-          ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([2, 2]);
-          ctx.beginPath();
-          ctx.moveTo(px, marginT);
-          ctx.lineTo(px, marginT + gh);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(px, py, 5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(px, marginT); ctx.lineTo(px, marginT + gh); ctx.stroke();
+          ctx.setLineDash([]); ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
         }
 
-        const cx = marginL + Math.max(0, Math.min(1, currentTime / timeSpan)) * gw;
-        ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(cx, marginT);
-        ctx.lineTo(cx, marginT + gh);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = '#64748b';
-        ctx.font = '10px sans-serif';
-        ctx.textAlign = 'left';
+        const cx = xForT(currentTime);
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(cx, marginT); ctx.lineTo(cx, marginT + gh); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#64748b'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
         ctx.fillText(`${speedMax.toFixed(1)} m/s`, 4, marginT + 9);
-        ctx.fillText(`0`, 4, marginT + gh);
+        ctx.fillText(window.syTopSyncActive ? '0 (TOP)' : '0', 4, marginT + gh);
       }
 
-      getSnapshot() {
+      /**
+       * 비교 스냅샷 생성 (stride = 1 원본 / stride = 2 60→30fps 등가 다운샘플링)
+       * 다운샘플링 시에도 3점 포물선 피크 보간 및 선형 보간 진입 구간을 동일하게 재산출합니다.
+       */
+      getSnapshot(downsampleStride = 1) {
         const { startIdx, endIdx } = this.getAnalysisIndexRange();
-        const times = this.frameTimes.slice(startIdx, endIdx + 1);
-        const speeds = this.smoothedSpeedHand.slice(startIdx, endIdx + 1);
-        const accels = this.smoothedAccelHand.slice(startIdx, endIdx + 1);
-        const t0 = times[0] || 0;
-        const topTime = this.frameTimes[startIdx] ?? null;
-        const impactTime = this.impactPeak ? this.impactPeak.time : null;
-        const accelPeakTime = this.accelPeak ? this.accelPeak.time : null;
-        const peakSpeed = this.impactPeak ? this.impactPeak.value : null;
-        const peakAccel = this.accelPeak ? this.accelPeak.value : null;
-        const downswingDuration = (topTime !== null && impactTime !== null && impactTime > topTime)
-          ? (impactTime - topTime)
+        const rawTimes = [];
+        const rawSpeeds = [];
+        const rawAccels = [];
+        const rawFrameNums = [];
+
+        const stride = Math.max(1, downsampleStride);
+        for (let i = startIdx; i <= endIdx; i += stride) {
+          rawTimes.push(this.frameTimes[i] ?? 0);
+          rawSpeeds.push(this.smoothedSpeedHand[i] ?? 0);
+          rawAccels.push(this.smoothedAccelHand[i] ?? 0);
+          rawFrameNums.push(i + 1);
+        }
+        // 마지막 끝점(임팩트)이 stride로 인해 빠졌다면 포함
+        if (rawTimes.length > 0 && rawFrameNums[rawFrameNums.length - 1] !== (endIdx + 1)) {
+          rawTimes.push(this.frameTimes[endIdx] ?? 0);
+          rawSpeeds.push(this.smoothedSpeedHand[endIdx] ?? 0);
+          rawAccels.push(this.smoothedAccelHand[endIdx] ?? 0);
+          rawFrameNums.push(endIdx + 1);
+        }
+
+        const n = rawTimes.length;
+        const t0 = n > 0 ? rawTimes[0] : (this.frameTimes[startIdx] ?? 0);
+        const relTimes = rawTimes.map(t => Math.max(0, t - t0));
+        const selectedEndTime = n > 0 ? rawTimes[n - 1] : null;
+
+        // 스냅샷 내부에서 3점 포물선 피크 보간 재계산
+        let localPeakSpeedIdx = -1, maxSpd = -Infinity;
+        for (let i = 0; i < n; i++) {
+          if (rawSpeeds[i] > maxSpd) { maxSpd = rawSpeeds[i]; localPeakSpeedIdx = i; }
+        }
+        const localImpactPeak = localPeakSpeedIdx >= 0
+          ? parabolicPeak(rawTimes, rawSpeeds, localPeakSpeedIdx, 0, n - 1)
           : null;
-        const accelToImpactMs = (impactTime !== null && accelPeakTime !== null)
-          ? (impactTime - accelPeakTime) * 1000
+
+        let localPeakAccelIdx = -1, maxAcc = -Infinity;
+        const accelEndIdx = localPeakSpeedIdx >= 0 ? localPeakSpeedIdx : n - 1;
+        for (let i = 0; i <= accelEndIdx; i++) {
+          if (rawAccels[i] > 0 && rawAccels[i] > maxAcc) { maxAcc = rawAccels[i]; localPeakAccelIdx = i; }
+        }
+        const localAccelPeak = localPeakAccelIdx >= 0
+          ? parabolicPeak(rawTimes, rawAccels, localPeakAccelIdx, 0, accelEndIdx)
           : null;
-        const avgAccelRate = (peakSpeed !== null && downswingDuration !== null && downswingDuration > 0)
-          ? (peakSpeed / downswingDuration)
-          : null;
+
+        // stride=1일 때는 전체 배열 기준의 50ms 안정화 impactPeak/accelPeak 우선 사용
+        const useLocal = stride > 1;
+        const effImpactPeak = useLocal ? localImpactPeak : (this.impactPeak || localImpactPeak);
+        const effAccelPeak = useLocal ? localAccelPeak : (this.accelPeak || localAccelPeak);
+
+        const effectiveImpactTime = (this.manualImpactTime !== null && selectedEndTime !== null)
+          ? selectedEndTime
+          : (effImpactPeak ? effImpactPeak.time : selectedEndTime);
+
+        const peakSpeed = effImpactPeak ? effImpactPeak.value : null;
+        const peakAccel = effAccelPeak ? effAccelPeak.value : null;
+        const downswingDuration = (effectiveImpactTime !== null && effectiveImpactTime > t0) ? (effectiveImpactTime - t0) : null;
+        const accelToImpactMs = (effImpactPeak && effAccelPeak) ? (effImpactPeak.time - effAccelPeak.time) * 1000 : null;
+        const avgAccelRate = (peakSpeed !== null && downswingDuration !== null && downswingDuration > 0) ? (peakSpeed / downswingDuration) : null;
+
+        // 서브 프레임 선형 보간 적용 진입 구간 계산
+        const findEntry = (ratio) => {
+          if (!Number.isFinite(peakSpeed) || peakSpeed <= 0 || n === 0) return null;
+          const target = peakSpeed * ratio;
+          for (let i = 0; i < n; i++) {
+            const vCur = rawSpeeds[i] || 0;
+            if (vCur >= target) {
+              let exactTime = rawTimes[i] ?? t0;
+              if (i > 0) {
+                const vPrev = rawSpeeds[i - 1] || 0;
+                const tPrev = rawTimes[i - 1] ?? t0;
+                const dv = vCur - vPrev;
+                if (dv > 1e-6) {
+                  const frac = Math.max(0, Math.min(1, (target - vPrev) / dv));
+                  exactTime = tPrev + (exactTime - tPrev) * frac;
+                }
+              }
+              const relTime = Math.max(0, exactTime - t0);
+              const pctOfDuration = (downswingDuration !== null && downswingDuration > 0)
+                ? Math.min(100, (relTime / downswingDuration) * 100)
+                : null;
+              return {
+                relTime,
+                pctOfDuration,
+                frameNum: rawFrameNums[i],
+                relFrame: rawFrameNums[i] - rawFrameNums[0]
+              };
+            }
+          }
+          return null;
+        };
+
+        // accelPeak 시점에서의 속도 추정
+        let accelPeakSpeed = null;
+        if (effAccelPeak) {
+          const apTime = effAccelPeak.time;
+          if (n > 1) {
+            let found = false;
+            for (let i = 1; i < n; i++) {
+              if (rawTimes[i] >= apTime) {
+                const dt = Math.max(1e-6, rawTimes[i] - rawTimes[i - 1]);
+                const frac = Math.max(0, Math.min(1, (apTime - rawTimes[i - 1]) / dt));
+                accelPeakSpeed = rawSpeeds[i - 1] + (rawSpeeds[i] - rawSpeeds[i - 1]) * frac;
+                found = true;
+                break;
+              }
+            }
+            if (!found) accelPeakSpeed = rawSpeeds[n - 1];
+          }
+        }
+
         return {
-          times: times.map(t => t - t0),
-          speeds,
-          accels,
-          accelPeakRelTime: this.accelPeak ? this.accelPeak.time - t0 : null,
-          accelPeakSpeed: (this.accelPeak && this.smoothedSpeedHand[this.accelPeak.index] !== undefined)
-            ? this.smoothedSpeedHand[this.accelPeak.index]
-            : null,
-          accelPeakVal: this.accelPeak ? this.accelPeak.value : null,
+          times: relTimes,
+          speeds: rawSpeeds,
+          accels: rawAccels,
+          accelPeakRelTime: effAccelPeak ? Math.max(0, effAccelPeak.time - t0) : null,
+          accelPeakSpeed,
+          accelPeakVal: effAccelPeak ? effAccelPeak.value : null,
           downswingDuration,
           accelToImpactMs,
           avgAccelRate,
           peakSpeed,
           peakAccel,
+          entry30: findEntry(0.30),
+          entry50: findEntry(0.50),
+          entry70: findEntry(0.70),
+          entry90: findEntry(0.90),
+          fps: this.detectedFps,
+          effectiveFps: stride > 1 ? Math.round(this.detectedFps / stride) : this.detectedFps,
+          downsampled: stride > 1,
+          scaleCmPerPx: parseFloat(this.scaleInput.value) || null,
           bellRepairEnabled: this.useBellRepair
         };
       }
@@ -1690,25 +1902,74 @@
     const compareAccelCanvas = document.getElementById('compareAccelGraph');
     const compareAccelCtx = compareAccelCanvas.getContext('2d');
 
+    function getComparisonSnapshots() {
+      const ds = window.syDownsample30Active;
+      const strideA = (ds && analyzerA.detectedFps >= 45) ? 2 : 1;
+      const strideB = (ds && analyzerB.detectedFps >= 45) ? 2 : 1;
+      return {
+        snapA: analyzerA.getSnapshot(strideA),
+        snapB: analyzerB.getSnapshot(strideB)
+      };
+    }
+
+    function updateMismatchBanner(snapA, snapB) {
+      const banner = document.getElementById('mismatchBanner');
+      if (!banner) return;
+      if (snapA.times.length < 2 || snapB.times.length < 2) {
+        banner.classList.remove('show'); banner.textContent = ''; return;
+      }
+      const warnings = [];
+      if (snapA.effectiveFps !== snapB.effectiveFps) {
+        warnings.push(`FPS 불일치 (A: ${snapA.fps}fps / B: ${snapB.fps}fps) — [60→30fps 등가 비교] 체크 권장`);
+      }
+      if (Number.isFinite(snapA.scaleCmPerPx) && Number.isFinite(snapB.scaleCmPerPx) && Math.abs(snapA.scaleCmPerPx - snapB.scaleCmPerPx) > 0.005) {
+        warnings.push(`스케일 불일치 (A: ${snapA.scaleCmPerPx.toFixed(3)} / B: ${snapB.scaleCmPerPx.toFixed(3)} cm/px)`);
+      }
+      if (snapA.bellRepairEnabled !== snapB.bellRepairEnabled) {
+        warnings.push(`M자 벨 복원 설정 다름 (A: ${snapA.bellRepairEnabled ? 'ON' : 'OFF'} / B: ${snapB.bellRepairEnabled ? 'ON' : 'OFF'})`);
+      }
+      if (warnings.length > 0) {
+        banner.innerHTML = `⚠️ <strong>비교 조건 불일치 경고:</strong> ${warnings.join(' · ')}`;
+        banner.classList.add('show');
+      } else {
+        banner.classList.remove('show'); banner.textContent = '';
+      }
+    }
+
     function updateCompareMetricsTable(snapA, snapB) {
       const fmtVal = (v, unit, digits = 2) => Number.isFinite(v) ? `${v.toFixed(digits)} ${unit}` : '-';
+      const fmtEntry = (e) => {
+        if (!e) return '-';
+        const pctStr = Number.isFinite(e.pctOfDuration) ? ` (${e.pctOfDuration.toFixed(1)}%)` : '';
+        return `${e.relTime.toFixed(3)} s${pctStr} · F${e.frameNum} (+${e.relFrame}f)`;
+      };
+
       const setDelta = (elId, a, b, unit, digits = 2, lowerIsBetter = false) => {
         const el = document.getElementById(elId);
         if (!el) return;
-        if (!Number.isFinite(a) || !Number.isFinite(b)) {
-          el.textContent = '-';
-          el.className = '';
-          return;
-        }
+        if (!Number.isFinite(a) || !Number.isFinite(b)) { el.textContent = '-'; el.className = ''; return; }
         const diff = b - a;
-        const sign = diff > 0 ? '+' : '';
-        el.textContent = `${sign}${diff.toFixed(digits)} ${unit}`;
-        if (Math.abs(diff) < Math.pow(10, -digits) / 2) {
-          el.className = '';
-        } else {
-          const isGood = lowerIsBetter ? diff < 0 : diff > 0;
-          el.className = isGood ? 'delta-pos' : 'delta-neg';
+        el.textContent = `${diff > 0 ? '+' : ''}${diff.toFixed(digits)} ${unit}`;
+        if (Math.abs(diff) < Math.pow(10, -digits) / 2) el.className = '';
+        else el.className = (lowerIsBetter ? diff < 0 : diff > 0) ? 'delta-pos' : 'delta-neg';
+      };
+
+      const setEntryDelta = (elId, eA, eB) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (!eA || !eB || !Number.isFinite(eA.relTime) || !Number.isFinite(eB.relTime)) {
+          el.textContent = '-'; el.className = ''; return;
         }
+        const diffT = eB.relTime - eA.relTime;
+        const tStr = `${diffT > 0 ? '+' : ''}${diffT.toFixed(3)} s`;
+        let pctStr = '';
+        if (Number.isFinite(eA.pctOfDuration) && Number.isFinite(eB.pctOfDuration)) {
+          const diffP = eB.pctOfDuration - eA.pctOfDuration;
+          pctStr = ` (${diffP > 0 ? '+' : ''}${diffP.toFixed(1)}%p)`;
+        }
+        el.textContent = `${tStr}${pctStr}`;
+        if (Math.abs(diffT) < 0.0005) el.className = '';
+        else el.className = diffT < 0 ? 'delta-pos' : 'delta-neg';
       };
 
       document.getElementById('cmpDurationA').textContent = fmtVal(snapA.downswingDuration, 's', 3);
@@ -1730,177 +1991,151 @@
       document.getElementById('cmpPeakAccelA').textContent = fmtVal(snapA.peakAccel, 'm/s²', 2);
       document.getElementById('cmpPeakAccelB').textContent = fmtVal(snapB.peakAccel, 'm/s²', 2);
       setDelta('cmpPeakAccelDelta', snapA.peakAccel, snapB.peakAccel, 'm/s²', 2, false);
+
+      document.getElementById('cmpEntry30A').textContent = fmtEntry(snapA.entry30);
+      document.getElementById('cmpEntry30B').textContent = fmtEntry(snapB.entry30);
+      setEntryDelta('cmpEntry30Delta', snapA.entry30, snapB.entry30);
+
+      document.getElementById('cmpEntry50A').textContent = fmtEntry(snapA.entry50);
+      document.getElementById('cmpEntry50B').textContent = fmtEntry(snapB.entry50);
+      setEntryDelta('cmpEntry50Delta', snapA.entry50, snapB.entry50);
+
+      document.getElementById('cmpEntry70A').textContent = fmtEntry(snapA.entry70);
+      document.getElementById('cmpEntry70B').textContent = fmtEntry(snapB.entry70);
+      setEntryDelta('cmpEntry70Delta', snapA.entry70, snapB.entry70);
+
+      document.getElementById('cmpEntry90A').textContent = fmtEntry(snapA.entry90);
+      document.getElementById('cmpEntry90B').textContent = fmtEntry(snapB.entry90);
+      setEntryDelta('cmpEntry90Delta', snapA.entry90, snapB.entry90);
     }
 
-    function drawTimeTicks(ctx, marginL, marginT, gw, gh, maxT) {
+    function drawXTicks(ctx, marginL, marginT, gw, gh, maxT, isNorm) {
       const steps = 5;
-      ctx.fillStyle = '#64748b';
-      ctx.font = '10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = '#f1f5f9';
-      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 1;
       for (let i = 0; i <= steps; i++) {
         const ratio = i / steps;
         const x = marginL + ratio * gw;
-        const tVal = ratio * maxT;
-        ctx.beginPath();
-        ctx.moveTo(x, marginT);
-        ctx.lineTo(x, marginT + gh);
-        ctx.stroke();
-        ctx.fillText(`${tVal.toFixed(2)}s`, x, marginT + gh + 14);
+        ctx.beginPath(); ctx.moveTo(x, marginT); ctx.lineTo(x, marginT + gh); ctx.stroke();
+        ctx.fillText(isNorm ? `${Math.round(ratio * 100)}%` : `${(ratio * maxT).toFixed(2)}s`, x, marginT + gh + 14);
       }
     }
 
-    function drawAccelComparison(snapA, snapB) {
+    function drawAccelComparison(snapA, snapB, isNorm) {
       const dpr = window.devicePixelRatio || 1;
       const rect = compareAccelCanvas.getBoundingClientRect();
       compareAccelCanvas.width = Math.max(100, Math.floor(rect.width * dpr));
       compareAccelCanvas.height = Math.max(100, Math.floor(rect.height * dpr));
       compareAccelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const w = rect.width;
-      const h = rect.height;
-      const marginL = 48;
-      const marginR = 20;
-      const marginT = 18;
-      const marginB = 24;
-      const gw = w - marginL - marginR;
-      const gh = h - marginT - marginB;
+      const w = rect.width, h = rect.height;
+      const marginL = 48, marginR = 20, marginT = 18, marginB = 24;
+      const gw = w - marginL - marginR, gh = h - marginT - marginB;
       compareAccelCtx.clearRect(0, 0, w, h);
 
       if (snapA.times.length < 2 && snapB.times.length < 2) {
-        compareAccelCtx.fillStyle = '#94a3b8';
-        compareAccelCtx.font = '12px sans-serif';
-        compareAccelCtx.textAlign = 'center';
-        compareAccelCtx.fillText('A 또는 B 영상을 분석하면 유효 구간 가속도 비교 그래프(X: 시간, Y: m/s²)가 표시됩니다', w / 2, h / 2);
+        compareAccelCtx.fillStyle = '#94a3b8'; compareAccelCtx.font = '12px sans-serif'; compareAccelCtx.textAlign = 'center';
+        compareAccelCtx.fillText('A 또는 B 영상을 분석하면 가속도 비교 그래프가 표시됩니다', w / 2, h / 2);
         return;
       }
 
       const maxT = Math.max(0.1, snapA.times[snapA.times.length - 1] || 0, snapB.times[snapB.times.length - 1] || 0);
       const allAccels = [...(snapA.accels || []), ...(snapB.accels || [])];
-      const maxPos = Math.max(5, ...allAccels);
-      const minNeg = Math.min(-5, ...allAccels);
-      const absRange = Math.max(Math.abs(maxPos), Math.abs(minNeg)) * 1.15;
+      const absRange = Math.max(5, Math.abs(Math.max(5, ...allAccels)), Math.abs(Math.min(-5, ...allAccels))) * 1.15;
 
-      drawTimeTicks(compareAccelCtx, marginL, marginT, gw, gh, maxT);
-
+      drawXTicks(compareAccelCtx, marginL, marginT, gw, gh, maxT, isNorm);
       const yZero = marginT + gh / 2;
-      compareAccelCtx.strokeStyle = '#94a3b8';
-      compareAccelCtx.lineWidth = 1;
-      compareAccelCtx.setLineDash([4, 3]);
-      compareAccelCtx.beginPath();
-      compareAccelCtx.moveTo(marginL, yZero);
-      compareAccelCtx.lineTo(marginL + gw, yZero);
-      compareAccelCtx.stroke();
+      compareAccelCtx.strokeStyle = '#94a3b8'; compareAccelCtx.lineWidth = 1; compareAccelCtx.setLineDash([4, 3]);
+      compareAccelCtx.beginPath(); compareAccelCtx.moveTo(marginL, yZero); compareAccelCtx.lineTo(marginL + gw, yZero); compareAccelCtx.stroke();
       compareAccelCtx.setLineDash([]);
 
       const yForAccel = (a) => marginT + gh / 2 - (a / absRange) * (gh / 2);
-
       const plotAccel = (snap, color) => {
         if (!snap.times || snap.times.length < 2) return;
-        compareAccelCtx.strokeStyle = color;
-        compareAccelCtx.lineWidth = 2.4;
+        const denomT = isNorm ? Math.max(0.001, snap.times[snap.times.length - 1]) : maxT;
+        compareAccelCtx.strokeStyle = color; compareAccelCtx.lineWidth = 2.4;
         compareAccelCtx.beginPath();
         for (let i = 0; i < snap.times.length; i++) {
-          const x = marginL + (snap.times[i] / maxT) * gw;
+          const x = marginL + (snap.times[i] / denomT) * gw;
           const y = Math.max(marginT, Math.min(marginT + gh, yForAccel(snap.accels[i] || 0)));
-          if (i === 0) compareAccelCtx.moveTo(x, y);
-          else compareAccelCtx.lineTo(x, y);
+          if (i === 0) compareAccelCtx.moveTo(x, y); else compareAccelCtx.lineTo(x, y);
         }
         compareAccelCtx.stroke();
-
         if (snap.accelPeakRelTime !== null && Number.isFinite(snap.accelPeakVal)) {
-          const px = marginL + (snap.accelPeakRelTime / maxT) * gw;
+          const px = marginL + (snap.accelPeakRelTime / denomT) * gw;
           const py = Math.max(marginT, Math.min(marginT + gh, yForAccel(snap.accelPeakVal)));
-          compareAccelCtx.fillStyle = '#ef4444';
-          compareAccelCtx.beginPath();
-          compareAccelCtx.arc(px, py, 5, 0, Math.PI * 2);
-          compareAccelCtx.fill();
+          compareAccelCtx.fillStyle = '#ef4444'; compareAccelCtx.beginPath(); compareAccelCtx.arc(px, py, 5, 0, Math.PI * 2); compareAccelCtx.fill();
         }
       };
 
       plotAccel(snapA, '#0284c7');
       plotAccel(snapB, '#d97706');
-
-      compareAccelCtx.fillStyle = '#64748b';
-      compareAccelCtx.font = '10px sans-serif';
-      compareAccelCtx.textAlign = 'right';
+      compareAccelCtx.fillStyle = '#64748b'; compareAccelCtx.font = '10px sans-serif'; compareAccelCtx.textAlign = 'right';
       compareAccelCtx.fillText(`+${absRange.toFixed(0)}`, marginL - 6, marginT + 8);
       compareAccelCtx.fillText(`0`, marginL - 6, yZero + 3);
       compareAccelCtx.fillText(`-${absRange.toFixed(0)}`, marginL - 6, marginT + gh);
     }
 
     function drawComparison() {
+      const isNorm = window.syCompareXMode === 'norm';
+      const dsLabel = window.syDownsample30Active ? ' · 60→30fps 등가' : '';
+      document.getElementById('compareSpeedTitle').textContent = isNorm
+        ? `A / B 다운스윙 속도 비교 그래프 (유효 구간 내 · X: 진행률 %, Y: m/s${dsLabel})`
+        : `A / B 다운스윙 속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s${dsLabel})`;
+      document.getElementById('compareAccelTitle').textContent = isNorm
+        ? `A / B 다운스윙 가속도 비교 그래프 (유효 구간 내 · X: 진행률 %, Y: m/s²${dsLabel})`
+        : `A / B 다운스윙 가속도 비교 그래프 (유효 구간 내 · X: 시간, Y: m/s²${dsLabel})`;
+
       const dpr = window.devicePixelRatio || 1;
       const rect = compareCanvas.getBoundingClientRect();
       compareCanvas.width = Math.max(100, Math.floor(rect.width * dpr));
       compareCanvas.height = Math.max(100, Math.floor(rect.height * dpr));
       compareCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const w = rect.width;
-      const h = rect.height;
-      const marginL = 48;
-      const marginR = 20;
-      const marginT = 18;
-      const marginB = 24;
-      const gw = w - marginL - marginR;
-      const gh = h - marginT - marginB;
+      const w = rect.width, h = rect.height;
+      const marginL = 48, marginR = 20, marginT = 18, marginB = 24;
+      const gw = w - marginL - marginR, gh = h - marginT - marginB;
       compareCtx.clearRect(0, 0, w, h);
 
-      const snapA = analyzerA.getSnapshot();
-      const snapB = analyzerB.getSnapshot();
+      const { snapA, snapB } = getComparisonSnapshots();
+      updateMismatchBanner(snapA, snapB);
       updateCompareMetricsTable(snapA, snapB);
-      drawAccelComparison(snapA, snapB);
+      drawAccelComparison(snapA, snapB, isNorm);
 
       if (snapA.times.length < 2 && snapB.times.length < 2) {
-        compareCtx.fillStyle = '#94a3b8';
-        compareCtx.font = '12px sans-serif';
-        compareCtx.textAlign = 'center';
+        compareCtx.fillStyle = '#94a3b8'; compareCtx.font = '12px sans-serif'; compareCtx.textAlign = 'center';
         compareCtx.fillText('A 또는 B 영상을 분석하면 유효 구간 비교 그래프가 표시됩니다', w / 2, h / 2);
         return;
       }
 
       const maxT = Math.max(0.1, snapA.times[snapA.times.length - 1] || 0, snapB.times[snapB.times.length - 1] || 0);
       const maxS = Math.max(1, ...snapA.speeds, ...snapB.speeds) * 1.15;
+      drawXTicks(compareCtx, marginL, marginT, gw, gh, maxT, isNorm);
 
-      drawTimeTicks(compareCtx, marginL, marginT, gw, gh, maxT);
-
-      compareCtx.strokeStyle = '#cbd5e1';
-      compareCtx.lineWidth = 1;
-      compareCtx.beginPath();
-      compareCtx.moveTo(marginL, marginT + gh);
-      compareCtx.lineTo(marginL + gw, marginT + gh);
-      compareCtx.stroke();
+      compareCtx.strokeStyle = '#cbd5e1'; compareCtx.lineWidth = 1;
+      compareCtx.beginPath(); compareCtx.moveTo(marginL, marginT + gh); compareCtx.lineTo(marginL + gw, marginT + gh); compareCtx.stroke();
 
       const plot = (snap, color) => {
         if (snap.times.length < 2) return;
-        compareCtx.strokeStyle = color;
-        compareCtx.lineWidth = 2.4;
+        const denomT = isNorm ? Math.max(0.001, snap.times[snap.times.length - 1]) : maxT;
+        compareCtx.strokeStyle = color; compareCtx.lineWidth = 2.4;
         compareCtx.beginPath();
         for (let i = 0; i < snap.times.length; i++) {
-          const x = marginL + (snap.times[i] / maxT) * gw;
+          const x = marginL + (snap.times[i] / denomT) * gw;
           const y = marginT + gh - (snap.speeds[i] / maxS) * gh;
-          if (i === 0) compareCtx.moveTo(x, y);
-          else compareCtx.lineTo(x, y);
+          if (i === 0) compareCtx.moveTo(x, y); else compareCtx.lineTo(x, y);
         }
         compareCtx.stroke();
-
         if (snap.accelPeakRelTime !== null && snap.accelPeakSpeed !== null) {
-          const px = marginL + (snap.accelPeakRelTime / maxT) * gw;
+          const px = marginL + (snap.accelPeakRelTime / denomT) * gw;
           const py = marginT + gh - (snap.accelPeakSpeed / maxS) * gh;
-          compareCtx.fillStyle = '#ef4444';
-          compareCtx.beginPath();
-          compareCtx.arc(px, py, 5, 0, Math.PI * 2);
-          compareCtx.fill();
+          compareCtx.fillStyle = '#ef4444'; compareCtx.beginPath(); compareCtx.arc(px, py, 5, 0, Math.PI * 2); compareCtx.fill();
         }
       };
 
       plot(snapA, '#0284c7');
       plot(snapB, '#d97706');
-
-      compareCtx.fillStyle = '#64748b';
-      compareCtx.font = '10px sans-serif';
-      compareCtx.textAlign = 'right';
+      compareCtx.fillStyle = '#64748b'; compareCtx.font = '10px sans-serif'; compareCtx.textAlign = 'right';
       compareCtx.fillText(`${maxS.toFixed(1)}`, marginL - 6, marginT + 8);
       compareCtx.fillText('0', marginL - 6, marginT + gh);
     }
@@ -1910,205 +2145,130 @@
     window.addEventListener('resize', drawComparison);
     drawComparison();
 
-    // Ver6.8.3: A/B 동영상 시점 동기화 (백스윙 탑 기준)
-    const syncTopTimeBtn = document.getElementById('syncTopTimeBtn');
-    if (syncTopTimeBtn) {
-      syncTopTimeBtn.addEventListener('click', () => {
-        const topA = analyzerA.syncToTop();
-        const topB = analyzerB.syncToTop();
-        if (topA === null && topB === null) {
-          alert('먼저 영상 A 또는 B를 분석해 주세요.');
-          return;
-        }
-        if (topA !== null) analyzerA.setStatus(`TOP 시점 동기화 완료: ${topA.toFixed(3)}s · ${analyzerA.fpsTag()}`);
-        if (topB !== null) analyzerB.setStatus(`TOP 시점 동기화 완료: ${topB.toFixed(3)}s · ${analyzerB.fpsTag()}`);
-      });
-    }
+    const toggleDownsample30 = document.getElementById('toggleDownsample30');
+    toggleDownsample30.addEventListener('change', () => {
+      window.syDownsample30Active = toggleDownsample30.checked;
+      drawComparison();
+    });
 
+    const xModeTimeBtn = document.getElementById('xModeTimeBtn');
+    const xModeNormBtn = document.getElementById('xModeNormBtn');
+    xModeTimeBtn.addEventListener('click', () => {
+      window.syCompareXMode = 'time';
+      xModeTimeBtn.classList.add('mode-active');
+      xModeNormBtn.classList.remove('mode-active');
+      drawComparison();
+    });
+    xModeNormBtn.addEventListener('click', () => {
+      window.syCompareXMode = 'norm';
+      xModeNormBtn.classList.add('mode-active');
+      xModeTimeBtn.classList.remove('mode-active');
+      drawComparison();
+    });
+
+    const syncTopTimeBtn = document.getElementById('syncTopTimeBtn');
     const syncScaleBtn = document.getElementById('syncScaleBtn');
-    if (syncScaleBtn) {
-      syncScaleBtn.addEventListener('click', () => {
-        const scaleAVal = parseFloat(document.getElementById('scaleA').value);
-        if (!Number.isFinite(scaleAVal) || scaleAVal <= 0) {
-          alert('먼저 영상 A의 스케일(cm/px)이 계산되거나 입력되어 있어야 합니다.');
-          return;
+
+    syncTopTimeBtn.addEventListener('click', () => {
+      if (window.syTopSyncActive) {
+        window.syTopSyncActive = false;
+        syncTopTimeBtn.classList.remove('mode-active');
+        syncTopTimeBtn.textContent = '⏱ A/B 시점 동기화 (TOP 기준)';
+        if (analyzerA.frameTimes.length > 0) {
+          analyzerA.drawGraph(analyzerA.video.currentTime || 0);
+          analyzerA.setStatus(`시점 동기화 해제됨 · ${analyzerA.fpsTag()}`);
         }
-        const scaleBEl = document.getElementById('scaleB');
-        scaleBEl.value = scaleAVal.toFixed(3);
-        analyzerB.isManualScale = true;
+        if (analyzerB.frameTimes.length > 0) {
+          analyzerB.drawGraph(analyzerB.video.currentTime || 0);
+          analyzerB.setStatus(`시점 동기화 해제됨 · ${analyzerB.fpsTag()}`);
+        }
+        drawComparison();
+        return;
+      }
+
+      window.syTopSyncActive = true;
+      const topA = analyzerA.syncToTop();
+      const topB = analyzerB.syncToTop();
+      if (topA === null && topB === null) {
+        window.syTopSyncActive = false;
+        alert('먼저 영상 A 또는 B를 분석해 주세요.');
+        return;
+      }
+      syncTopTimeBtn.classList.add('mode-active');
+      syncTopTimeBtn.textContent = '⏱ A/B 시점 동기화 해제';
+      if (topA !== null) analyzerA.setStatus(`TOP 동기화·재배열 완료 (시작점 0s = ${topA.toFixed(3)}s) · ${analyzerA.fpsTag()}`);
+      if (topB !== null) analyzerB.setStatus(`TOP 동기화·재배열 완료 (시작점 0s = ${topB.toFixed(3)}s) · ${analyzerB.fpsTag()}`);
+      drawComparison();
+    });
+
+    syncScaleBtn.addEventListener('click', () => {
+      const scaleBInput = document.getElementById('scaleB');
+
+      if (window.syScaleSyncActive) {
+        window.syScaleSyncActive = false;
+        syncScaleBtn.classList.remove('mode-active');
+        syncScaleBtn.textContent = '🔗 A→B 스케일 동기화';
+
+        analyzerB.isManualScale = window.sySavedIsManualScaleB;
+        if (window.sySavedScaleB !== null && window.sySavedScaleB !== '') {
+          scaleBInput.value = window.sySavedScaleB;
+        } else {
+          scaleBInput.value = '';
+          analyzerB.applyAutoScale();
+        }
         analyzerB.recomputeDerivedMetrics();
         analyzerB.drawGraph(analyzerB.video.currentTime || 0);
         analyzerB.updateReadouts(analyzerB.video.currentTime || 0);
-        analyzerB.setStatus(`영상 A 스케일(${scaleAVal.toFixed(3)} cm/px) 동기화 · ${analyzerB.fpsTag()}`);
+        analyzerB.setStatus(`스케일 동기화 해제 (B 스케일 복원: ${scaleBInput.value || '자동'} cm/px) · ${analyzerB.fpsTag()}`);
         drawComparison();
-      });
-    }
+        return;
+      }
 
-    const exportJsonBtn = document.getElementById('exportJsonBtn');
-    if (exportJsonBtn) {
-      exportJsonBtn.addEventListener('click', () => {
-        const snapA = analyzerA.getSnapshot();
-        const snapB = analyzerB.getSnapshot();
-        const curIdxA = analyzerA.frameTimes.length ? analyzerA.findNearestFrameIndex(analyzerA.video.currentTime || 0) : 0;
-        const curIdxB = analyzerB.frameTimes.length ? analyzerB.findNearestFrameIndex(analyzerB.video.currentTime || 0) : 0;
-        const curSpeedA = analyzerA.smoothedSpeedHand[curIdxA] ?? null;
-        const curSpeedB = analyzerB.smoothedSpeedHand[curIdxB] ?? null;
+      const scaleAVal = parseFloat(document.getElementById('scaleA').value);
+      if (!Number.isFinite(scaleAVal) || scaleAVal <= 0) {
+        alert('먼저 영상 A의 스케일(cm/px)이 계산되거나 입력되어 있어야 합니다.');
+        return;
+      }
+      window.sySavedScaleB = scaleBInput.value;
+      window.sySavedIsManualScaleB = analyzerB.isManualScale;
+      window.syScaleSyncActive = true;
 
-        const payload = {
-          format: 'SY-DownSwingSpeed',
-          version: 'Ver6.8.3',
-          exportedAt: new Date().toISOString(),
-          videoA: {
-            bellRepairEnabled: analyzerA.useBellRepair,
-            curSpeed: curSpeedA,
-            peakSpeed: snapA.peakSpeed,
-            peakAccel: snapA.peakAccel,
-            duration: snapA.downswingDuration,
-            accelLagMs: snapA.accelToImpactMs,
-            avgRate: snapA.avgAccelRate,
-            scaleCmPerPx: parseFloat(document.getElementById('scaleA').value) || null,
-            fps: analyzerA.detectedFps,
-            fpsCorrectionFactor: analyzerA.fpsCorrectionFactor
-          },
-          videoB: {
-            bellRepairEnabled: analyzerB.useBellRepair,
-            curSpeed: curSpeedB,
-            peakSpeed: snapB.peakSpeed,
-            peakAccel: snapB.peakAccel,
-            duration: snapB.downswingDuration,
-            accelLagMs: snapB.accelToImpactMs,
-            avgRate: snapB.avgAccelRate,
-            scaleCmPerPx: parseFloat(document.getElementById('scaleB').value) || null,
-            fps: analyzerB.detectedFps,
-            fpsCorrectionFactor: analyzerB.fpsCorrectionFactor
-          }
-        };
+      scaleBInput.value = scaleAVal.toFixed(3);
+      analyzerB.isManualScale = true;
+      syncScaleBtn.classList.add('mode-active');
+      syncScaleBtn.textContent = '🔗 A→B 스케일 동기화 해제';
 
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `SY-GSAP_DownSwing_Speed_${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-      });
-    }
+      analyzerB.recomputeDerivedMetrics();
+      analyzerB.drawGraph(analyzerB.video.currentTime || 0);
+      analyzerB.updateReadouts(analyzerB.video.currentTime || 0);
+      analyzerB.setStatus(`영상 A 스케일(${scaleAVal.toFixed(3)} cm/px) 동기화 · ${analyzerB.fpsTag()}`);
+      drawComparison();
+    });
 
-    const exportPdfBtn = document.getElementById('exportPdfBtn');
-    if (exportPdfBtn) {
-      exportPdfBtn.addEventListener('click', () => {
-        analyzerA.drawGraph(analyzerA.video.currentTime || 0);
-        analyzerB.drawGraph(analyzerB.video.currentTime || 0);
-        drawComparison();
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const { snapA, snapB } = getComparisonSnapshots();
+      const payload = {
+        format: 'SY-DownSwingSpeed',
+        version: 'Ver6.8.12',
+        downsample30Equivalent: window.syDownsample30Active,
+        exportedAt: new Date().toISOString(),
+        videoA: snapA,
+        videoB: snapB
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SY-GSAP_DownSwing_Speed_Ver6.8.12_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
 
-        try {
-          const imgA = document.getElementById('graphA').toDataURL('image/png');
-          const imgB = document.getElementById('graphB').toDataURL('image/png');
-          const imgCmp = document.getElementById('compareGraph').toDataURL('image/png');
-          const imgCmpAccel = document.getElementById('compareAccelGraph').toDataURL('image/png');
-          const tableHtml = document.querySelector('.compare-table-wrap').innerHTML;
-
-          const handA = document.getElementById('handSpeedA').textContent;
-          const peakSpeedA = document.getElementById('peakSpeedA').textContent;
-          const peakAccelA = document.getElementById('peakAccelA').textContent;
-
-          const handB = document.getElementById('handSpeedB').textContent;
-          const peakSpeedB = document.getElementById('peakSpeedB').textContent;
-          const peakAccelB = document.getElementById('peakAccelB').textContent;
-
-          const printWin = window.open('', '_blank');
-          if (printWin) {
-            printWin.document.write(`
-              <!DOCTYPE html>
-              <html lang="ko">
-              <head>
-                <meta charset="UTF-8" />
-                <title>SY-GSAP Down_Swing Speed Ver6.8.3 리포트</title>
-                <style>
-                  @page { size: A4 landscape; margin: 7mm; }
-                  body { font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #0f172a; margin: 0; padding: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                  h1 { font-size: 15px; margin: 0 0 2px; }
-                  .sub { font-size: 10px; color: #64748b; margin-bottom: 8px; }
-                  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-                  .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; }
-                  .card h3 { margin: 0 0 5px; font-size: 11px; }
-                  .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 5px; }
-                  .kpi-box { background: #f0f9ff; border: 1px solid #bae6fd; border-left: 3px solid #0284c7; border-radius: 6px; padding: 4px 7px; }
-                  .kpi-box.b { background: #fffbeb; border-color: #fde68a; border-left-color: #d97706; }
-                  .kpi-label { font-size: 9px; color: #475569; font-weight: 700; }
-                  .kpi-val { font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 1px; font-variant-numeric: tabular-nums; }
-                  img { width: 100%; height: auto; display: block; border: 1px solid #e2e8f0; border-radius: 5px; }
-                  img.graph-img { max-height: 95px; object-fit: contain; background: #fff; }
-                  img.compare-img { max-height: 95px; object-fit: contain; background: #fff; }
-                  table { width: 100%; border-collapse: collapse; font-size: 9.5px; margin-top: 6px; }
-                  th, td { border-bottom: 1px solid #e2e8f0; padding: 3px 5px; text-align: center; }
-                  th { background: #f8fafc; color: #64748b; }
-                  td:first-child, th:first-child, td.desc { text-align: left; }
-                  .delta-pos { color: #059669; font-weight: 700; }
-                  .delta-neg { color: #dc2626; font-weight: 700; }
-                </style>
-              </head>
-              <body>
-                <h1>SY-GSAP Down_Swing Speed Ver6.8.3 분석 리포트</h1>
-                <div class="sub">A / B 다운스윙 속도·가속도 비교 (벨 복원 A: ${analyzerA.useBellRepair ? 'ON' : 'OFF'} · 벨 복원 B: ${analyzerB.useBellRepair ? 'ON' : 'OFF'} · TOP 시점 동기화 및 FPS 초기화)</div>
-                <div class="grid">
-                  <div class="card">
-                    <h3>영상 A 속도 그래프 &amp; 핵심 지표 (${analyzerA.fpsTag()} · 벨복원 ${analyzerA.useBellRepair ? 'ON' : 'OFF'})</h3>
-                    <div class="kpi-grid">
-                      <div class="kpi-box"><div class="kpi-label">현재 손 속도</div><div class="kpi-val">${handA}</div></div>
-                      <div class="kpi-box"><div class="kpi-label">최대 속도</div><div class="kpi-val">${peakSpeedA}</div></div>
-                      <div class="kpi-box"><div class="kpi-label">최대 가속도</div><div class="kpi-val">${peakAccelA}</div></div>
-                    </div>
-                    <img class="graph-img" src="${imgA}" alt="영상 A 그래프" />
-                  </div>
-                  <div class="card">
-                    <h3>영상 B 속도 그래프 &amp; 핵심 지표 (${analyzerB.fpsTag()} · 벨복원 ${analyzerB.useBellRepair ? 'ON' : 'OFF'})</h3>
-                    <div class="kpi-grid">
-                      <div class="kpi-box b"><div class="kpi-label">현재 손 속도</div><div class="kpi-val">${handB}</div></div>
-                      <div class="kpi-box b"><div class="kpi-label">최대 속도</div><div class="kpi-val">${peakSpeedB}</div></div>
-                      <div class="kpi-box b"><div class="kpi-label">최대 가속도</div><div class="kpi-val">${peakAccelB}</div></div>
-                    </div>
-                    <img class="graph-img" src="${imgB}" alt="영상 B 그래프" />
-                  </div>
-                </div>
-                <div class="grid">
-                  <div class="card">
-                    <h3>A / B 속도 비교 (X: 시간, Y: m/s)</h3>
-                    <img class="compare-img" src="${imgCmp}" alt="속도 비교 그래프" />
-                  </div>
-                  <div class="card">
-                    <h3>A / B 가속도 비교 (X: 시간, Y: m/s²)</h3>
-                    <img class="compare-img" src="${imgCmpAccel}" alt="가속도 비교 그래프" />
-                  </div>
-                </div>
-                <div class="card">
-                  ${tableHtml}
-                </div>
-                <script>
-                  window.onload = function() {
-                    setTimeout(function() { window.print(); }, 200);
-                  };
-                <\/script>
-              </body>
-              </html>
-            `);
-            printWin.document.close();
-            return;
-          }
-        } catch (err) {
-          console.warn('새 창 인쇄 실패, 기본 인쇄로 전환:', err);
-        }
-
-        setTimeout(() => {
-          window.focus();
-          window.print();
-        }, 120);
-      });
-    }
-    window.addEventListener('beforeprint', () => {
+    document.getElementById('exportPdfBtn').addEventListener('click', () => {
       analyzerA.drawGraph(analyzerA.video.currentTime || 0);
       analyzerB.drawGraph(analyzerB.video.currentTime || 0);
       drawComparison();
+      setTimeout(() => { window.focus(); window.print(); }, 120);
     });
   </script>
 </body>
