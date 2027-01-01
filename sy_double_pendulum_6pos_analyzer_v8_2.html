@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SY Double Pendulum 6-Pos Analyzer (v8.2-fps-ampro-patch · 50/25/25)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/pose.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #070d19;
+      --bg-grad: radial-gradient(circle at 18% 0%, #16243d 0%, #070d19 52%, #050912 100%);
+      --panel: rgba(15, 23, 42, 0.88);
+      --panel-2: rgba(11, 18, 32, 0.92);
+      --surface: rgba(30, 41, 59, 0.55);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: rgba(148, 163, 184, 0.16);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-grad);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    header h1::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      align-self: center;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button, input[type="number"], input[type="file"], select {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      outline: none;
+    }
+    input[type="file"] {
+      max-width: 210px;
+      padding: 4px 8px;
+    }
+    button {
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: rgba(51, 65, 85, 0.75);
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: rgba(56, 189, 248, 0.7);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+    button.primary:hover {
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+    }
+    button.active {
+      background: rgba(3, 105, 161, 0.95);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
+    }
+    button.slot-done {
+      border-color: rgba(34, 197, 94, 0.65);
+      color: #86efac;
+      background: rgba(20, 83, 45, 0.25);
+    }
+    button:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+    .fps-badge {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      flex: 1;
+      min-height: 0;
+    }
+    .stage-wrap {
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 8px;
+      min-width: 0;
+      min-height: 0;
+    }
+    .canvas-box {
+      position: relative;
+      flex: 1;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-height: 220px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: manipulation;
+    }
+    .progress-wrap {
+      display: none;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .progress-wrap.show { display: block; }
+    .progress-track {
+      height: 6px;
+      background: #1e293b;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0ea5e9, #22c55e);
+      transition: width 0.12s ease;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .controls input[type="range"] {
+      flex: 1;
+      min-width: 130px;
+      accent-color: var(--accent);
+    }
+    .status-bar {
+      font-size: 12px;
+      color: #7dd3fc;
+      background: rgba(12, 74, 110, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      line-height: 1.4;
+    }
+    aside {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #cbd5e1;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    #impactScoreCard {
+      background: linear-gradient(180deg, rgba(14, 165, 233, 0.11) 0%, rgba(11, 18, 32, 0.96) 55%);
+      border-color: rgba(56, 189, 248, 0.30);
+    }
+    .score-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .score-main {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--ok);
+      line-height: 1.1;
+      text-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+    }
+    .score-main.warn { color: var(--warn); text-shadow: none; }
+    .score-main.bad { color: var(--danger); text-shadow: none; }
+    .score-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      text-align: right;
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 99px;
+      line-height: 1.3;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .kpi-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+    }
+    .kpi-label {
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .kpi-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .score-bars {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 36px;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar-track {
+      height: 6px;
+      background: #1e293b;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .bar-fill.whip {
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+    .bar-row span:last-child {
+      text-align: right;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .span-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .span-row span { min-width: 58px; color: #cbd5e1; }
+    .span-row input { width: 64px; text-align: center; }
+    .guide-text {
+      font-size: 12px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge.p0 { background: #ef4444; color: #fff; }
+    .badge.p1 { background: #f59e0b; color: #111; }
+    .badge.p2 { background: #a3e635; color: #111; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 4px;
+      text-align: center;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .hidden-video { display: none; }
+    .small-note { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+
+    @media (max-width: 900px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      header { padding: 10px 12px; gap: 8px; }
+      header h1 { font-size: 14px; width: 100%; }
+      .toolbar { width: 100%; gap: 6px; }
+      .toolbar input[type="file"] { flex: 1 1 100%; max-width: none; width: 100%; }
+      .toolbar button, .toolbar select, .toolbar label {
+        font-size: 12px;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      main { display: flex; flex-direction: column; overflow: visible; }
+      .stage-wrap { padding: 10px 12px 6px; }
+      .canvas-box { flex: none; height: 52vh; min-height: 260px; max-height: 440px; }
+      .controls { padding: 8px 10px; gap: 6px; }
+      .controls button { min-height: 36px; padding: 6px 10px; }
+      .controls input[type="range"] { order: -1; flex: 1 1 100%; width: 100%; height: 28px; }
+      #frameInfo { margin-left: auto; font-size: 11px; min-width: auto !important; }
+      aside { border-left: none; border-top: 1px solid var(--border); overflow-y: visible; padding: 10px 12px 24px; gap: 10px; }
+      .card button { min-height: 38px; }
+      .slot-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SY Double Pendulum 6-Pos Analyzer <span style="font-size:11px;font-weight:500;color:#94a3b8;margin-left:4px;">(v8.2-fps-ampro-patch · 50/25/25)</span></h1>
+    <div class="toolbar">
+      <input type="file" id="videoInput" accept="video/*" />
+      <select id="scoreModeSelect" title="점수 산출 기준 (아마추어 / 투어 프로)">
+        <option value="amateur" selected>아마추어 기준 (관대)</option>
+        <option value="pro">투어 프로 기준 (엄격)</option>
+      </select>
+      <select id="viewSelect" title="촬영 각도 (정면 스윙 평가 원칙)">
+        <option value="front" selected>정면 (기본/권장)</option>
+        <option value="side">측면 (참고용)</option>
+      </select>
+      <select id="shaftModeSelect" title="샤프트 측정 기준">
+        <option value="one_point_fixed" selected>샤프트 1점 고정 (권장)</option>
+        <option value="two_point">샤프트 2점 교차</option>
+      </select>
+      <label style="font-size:12px;">P1오프셋:
+        <input type="number" id="p1OffsetInput" value="10" min="0" max="25" step="1" style="width:52px;" title="어깨→손목 길이 대비 그립 방향 오프셋(%)" />%
+      </label>
+      <label style="font-size:12px;">FPS:
+        <input type="number" id="fpsInput" value="30" min="15" max="240" step="1" style="width:56px;" />
+      </label>
+      <span id="fpsBadge" class="fps-badge">실측: -</span>
+      <button id="reAnalyzeBtn" class="primary" disabled>모션 재분석</button>
+      <button id="zoomOutBtn">-</button>
+      <span id="zoomLabel" style="font-size:12px;min-width:42px;text-align:center;">100%</span>
+      <button id="zoomInBtn">+</button>
+      <button id="resetZoomBtn">초기화</button>
+      <button id="importJsonBtn">JSON 불러오기</button>
+      <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;" />
+      <button id="exportJsonBtn">결과 JSON</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage-wrap">
+      <div class="canvas-box">
+        <canvas id="stageCanvas"></canvas>
+        <video id="videoEl" class="hidden-video" playsinline muted></video>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap">
+        <div style="display:flex;justify-content:space-between;">
+          <span id="progressLabel">포즈 및 탑/임팩트 감지 중...</span>
+          <span id="progressPct" style="font-weight:700;color:#22c55e;">0%</span>
+        </div>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+
+      <div class="controls">
+        <button id="prevFrameBtn">◀ -1F</button>
+        <button id="playBtn" class="primary">재생</button>
+        <button id="nextFrameBtn">+1F ▶</button>
+        <input type="range" id="frameSlider" min="0" max="100" value="0" />
+        <span id="frameInfo" style="font-size:12px;min-width:110px;text-align:right;">0 / 0 F (0.00s)</span>
+      </div>
+
+      <div class="status-bar" id="statusBar">영상을 불러오면 MediaPipe Pose로 P0(어깨)·P1_anchor(손목 아래 그립 기준)과 백스윙 탑(S0)·임팩트(S5)를 자동 감지하며, 실제 FPS를 추정합니다.</div>
+    </section>
+
+    <aside>
+      <div class="card" id="impactScoreCard">
+        <h2>임팩효율 점수 (S0~S5 이중진자 · 50/25/25)</h2>
+        <div class="score-hero">
+          <div id="impactScoreVal" class="score-main">- / 10</div>
+          <div id="impactGradeText" class="score-sub">슬롯 완성 대기<br/>(0 / 6 완료)</div>
+        </div>
+        <div class="small-note" id="impactDetailText">S0~S5의 P0·P1·P2 좌표가 모두 입력되면 효율점수가 산출됩니다.</div>
+        <div class="small-note" id="impactConfidenceText" style="color:#f59e0b;margin-top:4px;"></div>
+        <div class="small-note" id="impactCalibratedText" style="color:#38bdf8;margin-top:4px;"></div>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">Δθ1 Pre / Post</div>
+            <div class="kpi-val" id="kpiDTheta1">- / -</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Δθ2 Pre / Post</div>
+            <div class="kpi-val" id="kpiDTheta2">- / -</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">구간 ΔF / Δt</div>
+            <div class="kpi-val" id="kpiSpanDt">- / -</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">피크 ω2 / ω1</div>
+            <div class="kpi-val" id="kpiOmegaRatio">-</div>
+          </div>
+        </div>
+        <div class="score-bars">
+          <div class="bar-row">
+            <span>래그 유지 (50%)</span>
+            <div class="bar-track"><div class="bar-fill" id="barLag"></div></div>
+            <span id="valLag">-</span>
+          </div>
+          <div class="bar-row">
+            <span>에너지전환 (25%)</span>
+            <div class="bar-track"><div class="bar-fill" id="barSeq"></div></div>
+            <span id="valSeq">-</span>
+          </div>
+          <div class="bar-row">
+            <span>채찍가속 (25%)</span>
+            <div class="bar-track"><div class="bar-fill whip" id="barWhip"></div></div>
+            <span id="valWhip">-</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>1. 구간 설정 (S0 ~ S5)</h2>
+        <div class="span-row">
+          <span>S0(탑)</span>
+          <input type="number" id="spanStartInput" value="0" min="0" />
+          <button id="setStartBtn" style="flex:1;">현재F → S0</button>
+        </div>
+        <div class="span-row">
+          <span>S5(임팩트)</span>
+          <input type="number" id="spanEndInput" value="30" min="1" />
+          <button id="setEndBtn" style="flex:1;">현재F → S5</button>
+        </div>
+        <div class="small-note">
+          * P1은 손목 중심에서 그립 방향으로 자동 오프셋됩니다. 수동 보정한 P0·P1은 프레임 이동 시 보호됩니다.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. 포지션 슬롯 (자동 이동)</h2>
+        <div class="slot-grid" id="slotGrid"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. 현재 선택 가이드</h2>
+        <div class="guide-text" id="guideText"></div>
+        <div style="display:flex; gap:6px; margin-top:8px;">
+          <button id="ptP0Btn" style="flex:1;">P0 어깨</button>
+          <button id="ptP1Btn" style="flex:1;">P1 그립기준</button>
+          <button id="ptP2Btn" style="flex:1;">P2 샤프트</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <button id="lockSlotBtn" class="primary" style="flex:1;">현재 슬롯 잠금 → 다음</button>
+          <button id="clearSlotBtn" style="flex:1;">점 초기화</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>4. 슬롯별 각도 및 상태</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>슬롯</th>
+              <th>F</th>
+              <th>θ2(내각)</th>
+              <th>r(P2)</th>
+              <th>상태</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const SY_WHIP_PATCH_VERSION = "v8.2-fps-ampro-patch";
+
+    const SCORE_PROFILES = {
+      amateur: {
+        label: "아마추어",
+        midLagTarget: 78,
+        midLagSpan: 95,
+        earlyCastTol: 38,
+        omegaMin: 0.95,
+        omegaMax: 1.55,
+        tempoTarget: 0.34,
+        tempoSpan: 0.32,
+        s5Min: 185,
+        s5Max: 245,
+        s5Peak: 215,
+        projPenaltyMult: 0.25,
+        p2WarnPenalty: 0.15
+      },
+      pro: {
+        label: "투어 프로",
+        midLagTarget: 65,
+        midLagSpan: 85,
+        earlyCastTol: 30,
+        omegaMin: 1.15,
+        omegaMax: 1.80,
+        tempoTarget: 0.30,
+        tempoSpan: 0.20,
+        s5Min: 195,
+        s5Max: 230,
+        s5Peak: 212,
+        projPenaltyMult: 0.45,
+        p2WarnPenalty: 0.30
+      }
+    };
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function dist2D(a, b) {
+      if (!a || !b) return 0;
+      return Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0));
+    }
+
+    function computeGripAnchorP1(p0, p1Raw, ratio = 0.10, maxNorm = 0.035) {
+      if (!p1Raw || !Number.isFinite(p1Raw.x) || !Number.isFinite(p1Raw.y)) return null;
+      if (!p0 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y)) {
+        return { x: clamp(p1Raw.x, 0, 1), y: clamp(p1Raw.y, 0, 1) };
+      }
+      const dx = p1Raw.x - p0.x;
+      const dy = p1Raw.y - p0.y;
+      const armLen = Math.hypot(dx, dy);
+      if (armLen < 1e-5) return { x: clamp(p1Raw.x, 0, 1), y: clamp(p1Raw.y, 0, 1) };
+      const step = Math.min(maxNorm, armLen * ratio);
+      return {
+        x: +clamp(p1Raw.x + (dx / armLen) * step, 0, 1).toFixed(4),
+        y: +clamp(p1Raw.y + (dy / armLen) * step, 0, 1).toFixed(4)
+      };
+    }
+
+    function intersectLines(A1, A2, B1, B2) {
+      const x1 = A1.x, y1 = A1.y, x2 = A2.x, y2 = A2.y;
+      const x3 = B1.x, y3 = B1.y, x4 = B2.x, y4 = B2.y;
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-7) return null;
+
+      const detA = x1 * y2 - y1 * x2;
+      const detB = x3 * y4 - y3 * x4;
+      const px = (detA * (x3 - x4) - (x1 - x2) * detB) / denom;
+      const py = (detA * (y3 - y4) - (y1 - y2) * detB) / denom;
+      return { x: px, y: py };
+    }
+
+    function computeSlotShaftGeometry(slot, refSign = 1, shaftMode = "one_point_fixed") {
+      const p0 = slot.p0;
+      const p1 = slot.p1;
+      const p2 = slot.p2 || null;
+      const useTwoPoint = shaftMode === "two_point" && slot.p2a && slot.p2b;
+      const p2a = useTwoPoint ? slot.p2a : p2;
+      const p2b = useTwoPoint ? slot.p2b : null;
+
+      if (!p0 || !p1 || !p2a) {
+        return {
+          interiorAngleDeg: slot.angle_deg ?? null,
+          exteriorWhipAngleDeg: slot.angle_deg ?? null,
+          intersection: null,
+          shaftLen: 0,
+          mode: "legacy_fallback"
+        };
+      }
+
+      const shaftVec = p2b
+        ? { x: p2b.x - p2a.x, y: p2b.y - p2a.y }
+        : { x: p2a.x - p1.x, y: p2a.y - p1.y };
+      const shaftLen = Math.hypot(shaftVec.x, shaftVec.y);
+
+      let anchor = p1;
+      if (p2b) {
+        const p2End = { x: p2a.x + (p2a.x - p1.x), y: p2a.y + (p2a.y - p1.y) };
+        const intersection = intersectLines(p0, p1, p2a, p2End);
+        if (
+          intersection &&
+          Number.isFinite(intersection.x) &&
+          Number.isFinite(intersection.y) &&
+          dist2D(p1, intersection) < Math.max(0.35, dist2D(p0, p1) * 2.5)
+        ) {
+          anchor = intersection;
+        }
+      }
+
+      const armVec = { x: p0.x - anchor.x, y: p0.y - anchor.y };
+      const armLen = Math.hypot(armVec.x, armVec.y);
+
+      let interiorAngleDeg = slot.angle_deg ?? 0;
+      if (armLen > 1e-7 && shaftLen > 1e-7) {
+        const cosTheta = clamp(
+          (armVec.x * shaftVec.x + armVec.y * shaftVec.y) / (armLen * shaftLen),
+          -1,
+          1
+        );
+        interiorAngleDeg = (Math.acos(cosTheta) * 180) / Math.PI;
+      }
+
+      const cross = armVec.x * shaftVec.y - armVec.y * shaftVec.x;
+      const isExterior = refSign * cross < 0;
+      const exteriorWhipAngleDeg = isExterior ? 360 - interiorAngleDeg : interiorAngleDeg;
+
+      return {
+        interiorAngleDeg: Number(interiorAngleDeg.toFixed(2)),
+        exteriorWhipAngleDeg: Number(exteriorWhipAngleDeg.toFixed(2)),
+        intersection: anchor,
+        shaftLen: Number(shaftLen.toFixed(4)),
+        mode: p2b ? "two_point_shaft" : "one_point_fixed"
+      };
+    }
+
+    function computeEffectiveDtSeries(slots, fallbackFps = 30) {
+      const safeFps = fallbackFps > 0 ? fallbackFps : 30;
+      const defaultDt = 1 / safeFps;
+      const dts = [];
+
+      for (let i = 1; i < slots.length; i++) {
+        const prev = slots[i - 1];
+        const cur = slots[i];
+        const frameDiff = Math.max(1, (cur.frame ?? i) - (prev.frame ?? i - 1));
+        const expected = frameDiff * defaultDt;
+        const hasTime = typeof prev.time_sec === "number" && typeof cur.time_sec === "number";
+        let dt = hasTime ? cur.time_sec - prev.time_sec : expected;
+
+        if (!Number.isFinite(dt) || dt <= 0 || dt > expected * 2.0 || dt < expected * 0.5) {
+          dt = expected;
+        }
+        dts.push(dt);
+      }
+      return dts;
+    }
+
+    function computeCalibratedWhipMetrics(payload) {
+      const slots = payload.slots || [];
+      const m = payload.impactMetrics || {};
+      const fps = payload.fps || 30;
+      const shaftMode = payload.shaftMode || "one_point_fixed";
+      const profileKey = payload.scoreMode === "pro" ? "pro" : "amateur";
+      const prof = SCORE_PROFILES[profileKey];
+
+      const s0 = slots.find((s) => s.slot === "S0") || slots[0];
+      const s5 = slots.find((s) => s.slot === "S5") || slots[slots.length - 1];
+
+      const refGeom = s0 ? computeSlotShaftGeometry(s0, 1, shaftMode) : null;
+      const refSign =
+        refGeom && refGeom.intersection && s0?.p0 && s0?.p1
+          ? Math.sign(
+              (s0.p0.x - refGeom.intersection.x) * (s5?.p2b?.y ?? s5?.p2a?.y ?? s5?.p2?.y ?? s0.p1.y) -
+                (s0.p0.y - refGeom.intersection.y) * (s5?.p2b?.x ?? s5?.p2a?.x ?? s5?.p2?.x ?? s0.p1.x)
+            ) || 1
+          : 1;
+
+      const geomBySlot = {};
+      for (const s of slots) {
+        geomBySlot[s.slot] = computeSlotShaftGeometry(s, refSign, shaftMode);
+      }
+
+      // v8.2: Remove double FPS scaling on omegaRatio (dt is already normalized by actual FPS)
+      const omegaRatio = Number.isFinite(m.omegaPeakRatio) ? m.omegaPeakRatio : 1.0;
+      const whipSubscore = clamp(((omegaRatio - prof.omegaMin) / Math.max(0.1, prof.omegaMax - prof.omegaMin)) * 10, 0, 10);
+
+      const thetaS3 = geomBySlot.S3?.interiorAngleDeg ?? 100;
+      const thetaS5Whip = geomBySlot.S5?.exteriorWhipAngleDeg ?? m.s5AngleDeg ?? 200;
+      const deltaPost = Math.max(0, thetaS5Whip - thetaS3);
+      const releaseSubscore = clamp(
+        (deltaPost / 115) * 7 + (thetaS5Whip >= prof.s5Min && thetaS5Whip <= prof.s5Max ? 3 : 1.5),
+        0,
+        10
+      );
+
+      const rawWhipAdj = m.s5WhipAdj ?? 0;
+      const cappedWhipAdj = clamp(rawWhipAdj, -1.5, 1.5);
+      const projPenalty = (m.projWarnSlots?.length || 0) * prof.projPenaltyMult;
+      const p2Penalty = (m.p2WarnSlots?.length || 0) * prof.p2WarnPenalty;
+
+      const lag = m.subscores?.lag ?? 8.0;
+      const seq = clamp((m.subscores?.sequence ?? 8.5) * 0.7 + releaseSubscore * 0.3, 0, 10);
+
+      const calibratedScore = clamp(
+        lag * 0.4 + seq * 0.3 + whipSubscore * 0.3 + cappedWhipAdj * 0.25 - projPenalty - p2Penalty,
+        0,
+        10
+      );
+
+      return {
+        patchVersion: SY_WHIP_PATCH_VERSION,
+        scoreMode: profileKey,
+        effectiveFps: fps,
+        shaftMode,
+        geomBySlot,
+        omegaRatioAdjusted: Number(omegaRatio.toFixed(2)),
+        subscores: {
+          lag: Number(lag.toFixed(2)),
+          release: Number(releaseSubscore.toFixed(2)),
+          sequence: Number(seq.toFixed(2)),
+          whip: Number(whipSubscore.toFixed(2))
+        },
+        whip_score_10_calibrated: Number(calibratedScore.toFixed(1))
+      };
+    }
+
+    const SLOTS = [
+      { key: "S0", name: "백스윙탑" },
+      { key: "S1", name: "전환/초기" },
+      { key: "S2", name: "팔 수평" },
+      { key: "S3", name: "래깅 구간" },
+      { key: "S4", name: "릴리스 직전" },
+      { key: "S5", name: "임팩트" }
+    ];
+    const MIN_SLOT_GAP_FRAMES = 2;
+    const MAX_PHYS_HAND_JUMP_MS = 11.0;
+
+    const state = {
+      videoLoaded: false,
+      videoObjectUrl: null,
+      analyzed: false,
+      isAnalyzing: false,
+      scoreMode: "amateur",
+      fps: 30,
+      detectedFps: 30,
+      effectiveFps: 30,
+      p1OffsetRatio: 0.10,
+      shaftMode: "one_point_fixed",
+      duration: 0,
+      totalFrames: 0,
+      currentFrame: 0,
+      playing: false,
+      rafId: null,
+      activeSlot: 0,
+      activePt: "p2",
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      drawRect: { x: 0, y: 0, w: 640, h: 360 },
+      slotFrames: [0, 6, 12, 18, 24, 30],
+      slotLocked: [false, false, false, false, false, false],
+      manualOverride: [
+        { p0: false, p1: false },
+        { p0: false, p1: false },
+        { p0: false, p1: false },
+        { p0: false, p1: false },
+        { p0: false, p1: false },
+        { p0: false, p1: false }
+      ],
+      slotData: SLOTS.map((s) => ({
+        slot: s.key,
+        name: s.name,
+        frame: 0,
+        time_sec: 0,
+        p0_x: null, p0_y: null,
+        p1_x: null, p1_y: null,
+        p1_raw_x: null, p1_raw_y: null,
+        p2_x: null, p2_y: null,
+        p2a_x: null, p2a_y: null,
+        p2b_x: null, p2b_y: null,
+        angle_deg: null,
+        p2_ratio: null,
+        proj_ratio: null,
+        warn_flags: []
+      })),
+      frameTimes: [],
+      handPositionsPx: [],
+      leftHipPositionsPx: [],
+      rightHipPositionsPx: [],
+      rightShoulderNorm: [],
+      handCenterNorm: [],
+      rawSpeedCurveMs: [],
+      speedMs: [],
+      effectiveSpeedMs: [],
+      accelMs2: [],
+      posJumpRepairedCount: 0,
+      poseLandmarksByFrame: {},
+      topIdx: -1,
+      impactIdx: -1,
+      activeSeekTime: null,
+      impactMetrics: null
+    };
+
+    const videoEl = document.getElementById("videoEl");
+    const canvas = document.getElementById("stageCanvas");
+    const ctx = canvas.getContext("2d");
+    const videoInput = document.getElementById("videoInput");
+    const scoreModeSelect = document.getElementById("scoreModeSelect");
+    const fpsInput = document.getElementById("fpsInput");
+    const fpsBadge = document.getElementById("fpsBadge");
+    const p1OffsetInput = document.getElementById("p1OffsetInput");
+    const shaftModeSelect = document.getElementById("shaftModeSelect");
+    const viewSelect = document.getElementById("viewSelect");
+    const reAnalyzeBtn = document.getElementById("reAnalyzeBtn");
+    const frameSlider = document.getElementById("frameSlider");
+    const frameInfo = document.getElementById("frameInfo");
+    const statusBar = document.getElementById("statusBar");
+    const spanStartInput = document.getElementById("spanStartInput");
+    const spanEndInput = document.getElementById("spanEndInput");
+    const slotGrid = document.getElementById("slotGrid");
+    const guideText = document.getElementById("guideText");
+    const summaryBody = document.getElementById("summaryBody");
+    const zoomLabel = document.getElementById("zoomLabel");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressLabel = document.getElementById("progressLabel");
+    const progressPct = document.getElementById("progressPct");
+    const progressFill = document.getElementById("progressFill");
+
+    function setStatus(msg) { statusBar.textContent = msg; }
+    function frameTime(f) { return +(f / (state.fps || 30)).toFixed(4); }
+    function getSlotFrame(idx) { return state.slotFrames[idx] ?? 0; }
+
+    function updateFpsBadge() {
+      fpsBadge.textContent = `실측: ${state.detectedFps.toFixed(1)}fps`;
+    }
+
+    async function estimateVideoFps(video) {
+      if (typeof video.requestVideoFrameCallback !== "function") {
+        return Math.max(15, Number(fpsInput.value) || 30);
+      }
+      return new Promise((resolve) => {
+        const deltas = [];
+        let lastMediaTime = null;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          try { video.pause(); } catch (_) {}
+          video.currentTime = 0;
+          if (deltas.length < 2) {
+            resolve(Math.max(15, Number(fpsInput.value) || 30));
+            return;
+          }
+          deltas.sort((a, b) => a - b);
+          const medianDt = deltas[Math.floor(deltas.length / 2)];
+          const rawFps = medianDt > 0 ? 1 / medianDt : 30;
+          const snapped = [24, 25, 30, 50, 60, 120, 240].reduce((best, cand) =>
+            Math.abs(cand - rawFps) < Math.abs(best - rawFps) ? cand : best, rawFps
+          );
+          resolve(Math.abs(snapped - rawFps) / snapped < 0.12 ? snapped : +rawFps.toFixed(1));
+        };
+        const timer = setTimeout(finish, 900);
+        const onFrame = (_, meta) => {
+          if (done) return;
+          if (lastMediaTime !== null) {
+            const dt = meta.mediaTime - lastMediaTime;
+            if (dt > 0.002 && dt < 0.2) deltas.push(dt);
+          }
+          lastMediaTime = meta.mediaTime;
+          if (deltas.length >= 6) {
+            clearTimeout(timer);
+            finish();
+            return;
+          }
+          video.requestVideoFrameCallback(onFrame);
+        };
+        video.requestVideoFrameCallback(onFrame);
+        video.play().catch(() => {
+          clearTimeout(timer);
+          finish();
+        });
+      });
+    }
+
+    function syncSlotFrame(idx, frame) {
+      const clamped = Math.max(0, Math.min(state.totalFrames || 99999, Math.round(frame)));
+      state.slotFrames[idx] = clamped;
+      state.slotData[idx].frame = clamped;
+      state.slotData[idx].time_sec = frameTime(clamped);
+    }
+
+    function clearSlotMarks(idx, keepLocked = false) {
+      const rec = state.slotData[idx];
+      rec.p0_x = rec.p0_y = null;
+      rec.p1_x = rec.p1_y = null;
+      rec.p1_raw_x = rec.p1_raw_y = null;
+      rec.p2_x = rec.p2_y = null;
+      rec.p2a_x = rec.p2a_y = null;
+      rec.p2b_x = rec.p2b_y = null;
+      rec.angle_deg = null;
+      state.manualOverride[idx] = { p0: false, p1: false };
+      if (!keepLocked) state.slotLocked[idx] = false;
+    }
+
+    function isComplete(rec) {
+      return (
+        rec &&
+        Number.isFinite(rec.p0_x) && Number.isFinite(rec.p0_y) &&
+        Number.isFinite(rec.p1_x) && Number.isFinite(rec.p1_y) &&
+        Number.isFinite(rec.p2_x) && Number.isFinite(rec.p2_y)
+      );
+    }
+
+    function getAspectDims() {
+      return { vw: videoEl.videoWidth || 1280, vh: videoEl.videoHeight || 720 };
+    }
+
+    const MIN_P2_DIST_PX = 12;
+
+    function getArmLengthsAndMax() {
+      const { vw, vh } = getAspectDims();
+      const lens = state.slotData.map((r) => {
+        if (Number.isFinite(r.p0_x) && Number.isFinite(r.p1_x)) {
+          return Math.hypot((r.p1_x - r.p0_x) * vw, (r.p1_y - r.p0_y) * vh);
+        }
+        return null;
+      });
+      const valid = lens.filter((v) => v !== null && v > 1e-3);
+      const L_max = valid.length ? Math.max(...valid) : 120;
+      const sorted = valid.slice().sort((a, b) => a - b);
+      const L_ref = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 120;
+      return { lens, L_max, L_ref, vw, vh };
+    }
+
+    function updateSlotDiagnostics() {
+      const { lens, L_max, L_ref, vw, vh } = getArmLengthsAndMax();
+      for (let i = 0; i < state.slotData.length; i++) {
+        const rec = state.slotData[i];
+        const flags = [];
+        const lArm = lens[i];
+        if (lArm !== null && L_max > 1e-3) {
+          rec.proj_ratio = +(lArm / L_max).toFixed(2);
+          if (rec.proj_ratio < 0.55) flags.push("심각투영단축");
+          else if (rec.proj_ratio < 0.70) flags.push("투영단축");
+        } else {
+          rec.proj_ratio = null;
+        }
+        if (isComplete(rec)) {
+          const lP2 = Math.hypot((rec.p2_x - rec.p1_x) * vw, (rec.p2_y - rec.p1_y) * vh);
+          rec.p2_ratio = +(lP2 / Math.max(1e-3, L_ref)).toFixed(2);
+          if (lP2 < MIN_P2_DIST_PX) flags.push("P2근접");
+          else if (rec.p2_ratio < 0.35 || rec.p2_ratio > 2.2) flags.push("P2편차");
+        } else {
+          rec.p2_ratio = null;
+        }
+        rec.warn_flags = flags;
+      }
+      return { L_max, L_ref };
+    }
+
+    function toPatchSlotPayload(rec) {
+      return {
+        slot: rec.slot,
+        frame: rec.frame,
+        time_sec: rec.time_sec,
+        angle_deg: rec.angle_deg,
+        p0: Number.isFinite(rec.p0_x) ? { x: rec.p0_x, y: rec.p0_y } : null,
+        p1: Number.isFinite(rec.p1_x) ? { x: rec.p1_x, y: rec.p1_y } : null,
+        p2: Number.isFinite(rec.p2_x) ? { x: rec.p2_x, y: rec.p2_y } : null,
+        p2a: Number.isFinite(rec.p2a_x) ? { x: rec.p2a_x, y: rec.p2a_y } : null,
+        p2b: Number.isFinite(rec.p2b_x) ? { x: rec.p2b_x, y: rec.p2b_y } : null
+      };
+    }
+
+    function calcWhipExteriorAngleDeg(rec) {
+      if (!isComplete(rec)) return null;
+      const patchGeom = computeSlotShaftGeometry(toPatchSlotPayload(rec), 1, state.shaftMode);
+      if (state.shaftMode === "two_point" && patchGeom.mode === "two_point_shaft" && Number.isFinite(patchGeom.exteriorWhipAngleDeg)) {
+        return +patchGeom.exteriorWhipAngleDeg.toFixed(1);
+      }
+      const { vw, vh } = getAspectDims();
+      const v1x = (rec.p0_x - rec.p1_x) * vw, v1y = (rec.p0_y - rec.p1_y) * vh;
+      const v2x = (rec.p2_x - rec.p1_x) * vw, v2y = (rec.p2_y - rec.p1_y) * vh;
+      const m1 = Math.hypot(v1x, v1y), m2 = Math.hypot(v2x, v2y);
+      if (m1 < 1e-6 || m2 < 1e-6) return null;
+      const u1x = v1x / m1, u1y = v1y / m1, u2x = v2x / m2, u2y = v2y / m2;
+      const cos = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
+      const innerDeg = Math.acos(cos) * 180 / Math.PI;
+      const cross = u1x * u2y - u1y * u2x;
+      const s0Rec = state.slotData && state.slotData[0];
+      let refSign = 1;
+      if (s0Rec && isComplete(s0Rec)) {
+        const s0Cross = (s0Rec.p0_x - s0Rec.p1_x) * vw * (s0Rec.p2_y - s0Rec.p1_y) * vh -
+          (s0Rec.p0_y - s0Rec.p1_y) * vh * (s0Rec.p2_x - s0Rec.p1_x) * vw;
+        if (Math.abs(s0Cross) > 1e-4) refSign = Math.sign(s0Cross);
+      }
+      const isWhipOver180 = (Math.abs(cross) > 1e-4) && (Math.sign(cross) !== refSign);
+      if (!isWhipOver180) return +innerDeg.toFixed(1);
+      return +(180 + (180 - innerDeg)).toFixed(1);
+    }
+
+    function calcAngleDeg(rec, slotIdx = null) {
+      if (!isComplete(rec)) return null;
+      const isS5 = (slotIdx === 5) || (rec.slot === "S5");
+      if (isS5) return calcWhipExteriorAngleDeg(rec);
+      const patchGeom = computeSlotShaftGeometry(toPatchSlotPayload(rec), 1, state.shaftMode);
+      if (state.shaftMode === "two_point" && patchGeom.mode === "two_point_shaft" && Number.isFinite(patchGeom.interiorAngleDeg)) {
+        return +patchGeom.interiorAngleDeg.toFixed(1);
+      }
+      const { vw, vh } = getAspectDims();
+      const v1x = (rec.p0_x - rec.p1_x) * vw, v1y = (rec.p0_y - rec.p1_y) * vh;
+      const v2x = (rec.p2_x - rec.p1_x) * vw, v2y = (rec.p2_y - rec.p1_y) * vh;
+      const m1 = Math.hypot(v1x, v1y), m2 = Math.hypot(v2x, v2y);
+      if (m1 < 1e-6 || m2 < 1e-6) return null;
+      const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+      return +(Math.acos(cos) * 180 / Math.PI).toFixed(1);
+    }
+
+    function unwrapDegrees(angles) {
+      if (!angles.length) return [];
+      const out = [angles[0]];
+      let offset = 0;
+      for (let i = 1; i < angles.length; i++) {
+        let diff = angles[i] - angles[i - 1];
+        if (diff > 180) offset -= 360;
+        else if (diff < -180) offset += 360;
+        out.push(angles[i] + offset);
+      }
+      return out;
+    }
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+    function zeroPhaseTimeEMA(arr, times, tauSec = 0.025) {
+      const n = arr ? arr.length : 0;
+      if (n === 0) return [];
+      const fwd = new Array(n);
+      fwd[0] = Number.isFinite(arr[0]) ? arr[0] : 0;
+      for (let i = 1; i < n; i++) {
+        const dt = Math.max(1 / 240, (times?.[i] !== undefined && times?.[i - 1] !== undefined) ? (times[i] - times[i - 1]) : (1 / 30));
+        const alpha = 1 - Math.exp(-dt / Math.max(0.001, tauSec));
+        fwd[i] = alpha * (Number.isFinite(arr[i]) ? arr[i] : fwd[i - 1]) + (1 - alpha) * fwd[i - 1];
+      }
+      const bwd = new Array(n);
+      bwd[n - 1] = fwd[n - 1];
+      for (let i = n - 2; i >= 0; i--) {
+        const dt = Math.max(1 / 240, (times?.[i + 1] !== undefined && times?.[i] !== undefined) ? (times[i + 1] - times[i]) : (1 / 30));
+        const alpha = 1 - Math.exp(-dt / Math.max(0.001, tauSec));
+        bwd[i] = alpha * fwd[i] + (1 - alpha) * bwd[i + 1];
+      }
+      return bwd;
+    }
+
+    function zeroPhaseTimeMedian(arr, times, windowSec = 0.05) {
+      const n = arr ? arr.length : 0;
+      if (n < 3) return arr ? arr.slice() : [];
+      const halfSec = windowSec * 0.5;
+      const out = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const ti = times[i], win = [];
+        for (let j = i; j >= 0 && ti - times[j] <= halfSec; j--) if (Number.isFinite(arr[j])) win.push(arr[j]);
+        for (let j = i + 1; j < n && times[j] - ti <= halfSec; j++) if (Number.isFinite(arr[j])) win.push(arr[j]);
+        if (!win.length) out[i] = 0;
+        else { win.sort((a, b) => a - b); out[i] = win[Math.floor(win.length / 2)]; }
+      }
+      return out;
+    }
+
+    function repairPositionJumps(positions, times, metersPerPixel, maxJumpSpeedMs = MAX_PHYS_HAND_JUMP_MS) {
+      const n = positions.length;
+      const xs = positions.map(p => (p && Number.isFinite(p.x) ? p.x : NaN));
+      const ys = positions.map(p => (p && Number.isFinite(p.y) ? p.y : NaN));
+      let repairedCount = 0;
+      if (n < 3 || !Number.isFinite(metersPerPixel) || metersPerPixel <= 0) return { xs, ys, repairedCount };
+      const maxJumpPxPerSec = maxJumpSpeedMs / metersPerPixel;
+      for (let i = 1; i < n - 1; i++) {
+        if (!Number.isFinite(xs[i]) || !Number.isFinite(xs[i - 1]) || !Number.isFinite(xs[i + 1])) continue;
+        const dtPrev = Math.max(1 / 240, times[i] - times[i - 1]);
+        const dtNext = Math.max(1 / 240, times[i + 1] - times[i]);
+        const dtSpan = Math.max(1 / 240, times[i + 1] - times[i - 1]);
+        const vPrev = Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]) / dtPrev;
+        const vNext = Math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]) / dtNext;
+        const vSpan = Math.hypot(xs[i + 1] - xs[i - 1], ys[i + 1] - ys[i - 1]) / dtSpan;
+        if ((vPrev > maxJumpPxPerSec && vNext > maxJumpPxPerSec) || (vPrev > maxJumpPxPerSec && vSpan < maxJumpPxPerSec * 0.85)) {
+          const ratio = dtPrev / dtSpan;
+          xs[i] = xs[i - 1] + (xs[i + 1] - xs[i - 1]) * ratio;
+          ys[i] = ys[i - 1] + (ys[i + 1] - ys[i - 1]) * ratio;
+          repairedCount++;
+        }
+      }
+      return { xs, ys, repairedCount };
+    }
+
+    function s5ReleaseDelta(angleS3, angleS5, prof) {
+      const diff = angleS5 - angleS3;
+      if (angleS5 >= prof.s5Min && diff >= 75) return 1.0;
+      if (diff >= 2 && diff <= 14) return 0.85;
+      if (diff > 14 && diff < 75) return clamp01(0.65 + ((diff - 14) / 61) * 0.35);
+      if (diff >= -6 && diff < 2) return clamp01(0.55 + ((diff + 6) / 8) * 0.20);
+      return clamp01(0.45 + (diff + 6) / 40) * 0.45;
+    }
+
+    function computeImpactEfficiency() {
+      const fps = Math.max(1, Number(state.fps) || 30);
+      state.effectiveFps = fps;
+      const prof = SCORE_PROFILES[state.scoreMode === "pro" ? "pro" : "amateur"];
+      const completedCount = state.slotData.filter(isComplete).length;
+
+      const rows = state.slotData.map((rec, i) => {
+        const frame = getSlotFrame(i);
+        const tSec = frame / fps;
+        let theta1Deg = null;
+        if (Number.isFinite(rec.p0_x) && Number.isFinite(rec.p1_x)) {
+          const { vw, vh } = getAspectDims();
+          theta1Deg = Math.atan2((rec.p1_y - rec.p0_y) * vh, (rec.p1_x - rec.p0_x) * vw) * 180 / Math.PI;
+        }
+        const theta2Deg = calcAngleDeg(rec, i);
+        return { slot: rec.slot, index: i, frame, tSec, complete: isComplete(rec), theta1Deg, theta2Deg };
+      });
+
+      if (completedCount < 6) {
+        return {
+          ready: false, completedCount, scoreMode: state.scoreMode, whip_score_10: null, grade: "대기",
+          detail: `S0~S5 중 ${completedCount} / 6 슬롯 완성됨`,
+          dTheta1Pre: null, dTheta1Post: null, dTheta2Pre: null, dTheta2Post: null,
+          spanFrames: rows[5].frame - rows[0].frame,
+          spanSec: (rows[5].frame - rows[0].frame) / fps,
+          omegaPeakRatio: null,
+          calibratedWhip: null,
+          subscores: { lag: 0, release: 0, energyTransfer: 0, sequence: 0, whip: 0 }
+        };
+      }
+
+      const theta1Unwrap = unwrapDegrees(rows.map(r => (Number.isFinite(r.theta1Deg) ? r.theta1Deg : 0)));
+      const dTheta1Pre = +(theta1Unwrap[3] - theta1Unwrap[0]).toFixed(1);
+      const dTheta1Post = +(theta1Unwrap[5] - theta1Unwrap[3]).toFixed(1);
+      const dTheta2Pre = +(rows[3].theta2Deg - rows[0].theta2Deg).toFixed(1);
+      const dTheta2Post = +(rows[5].theta2Deg - rows[3].theta2Deg).toFixed(1);
+      const spanFrames = Math.max(1, rows[5].frame - rows[0].frame);
+      const spanSec = spanFrames / fps;
+
+      const { L_max, L_ref } = updateSlotDiagnostics();
+      const projRatios = state.slotData.map(r => Number(r.proj_ratio)).filter(Number.isFinite);
+      const severeProjPenalty = projRatios.reduce((acc, pr) => {
+        if (pr < 0.55) return acc + (0.55 - pr) * prof.projPenaltyMult;
+        if (pr < 0.70) return acc + (0.70 - pr) * (prof.projPenaltyMult * 0.4);
+        return acc;
+      }, 0);
+
+      const projWarnSlots = state.slotData.filter(r => r.warn_flags && (r.warn_flags.includes("투영단축") || r.warn_flags.includes("심각투영단축"))).map(r => r.slot);
+      const severeProjSlots = state.slotData.filter(r => r.warn_flags && r.warn_flags.includes("심각투영단축")).map(r => r.slot);
+      const p2WarnSlots = state.slotData.filter(r => r.warn_flags && (r.warn_flags.includes("P2근접") || r.warn_flags.includes("P2편차"))).map(r => r.slot);
+
+      const theta2Unwrap = unwrapDegrees(rows.map(r => r.theta2Deg));
+      const [, s1, s2, s3] = theta2Unwrap;
+      const earlyCastPenalty = clamp01(Math.max(0, (s2 - s1) - prof.earlyCastTol) / 55) * 0.35;
+      const s2SpikePenalty = s2 > s3 ? clamp01((s2 - s3) / 40) * 0.35 : 0;
+      const midLagAvg = (s1 + s2) * 0.5;
+      const baseLagHold = clamp01(1 - Math.max(0, midLagAvg - prof.midLagTarget) / prof.midLagSpan);
+      const lagRetention = clamp01(baseLagHold - earlyCastPenalty - s2SpikePenalty - severeProjPenalty);
+      const lagScore = +(lagRetention * 10).toFixed(2);
+
+      const dts = computeEffectiveDtSeries(state.slotData, fps);
+      const segs = [];
+      for (let i = 0; i < rows.length - 1; i++) {
+        const dt = Math.max(1e-4, dts[i] ?? (rows[i + 1].frame - rows[i].frame) / fps);
+        const w1 = Math.abs(theta1Unwrap[i + 1] - theta1Unwrap[i]) / dt;
+        const w2 = Math.abs(rows[i + 1].theta2Deg - rows[i].theta2Deg) / dt;
+        segs.push({ w1, w2 });
+      }
+      const preW1 = (segs[0].w1 + segs[1].w1 + segs[2].w1) / 3;
+      const postW2 = (segs[3].w2 + segs[4].w2) / 2;
+      const seqRatio = preW1 > 1 ? postW2 / preW1 : 1;
+      const angularTransfer = clamp01((seqRatio - 0.7) / 1.1);
+
+      const mSaved = state.impactMetrics || {};
+      const tauHandPeak = Number.isFinite(mSaved.tauHandPeak) ? mSaved.tauHandPeak : 0.68;
+      const handDecelRatio = Number.isFinite(mSaved.handDecelRatio) ? mSaved.handDecelRatio : 0.40;
+      const peakPhaseFit = 1 - Math.min(1, Math.abs(tauHandPeak - 0.68) / 0.25);
+      const decelFit = clamp01(1 - Math.abs(handDecelRatio - 0.42) / 0.45);
+      const handTransfer = clamp01(peakPhaseFit * 0.55 + decelFit * 0.45);
+
+      const s5AngleDeg = rows[5].theta2Deg;
+      let s5WhipAdj = 0;
+      if (s5AngleDeg >= prof.s5Min && s5AngleDeg <= prof.s5Max) s5WhipAdj = 1.2 - Math.abs(s5AngleDeg - prof.s5Peak) * 0.03;
+      else if (s5AngleDeg > prof.s5Max) s5WhipAdj = Math.max(-2.0, 0.5 - (s5AngleDeg - prof.s5Max) * 0.08);
+      else s5WhipAdj = state.scoreMode === "amateur" ? -0.7 : -1.2;
+
+      const releaseDelta = s5ReleaseDelta(rows[3].theta2Deg, s5AngleDeg, prof);
+      const releaseScore = +(releaseDelta * 10).toFixed(2);
+      const seqScoreRaw = clamp01((angularTransfer * 0.35 + handTransfer * 0.45 + releaseDelta * 0.20) + s5WhipAdj * 0.12) * 10;
+      const seqRounded = +Math.min(10, Math.max(0, seqScoreRaw)).toFixed(2);
+
+      const peakW1 = Math.max(1, ...segs.map(s => s.w1));
+      const peakW2 = Math.max(0, ...segs.map(s => s.w2));
+      const omegaPeakRatio = +(peakW2 / peakW1).toFixed(2);
+      const ratioScore = clamp01((omegaPeakRatio - prof.omegaMin) / Math.max(0.1, prof.omegaMax - prof.omegaMin));
+      const tempoScore = 1 - Math.min(1, Math.abs(spanSec - prof.tempoTarget) / prof.tempoSpan);
+      const whipScore = +((ratioScore * 0.75 + tempoScore * 0.25) * 10).toFixed(2);
+
+      const rawTotal = lagScore * 0.50 + seqRounded * 0.25 + whipScore * 0.25;
+      const whip_score_10 = +Math.min(10, Math.max(0, rawTotal)).toFixed(1);
+
+      const grade =
+        whip_score_10 >= 9.0 ? `최상 (${prof.label} 최우수)` :
+        whip_score_10 >= 8.0 ? "우수" :
+        whip_score_10 >= 7.0 ? "보통" : "개선 필요";
+
+      const confidenceLevel =
+        severeProjSlots.length > 0 || (projWarnSlots.length + p2WarnSlots.length) >= 3 ? "낮음" :
+        (projWarnSlots.length + p2WarnSlots.length) >= 1 ? "주의" : "높음";
+
+      const baseMetrics = {
+        ready: true, completedCount, scoreMode: state.scoreMode, whip_score_10, grade,
+        detail: `[${prof.label}] S0(${rows[0].frame}F)→S5(${rows[5].frame}F) · θ2 ${rows[0].theta2Deg.toFixed(0)}°→${rows[3].theta2Deg.toFixed(0)}°→${s5AngleDeg.toFixed(0)}°`,
+        dTheta1Pre, dTheta1Post, dTheta2Pre, dTheta2Post,
+        spanFrames, spanSec: +spanSec.toFixed(3), omegaPeakRatio,
+        effectiveFps: fps, detectedFps: state.detectedFps,
+        scaleRefArmLen: +L_ref.toFixed(4),
+        handPeakSpeedNorm: mSaved.handPeakSpeedNorm ?? null,
+        tauHandPeak: +tauHandPeak.toFixed(2),
+        handDecelRatio: +handDecelRatio.toFixed(2),
+        accelToImpactMs: mSaved.accelToImpactMs ?? null,
+        maxArmLenPx: +L_max.toFixed(1), s5AngleDeg: +s5AngleDeg.toFixed(1),
+        s5WhipAdj: +s5WhipAdj.toFixed(2), projWarnSlots, severeProjSlots, p2WarnSlots,
+        confidenceLevel,
+        subscores: { lag: lagScore, release: releaseScore, energyTransfer: seqRounded, sequence: seqRounded, whip: whipScore }
+      };
+
+      const calibratedWhip = computeCalibratedWhipMetrics({
+        fps,
+        scoreMode: state.scoreMode,
+        shaftMode: state.shaftMode,
+        slots: state.slotData.map(toPatchSlotPayload),
+        impactMetrics: baseMetrics
+      });
+
+      return { ...baseMetrics, calibratedWhip };
+    }
+
+    function renderImpactScore() {
+      const m = computeImpactEfficiency();
+      state.impactMetrics = m;
+
+      const scoreEl = document.getElementById("impactScoreVal");
+      const gradeEl = document.getElementById("impactGradeText");
+      const detailEl = document.getElementById("impactDetailText");
+      const calEl = document.getElementById("impactCalibratedText");
+      const kpi1 = document.getElementById("kpiDTheta1");
+      const kpi2 = document.getElementById("kpiDTheta2");
+      const kpiSpan = document.getElementById("kpiSpanDt");
+      const kpiRatio = document.getElementById("kpiOmegaRatio");
+
+      gradeEl.innerHTML = `${m.grade}<br/>(${m.completedCount} / 6 완료)`;
+      detailEl.textContent = m.detail;
+      const confEl = document.getElementById("impactConfidenceText");
+      if (confEl) {
+        if (!m.ready) {
+          confEl.textContent = "";
+        } else {
+          const warns = [];
+          if (m.severeProjSlots?.length) warns.push(`심각투영단축(${m.severeProjSlots.join(",")})`);
+          else if (m.projWarnSlots?.length) warns.push(`투영단축(${m.projWarnSlots.join(",")})`);
+          if (m.p2WarnSlots?.length) warns.push(`P2거리편차(${m.p2WarnSlots.join(",")})`);
+          confEl.textContent = warns.length
+            ? `신뢰도: ${m.confidenceLevel} · 경고: ${warns.join(" / ")}`
+            : `신뢰도: 높음 (투영·P2 거리 양호)`;
+          confEl.style.color = m.confidenceLevel === "낮음" ? "#ef4444" : (warns.length ? "#f59e0b" : "#22c55e");
+        }
+      }
+
+      if (calEl) {
+        if (!m.ready || !m.calibratedWhip) {
+          calEl.textContent = "";
+        } else {
+          const cw = m.calibratedWhip;
+          const s5Mode = cw.geomBySlot?.S5?.mode || state.shaftMode;
+          calEl.textContent = `[${SY_WHIP_PATCH_VERSION}] 보정 휩(${cw.scoreMode}): ${cw.whip_score_10_calibrated.toFixed(1)}/10 · ω ${cw.omegaRatioAdjusted}x · ${state.effectiveFps}fps · ${s5Mode}`;
+        }
+      }
+
+      if (!m.ready) {
+        scoreEl.textContent = "- / 10";
+        scoreEl.className = "score-main warn";
+        kpi1.textContent = "- / -"; kpi2.textContent = "- / -";
+        kpiSpan.textContent = `${m.spanFrames}F / ${m.spanSec.toFixed(2)}s`;
+        kpiRatio.textContent = "-";
+      } else {
+        scoreEl.textContent = `${m.whip_score_10.toFixed(1)} / 10`;
+        scoreEl.className = "score-main" + (m.whip_score_10 >= 8.0 ? "" : m.whip_score_10 >= 7.0 ? " warn" : " bad");
+        kpi1.textContent = `${m.dTheta1Pre}° / ${m.dTheta1Post}°`;
+        kpi2.textContent = `${m.dTheta2Pre}° / ${m.dTheta2Post}°`;
+        kpiSpan.textContent = `${m.spanFrames}F / ${m.spanSec.toFixed(2)}s`;
+        kpiRatio.textContent = `${m.calibratedWhip?.omegaRatioAdjusted ?? m.omegaPeakRatio}x`;
+      }
+
+      const setBar = (barId, valId, val) => {
+        const pct = m.ready ? clamp01(val / 10) * 100 : 0;
+        document.getElementById(barId).style.width = `${pct}%`;
+        document.getElementById(valId).textContent = m.ready ? val.toFixed(1) : "-";
+      };
+      setBar("barLag", "valLag", m.subscores.lag);
+      setBar("barSeq", "valSeq", m.subscores.energyTransfer ?? m.subscores.sequence);
+      setBar("barWhip", "valWhip", m.subscores.whip);
+    }
+
+    let pose = null;
+    function initPose() {
+      if (typeof Pose === "undefined") {
+        setStatus("오류: MediaPipe Pose 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요.");
+        return false;
+      }
+      if (!pose) {
+        pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5/${file}` });
+        pose.onResults(handlePoseResults);
+      }
+      pose.setOptions({ modelComplexity: 1, smoothLandmarks: false, enableSegmentation: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      return true;
+    }
+
+    function handlePoseResults(results) {
+      if (!state.isAnalyzing) return;
+      const w = videoEl.videoWidth || 640, h = videoEl.videoHeight || 360;
+      const t = state.activeSeekTime !== null ? state.activeSeekTime : (videoEl.currentTime || 0);
+      const lm = results.poseLandmarks;
+      if (!lm) {
+        state.frameTimes.push(t); state.handPositionsPx.push(null); state.leftHipPositionsPx.push(null);
+        state.rightHipPositionsPx.push(null); state.rightShoulderNorm.push(null); state.handCenterNorm.push(null);
+        return;
+      }
+      const lw = lm[15], rw = lm[16], rSh = lm[11], lHip = lm[23], rHip = lm[24];
+      let hx = NaN, hy = NaN, hnx = NaN, hny = NaN;
+      if (lw && rw) {
+        const lVis = lw.visibility ?? 1, rVis = rw.visibility ?? 1;
+        if (lVis >= 0.2 && rVis >= 0.2) { hnx = (lw.x + rw.x) * 0.5; hny = (lw.y + rw.y) * 0.5; }
+        else if (lVis >= rVis) { hnx = lw.x; hny = lw.y; }
+        else { hnx = rw.x; hny = rw.y; }
+        hx = hnx * w; hy = hny * h;
+      }
+      state.frameTimes.push(t);
+      state.handPositionsPx.push(Number.isFinite(hx) ? { x: hx, y: hy } : null);
+      state.leftHipPositionsPx.push(lHip ? { x: lHip.x * w, y: lHip.y * h } : null);
+      state.rightHipPositionsPx.push(rHip ? { x: rHip.x * w, y: rHip.y * h } : null);
+      state.rightShoulderNorm.push(rSh ? { x: clamp(rSh.x, 0, 1), y: clamp(rSh.y, 0, 1) } : null);
+      state.handCenterNorm.push(Number.isFinite(hnx) ? { x: clamp(hnx, 0, 1), y: clamp(hny, 0, 1) } : null);
+      const fIdx = Math.round(t * (state.fps || 30));
+      if (rSh && Number.isFinite(hnx)) {
+        const p0Norm = { x: +clamp(rSh.x, 0, 1).toFixed(4), y: +clamp(rSh.y, 0, 1).toFixed(4) };
+        const p1RawNorm = { x: +clamp(hnx, 0, 1).toFixed(4), y: +clamp(hny, 0, 1).toFixed(4) };
+        const p1Anchor = computeGripAnchorP1(p0Norm, p1RawNorm, state.p1OffsetRatio, 0.035) || p1RawNorm;
+        state.poseLandmarksByFrame[fIdx] = {
+          p0_x: p0Norm.x, p0_y: p0Norm.y,
+          p1_x: p1Anchor.x, p1_y: p1Anchor.y,
+          p1_raw_x: p1RawNorm.x, p1_raw_y: p1RawNorm.y
+        };
+      }
+    }
+
+    function seekToPromise(time) {
+      return new Promise((resolve) => {
+        const onSeeked = () => { videoEl.removeEventListener("seeked", onSeeked); requestAnimationFrame(() => resolve()); };
+        videoEl.addEventListener("seeked", onSeeked, { once: true });
+        videoEl.currentTime = time;
+      });
+    }
+
+    function computeSpeedCurveFromHands() {
+      const n = state.frameTimes.length;
+      if (n < 3) return;
+      const vh = videoEl.videoHeight || 360;
+      const estMpp = 1.75 / Math.max(100, vh * 0.72);
+      const { xs, ys, repairedCount } = repairPositionJumps(state.handPositionsPx, state.frameTimes, estMpp, MAX_PHYS_HAND_JUMP_MS);
+      state.posJumpRepairedCount = repairedCount;
+      const smoothX = zeroPhaseTimeEMA(xs, state.frameTimes, 0.015);
+      const smoothY = zeroPhaseTimeEMA(ys, state.frameTimes, 0.015);
+      const rawSpeed = new Array(n).fill(0);
+      for (let i = 1; i < n - 1; i++) {
+        const dt = Math.max(1 / 240, state.frameTimes[i + 1] - state.frameTimes[i - 1]);
+        rawSpeed[i] = Math.hypot(smoothX[i + 1] - smoothX[i - 1], smoothY[i + 1] - smoothY[i - 1]) / dt;
+      }
+      rawSpeed[0] = rawSpeed[1]; rawSpeed[n - 1] = rawSpeed[n - 2];
+      const base = zeroPhaseTimeEMA(zeroPhaseTimeMedian(rawSpeed, state.frameTimes, 0.05), state.frameTimes, 0.015);
+      state.rawSpeedCurveMs = [...base]; state.speedMs = [...base]; state.effectiveSpeedMs = [...base];
+    }
+
+    function detectAutoTopIdx() {
+      const n = state.frameTimes.length;
+      if (n < 3) return -1;
+      const rawY = state.handPositionsPx.map(p => (p && Number.isFinite(p.y) ? p.y : NaN));
+      const smoothY = zeroPhaseTimeEMA(zeroPhaseTimeMedian(rawY, state.frameTimes, 0.05), state.frameTimes, 0.035);
+      const speedCurve = (state.rawSpeedCurveMs?.length === n) ? state.rawSpeedCurveMs : (state.speedMs || []);
+      let maxHandY = -Infinity, addrY = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (Number.isFinite(smoothY[i])) {
+          if (smoothY[i] > maxHandY) maxHandY = smoothY[i];
+          if (i < Math.floor(n * 0.25) && smoothY[i] > addrY) addrY = smoothY[i];
+        }
+      }
+      if (!Number.isFinite(addrY) || addrY <= 0) addrY = maxHandY;
+      let approxImpactIdx = Math.floor(n * 0.72), maxImpactSpd = -Infinity;
+      for (let i = Math.floor(n * 0.20); i < n; i++) {
+        const s = speedCurve[i] || 0;
+        if (Number.isFinite(smoothY[i]) && smoothY[i] >= maxHandY * 0.68 && s > maxImpactSpd) { maxImpactSpd = s; approxImpactIdx = i; }
+      }
+      const searchStart = Math.max(1, Math.floor(n * 0.08));
+      const searchEnd = Math.max(searchStart + 2, Math.min(Math.floor(n * 0.82), approxImpactIdx - 2));
+      const halfWin = Math.max(2, Math.min(5, Math.floor(n * 0.035)));
+      let bestScore = -Infinity, topIdx = -1;
+      for (let i = searchStart; i <= searchEnd; i++) {
+        if (!Number.isFinite(smoothY[i])) continue;
+        const leftDrop = (smoothY[Math.max(0, i - halfWin)] ?? smoothY[i]) - smoothY[i];
+        const rightRise = (smoothY[Math.min(n - 1, i + halfWin)] ?? smoothY[i]) - smoothY[i];
+        const heightGain = Math.max(0, (addrY - smoothY[i]) / Math.max(1, addrY));
+        const speedDipBonus = 1 - Math.min(1, (speedCurve[i] || 0) / Math.max(1, maxImpactSpd));
+        const reversal = (leftDrop > 0 && rightRise > 0) ? Math.min(leftDrop, rightRise) * 1.4 : 0;
+        const score = heightGain * 120 + reversal * 0.5 + speedDipBonus * 18;
+        if (score > bestScore) { bestScore = score; topIdx = i; }
+      }
+      return topIdx < 0 ? 0 : topIdx;
+    }
+
+    function detectAutoImpactIdx(startIdx) {
+      const n = state.frameTimes.length;
+      if (n < 3) return -1;
+      const curve = (state.effectiveSpeedMs?.length === n) ? state.effectiveSpeedMs : (state.speedMs || []);
+      let maxHandY = -Infinity;
+      for (let i = startIdx; i < n; i++) { const hy = state.handPositionsPx[i]?.y; if (Number.isFinite(hy) && hy > maxHandY) maxHandY = hy; }
+      const impactZoneY = Number.isFinite(maxHandY) && maxHandY > 0 ? maxHandY * 0.72 : -Infinity;
+      let peakIdx = startIdx, maxSpd = -Infinity;
+      for (let i = startIdx; i < n; i++) {
+        const hy = state.handPositionsPx[i]?.y, s = curve[i] || 0;
+        if ((!Number.isFinite(hy) || hy >= impactZoneY) && s > maxSpd) { maxSpd = s; peakIdx = i; }
+      }
+      return Math.min(n - 1, peakIdx + 2);
+    }
+
+    async function runPoseAndAutoDetect() {
+      if (!state.videoLoaded || state.isAnalyzing || !initPose()) return;
+      state.isAnalyzing = true; state.analyzed = false; reAnalyzeBtn.disabled = true;
+      state.frameTimes = []; state.handPositionsPx = []; state.leftHipPositionsPx = []; state.rightHipPositionsPx = [];
+      state.rightShoulderNorm = []; state.handCenterNorm = []; state.rawSpeedCurveMs = []; state.speedMs = [];
+      state.effectiveSpeedMs = []; state.poseLandmarksByFrame = {};
+      state.slotLocked = [false, false, false, false, false, false];
+      state.slotData.forEach((_, idx) => clearSlotMarks(idx, false));
+      progressWrap.classList.add("show");
+      const duration = state.duration;
+      const sampleFps = Math.min(60, Math.max(24, state.detectedFps || state.fps || 30));
+      const step = 1 / sampleFps;
+      const total = Math.floor(duration / step) + 1;
+      try {
+        stopAnimation();
+        for (let i = 0; i < total; i++) {
+          const t = Math.min(duration, i * step);
+          await seekToPromise(t);
+          state.activeSeekTime = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : t;
+          await pose.send({ image: videoEl });
+          const pct = Math.round(((i + 1) / total) * 100);
+          progressFill.style.width = `${pct}%`; progressPct.textContent = `${pct}%`;
+          progressLabel.textContent = `포즈 추출 중 (${i + 1}/${total} · ${sampleFps.toFixed(0)}fps 샘플링)`;
+        }
+        computeSpeedCurveFromHands();
+        const topIdx = detectAutoTopIdx();
+        const impIdx = detectAutoImpactIdx(Math.max(0, topIdx));
+        state.topIdx = topIdx; state.impactIdx = impIdx;
+        const topTime = state.frameTimes[Math.max(0, topIdx)] || 0;
+        const impTime = state.frameTimes[Math.max(0, impIdx)] || duration * 0.8;
+        const autoS0 = Math.max(0, Math.round(topTime * state.fps));
+        const autoS5 = Math.max(autoS0 + 1, Math.min(state.totalFrames, Math.round(impTime * state.fps)));
+        spanStartInput.value = String(autoS0); spanEndInput.value = String(autoS5);
+        state.analyzed = true;
+        applyTwoFrameSpan(true);
+        setStatus(`분석 완료 (실측 ${state.detectedFps}fps · P1오프셋 ${Math.round(state.p1OffsetRatio * 100)}%) → S0(${autoS0}F) · S5(${autoS5}F)`);
+      } catch (err) {
+        console.error(err);
+        setStatus(`분석 중 오류 발생: ${err.message}`);
+      } finally {
+        state.isAnalyzing = false; state.activeSeekTime = null; reAnalyzeBtn.disabled = false;
+        setTimeout(() => progressWrap.classList.remove("show"), 900);
+      }
+    }
+
+    function getAutoLandmarksForFrame(frame) {
+      const f = Math.round(frame);
+      const raw = state.poseLandmarksByFrame[f] ||
+        [-3, -2, -1, 1, 2, 3].map(off => state.poseLandmarksByFrame[f + off]).find(Boolean) || null;
+      if (!raw) return null;
+      const p0 = { x: raw.p0_x, y: raw.p0_y };
+      const p1Raw = Number.isFinite(raw.p1_raw_x) ? { x: raw.p1_raw_x, y: raw.p1_raw_y } : { x: raw.p1_x, y: raw.p1_y };
+      const p1Anchor = computeGripAnchorP1(p0, p1Raw, state.p1OffsetRatio, 0.035) || p1Raw;
+      return {
+        p0_x: p0.x, p0_y: p0.y,
+        p1_x: p1Anchor.x, p1_y: p1Anchor.y,
+        p1_raw_x: p1Raw.x, p1_raw_y: p1Raw.y
+      };
+    }
+
+    function reapplySlotP0P1FromFrame(idx, keepP2 = false) {
+      if (!state.videoLoaded || !state.analyzed) return;
+      const f = getSlotFrame(idx), rec = state.slotData[idx];
+      const ov = state.manualOverride[idx] || { p0: false, p1: false };
+      const prevP2x = keepP2 ? rec.p2_x : null, prevP2y = keepP2 ? rec.p2_y : null;
+      const prevP2ax = keepP2 ? rec.p2a_x : null, prevP2ay = keepP2 ? rec.p2a_y : null;
+      const prevP2bx = keepP2 ? rec.p2b_x : null, prevP2by = keepP2 ? rec.p2b_y : null;
+      const keepP0 = ov.p0 && Number.isFinite(rec.p0_x);
+      const keepP1 = ov.p1 && Number.isFinite(rec.p1_x);
+      const prevP0x = rec.p0_x, prevP0y = rec.p0_y;
+      const prevP1x = rec.p1_x, prevP1y = rec.p1_y;
+
+      rec.p2_x = prevP2x; rec.p2_y = prevP2y;
+      rec.p2a_x = prevP2ax; rec.p2a_y = prevP2ay;
+      rec.p2b_x = prevP2bx; rec.p2b_y = prevP2by;
+
+      const auto = getAutoLandmarksForFrame(f);
+      if (auto) {
+        rec.p0_x = keepP0 ? prevP0x : auto.p0_x;
+        rec.p0_y = keepP0 ? prevP0y : auto.p0_y;
+        rec.p1_raw_x = auto.p1_raw_x;
+        rec.p1_raw_y = auto.p1_raw_y;
+        if (keepP1) {
+          rec.p1_x = prevP1x; rec.p1_y = prevP1y;
+        } else {
+          const anchor = computeGripAnchorP1({ x: rec.p0_x, y: rec.p0_y }, { x: auto.p1_raw_x, y: auto.p1_raw_y }, state.p1OffsetRatio, 0.035);
+          rec.p1_x = anchor ? anchor.x : auto.p1_x;
+          rec.p1_y = anchor ? anchor.y : auto.p1_y;
+        }
+      } else if (!keepP0 && !keepP1) {
+        rec.p0_x = rec.p0_y = rec.p1_x = rec.p1_y = null;
+      }
+      rec.frame = f; rec.time_sec = frameTime(f); rec.angle_deg = calcAngleDeg(rec, idx);
+      state.activePt = (Number.isFinite(rec.p0_x) && Number.isFinite(rec.p1_x)) ? "p2" : (!Number.isFinite(rec.p0_x) ? "p0" : "p1");
+    }
+
+    function ensureAutoLandmarksForSlot(idx) {
+      if (!state.videoLoaded || !state.analyzed) return;
+      const f = getSlotFrame(idx), existing = state.slotData[idx];
+      const ov = state.manualOverride[idx] || { p0: false, p1: false };
+      if (!Number.isFinite(existing.p0_x) || !Number.isFinite(existing.p1_x)) {
+        const auto = getAutoLandmarksForFrame(f);
+        if (auto) {
+          if (!ov.p0 && !Number.isFinite(existing.p0_x)) { existing.p0_x = auto.p0_x; existing.p0_y = auto.p0_y; }
+          existing.p1_raw_x = auto.p1_raw_x; existing.p1_raw_y = auto.p1_raw_y;
+          if (!ov.p1 && !Number.isFinite(existing.p1_x)) {
+            const anchor = computeGripAnchorP1({ x: existing.p0_x, y: existing.p0_y }, { x: auto.p1_raw_x, y: auto.p1_raw_y }, state.p1OffsetRatio, 0.035);
+            existing.p1_x = anchor ? anchor.x : auto.p1_x;
+            existing.p1_y = anchor ? anchor.y : auto.p1_y;
+          }
+          existing.frame = f; existing.time_sec = frameTime(f); existing.angle_deg = calcAngleDeg(existing, idx);
+        }
+      }
+      state.activePt = (Number.isFinite(existing.p0_x) && Number.isFinite(existing.p1_x)) ? "p2" : (!Number.isFinite(existing.p0_x) ? "p0" : "p1");
+    }
+
+    function lockSlotAndAdvance(idx) {
+      state.slotLocked[idx] = true;
+      if (idx < SLOTS.length - 1) {
+        const nextIdx = idx + 1;
+        const minNextF = Math.min(state.totalFrames || 99999, getSlotFrame(idx) + MIN_SLOT_GAP_FRAMES);
+        if (getSlotFrame(nextIdx) < minNextF) { syncSlotFrame(nextIdx, minNextF); reapplySlotP0P1FromFrame(nextIdx, false); }
+        refreshLockUI(); selectSlot(nextIdx, true);
+        setStatus(`${SLOTS[idx].key} 잠금 → ${SLOTS[nextIdx].key}(${getSlotFrame(nextIdx)}F)로 이동`);
+      } else {
+        refreshLockUI(); updateGuide(); renderStage();
+        setStatus("S5(임팩트) 잠금 완료 — 임팩효율점수가 갱신되었습니다.");
+      }
+    }
+
+    function buildSlotButtons() {
+      slotGrid.innerHTML = "";
+      SLOTS.forEach((s, i) => {
+        const btn = document.createElement("button");
+        btn.id = `slotBtn_${i}`; btn.textContent = s.key; btn.title = s.name;
+        btn.addEventListener("click", () => selectSlot(i, true));
+        slotGrid.appendChild(btn);
+      });
+    }
+
+    function refreshLockUI() {
+      SLOTS.forEach((s, i) => {
+        const btn = document.getElementById(`slotBtn_${i}`);
+        if (btn) {
+          btn.classList.toggle("active", i === state.activeSlot);
+          btn.classList.toggle("slot-done", isComplete(state.slotData[i]));
+          btn.textContent = `${s.key} (${getSlotFrame(i)}F)`;
+        }
+      });
+      updateSlotDiagnostics();
+      summaryBody.innerHTML = state.slotData.map((rec, i) => {
+        const ang = rec.angle_deg != null ? `${rec.angle_deg}°` : "-";
+        const rTxt = rec.p2_ratio != null ? `${rec.p2_ratio.toFixed(2)}` : "-";
+        const lockTxt = state.slotLocked[i] ? "🔒" : "○";
+        const warnTxt = (rec.warn_flags?.length) ? ` <span title="${rec.warn_flags.join(", ")}" style="color:${rec.warn_flags.includes("심각투영단축") ? "#ef4444" : "#f59e0b"};">⚠</span>` : "";
+        return `<tr><td>${rec.slot}</td><td>${getSlotFrame(i)}</td><td>${ang}</td><td>${rTxt}</td><td>${lockTxt}${warnTxt}</td></tr>`;
+      }).join("");
+      renderImpactScore();
+    }
+
+    function updateGuide() {
+      const s = SLOTS[state.activeSlot];
+      const ptLabel = state.activePt === "p0" ? '<span class="badge p0">P0 어깨</span>' : state.activePt === "p1" ? '<span class="badge p1">P1 그립기준</span>' : '<span class="badge p2">P2 샤프트</span>';
+      const modeText = state.shaftMode === "one_point_fixed" ? "1점 고정" : "2점 교차";
+      guideText.innerHTML = `현재 슬롯: <strong>${s.key} (${s.name}) / ${getSlotFrame(state.activeSlot)}F</strong> · ${modeText}<br/>선택 대기: ${ptLabel} 위치를 클릭하세요.<br/><span class="small-note">* P0·P1 클릭 시 수동 고정, P2 입력/잠금 시 다음 슬롯(최소 +${MIN_SLOT_GAP_FRAMES}F) 이동</span>`;
+      document.getElementById("ptP0Btn").classList.toggle("active", state.activePt === "p0");
+      document.getElementById("ptP1Btn").classList.toggle("active", state.activePt === "p1");
+      document.getElementById("ptP2Btn").classList.toggle("active", state.activePt === "p2");
+    }
+
+    function selectSlot(idx, autoSeek = true) {
+      stopAnimation();
+      state.activeSlot = idx;
+      if (state.videoLoaded && state.analyzed) ensureAutoLandmarksForSlot(idx);
+      refreshLockUI(); updateGuide();
+      if (autoSeek && state.videoLoaded) seekFrame(getSlotFrame(idx));
+      renderStage();
+    }
+
+    function applyTwoFrameSpan(returnToStart = true) {
+      const s0 = Math.max(0, Math.min(state.totalFrames || 99999, Number(spanStartInput.value) || 0));
+      const s5 = Math.max(s0 + 1, Math.min(state.totalFrames || 99999, Number(spanEndInput.value) || s0 + 1));
+      spanStartInput.value = String(s0); spanEndInput.value = String(s5);
+      for (let i = 0; i < SLOTS.length; i++) {
+        syncSlotFrame(i, Math.round(s0 + ((s5 - s0) * i) / (SLOTS.length - 1)));
+        clearSlotMarks(i, state.slotLocked[i]);
+        if (state.videoLoaded && state.analyzed) ensureAutoLandmarksForSlot(i);
+      }
+      refreshLockUI();
+      if (returnToStart) selectSlot(0, true); else renderStage();
+    }
+
+    function setStartFromCurrentFrame() {
+      const f = state.currentFrame;
+      if (state.totalFrames > 0 && f >= state.totalFrames) { setStatus("마지막 프레임은 S0으로 지정할 수 없습니다."); return; }
+      spanStartInput.value = String(f); syncSlotFrame(0, f); state.slotLocked[0] = true;
+      applyTwoFrameSpan(false); selectSlot(0, true);
+      setStatus(`S0(백스윙탑)을 ${f}F로 수동 설정했습니다.`);
+    }
+
+    function setEndFromCurrentFrame() {
+      const f = state.currentFrame;
+      if (f <= 0) { setStatus("첫 프레임은 S5로 지정할 수 없습니다."); return; }
+      spanEndInput.value = String(f); syncSlotFrame(5, f); state.slotLocked[5] = true;
+      applyTwoFrameSpan(true);
+      setStatus(`S5(임팩트)를 ${f}F로 수동 설정하고 S0(${spanStartInput.value}F)으로 이동했습니다.`);
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width));
+      canvas.height = Math.max(1, Math.floor(rect.height));
+      computeDrawRect(); renderStage();
+    }
+
+    function computeDrawRect() {
+      const cw = canvas.width, ch = canvas.height;
+      const vw = videoEl.videoWidth || 1280, vh = videoEl.videoHeight || 720;
+      const scale = Math.min(cw / vw, ch / vh);
+      const w = vw * scale, h = vh * scale;
+      state.drawRect = { x: (cw - w) * 0.5, y: (ch - h) * 0.5, w, h };
+    }
+
+    function stageToWorld(cx, cy) {
+      const cw = canvas.width, ch = canvas.height;
+      return [(cx - cw * 0.5 - state.panX) / state.zoom + cw * 0.5, (cy - ch * 0.5 - state.panY) / state.zoom + ch * 0.5];
+    }
+
+    function findNearbyLandmark(slotRec, wx, wy, radiusPx = 14) {
+      if (!slotRec) return null;
+      const dr = state.drawRect;
+      for (const key of ["p0", "p1", "p2"]) {
+        if (Number.isFinite(slotRec[`${key}_x`]) && Number.isFinite(slotRec[`${key}_y`])) {
+          if (Math.hypot(wx - (dr.x + slotRec[`${key}_x`] * dr.w), wy - (dr.y + slotRec[`${key}_y`] * dr.h)) <= radiusPx) return key;
+        }
+      }
+      return null;
+    }
+
+    function recordPointAtStageCoords(cx, cy) {
+      if (!state.videoLoaded) { setStatus("먼저 영상을 불러오세요."); return; }
+      const [wx, wy] = stageToWorld(cx, cy);
+      const i = state.activeSlot, s = SLOTS[i], curRec = state.slotData[i];
+      const hitPt = findNearbyLandmark(curRec, wx, wy, 14 / state.zoom);
+      if (hitPt && hitPt !== state.activePt && hitPt !== "p2") {
+        state.activePt = hitPt; updateGuide();
+        setStatus(`${s.key}: ${hitPt.toUpperCase()} 위치를 다시 클릭하세요.`);
+        renderStage(); return;
+      }
+      const nx = +clamp((wx - state.drawRect.x) / state.drawRect.w, 0, 1).toFixed(4);
+      const ny = +clamp((wy - state.drawRect.y) / state.drawRect.h, 0, 1).toFixed(4);
+      if (state.activePt === "p2") {
+        if (state.shaftMode === "one_point_fixed") {
+          curRec.p2_x = nx; curRec.p2_y = ny;
+          curRec.p2a_x = null; curRec.p2a_y = null;
+          curRec.p2b_x = null; curRec.p2b_y = null;
+        } else {
+          if (!Number.isFinite(curRec.p2a_x)) {
+            curRec.p2a_x = nx; curRec.p2a_y = ny;
+            curRec.p2_x = nx; curRec.p2_y = ny;
+            curRec.frame = getSlotFrame(i); curRec.time_sec = frameTime(curRec.frame); curRec.angle_deg = calcAngleDeg(curRec, i);
+            refreshLockUI(); updateGuide(); renderStage();
+            setStatus(`${s.key}(${curRec.frame}F) P2a(샤프트 1점) 지정됨 — P2b(샤프트 2점)를 클릭하세요.`);
+            return;
+          }
+          curRec.p2b_x = nx; curRec.p2b_y = ny;
+          curRec.p2_x = nx; curRec.p2_y = ny;
+        }
+      } else {
+        curRec[`${state.activePt}_x`] = nx;
+        curRec[`${state.activePt}_y`] = ny;
+        state.manualOverride[i][state.activePt] = true;
+      }
+      curRec.frame = getSlotFrame(i); curRec.time_sec = frameTime(curRec.frame); curRec.angle_deg = calcAngleDeg(curRec, i);
+      refreshLockUI();
+      if (!isComplete(curRec)) {
+        state.activePt = !Number.isFinite(curRec.p0_x) ? "p0" : (!Number.isFinite(curRec.p1_x) ? "p1" : "p2");
+        updateGuide(); setStatus(`${s.key}(${curRec.frame}F) ${state.activePt.toUpperCase()} 위치를 선택하세요.`); renderStage();
+      } else {
+        lockSlotAndAdvance(i);
+      }
+    }
+
+    function renderStage() {
+      const cw = canvas.width, ch = canvas.height;
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.save();
+      ctx.translate(cw * 0.5 + state.panX, ch * 0.5 + state.panY);
+      ctx.scale(state.zoom, state.zoom);
+      ctx.translate(-cw * 0.5, -ch * 0.5);
+      const dr = state.drawRect;
+      if (!state.videoLoaded) {
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, cw, ch);
+        ctx.fillStyle = "#64748b"; ctx.font = "16px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("상단에서 스윙 영상을 선택하세요", cw * 0.5, ch * 0.5);
+        ctx.restore(); return;
+      }
+      ctx.drawImage(videoEl, dr.x, dr.y, dr.w, dr.h);
+      if (!state.analyzed) { ctx.restore(); return; }
+      const rec = state.slotData[state.activeSlot];
+      if (rec) {
+        const pts = {};
+        ["p0", "p1", "p2"].forEach(k => {
+          if (Number.isFinite(rec[`${k}_x`]) && Number.isFinite(rec[`${k}_y`])) {
+            pts[k] = { x: dr.x + rec[`${k}_x`] * dr.w, y: dr.y + rec[`${k}_y`] * dr.h };
+          }
+        });
+        ctx.lineWidth = 1.6 / state.zoom;
+        if (pts.p0 && pts.p1) { ctx.strokeStyle = "#f59e0b"; ctx.beginPath(); ctx.moveTo(pts.p0.x, pts.p0.y); ctx.lineTo(pts.p1.x, pts.p1.y); ctx.stroke(); }
+        if (state.shaftMode === "two_point" && Number.isFinite(rec.p2a_x) && Number.isFinite(rec.p2b_x)) {
+          const a = { x: dr.x + rec.p2a_x * dr.w, y: dr.y + rec.p2a_y * dr.h };
+          const b = { x: dr.x + rec.p2b_x * dr.w, y: dr.y + rec.p2b_y * dr.h };
+          ctx.strokeStyle = "#38bdf8"; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        } else if (pts.p1 && pts.p2) {
+          ctx.strokeStyle = "#a3e635"; ctx.beginPath(); ctx.moveTo(pts.p1.x, pts.p1.y); ctx.lineTo(pts.p2.x, pts.p2.y); ctx.stroke();
+        }
+        const colors = { p0: "#ef4444", p1: "#f59e0b", p2: "#a3e635" };
+        Object.entries(pts).forEach(([k, p]) => {
+          ctx.fillStyle = colors[k]; ctx.beginPath(); ctx.arc(p.x, p.y, 4 / state.zoom, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 1 / state.zoom; ctx.stroke();
+          ctx.fillStyle = k === "p2" ? "#a3e635" : "#ffffff"; ctx.font = `600 ${10 / state.zoom}px sans-serif`; ctx.textAlign = "left";
+          const label = k === "p1" ? "P1·GRIP" : k.toUpperCase();
+          ctx.fillText(label, p.x + 6 / state.zoom, p.y - 4 / state.zoom);
+        });
+        if (pts.p1 && rec.angle_deg != null) {
+          ctx.fillStyle = "rgba(15,23,42,0.72)"; ctx.fillRect(pts.p1.x + 8 / state.zoom, pts.p1.y + 4 / state.zoom, 56 / state.zoom, 16 / state.zoom);
+          ctx.fillStyle = "#a3e635"; ctx.font = `600 ${10 / state.zoom}px sans-serif`;
+          const angLbl = (state.activeSlot === 5 && rec.angle_deg > 180) ? `${rec.angle_deg}°(외)` : `${rec.angle_deg}°`;
+          ctx.fillText(angLbl, pts.p1.x + 12 / state.zoom, pts.p1.y + 15 / state.zoom);
+        }
+      }
+      ctx.restore();
+    }
+
+    function seekFrame(f) {
+      if (!state.videoLoaded) return;
+      const clamped = Math.max(0, Math.min(state.totalFrames, Math.round(f)));
+      state.currentFrame = clamped; frameSlider.value = String(clamped);
+      frameInfo.textContent = `${clamped} / ${state.totalFrames} F (${frameTime(clamped).toFixed(2)}s)`;
+      videoEl.currentTime = Math.min(state.duration, clamped / (state.fps || 30));
+    }
+
+    function stopAnimation() {
+      state.playing = false;
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+      state.rafId = null; videoEl.pause();
+      document.getElementById("playBtn").textContent = "재생";
+    }
+
+    function playLoop() {
+      if (!state.playing) return;
+      const curF = Math.round(videoEl.currentTime * (state.fps || 30));
+      state.currentFrame = Math.min(state.totalFrames, curF);
+      frameSlider.value = String(state.currentFrame);
+      frameInfo.textContent = `${state.currentFrame} / ${state.totalFrames} F (${videoEl.currentTime.toFixed(2)}s)`;
+      renderStage();
+      if (!videoEl.ended && !videoEl.paused) state.rafId = requestAnimationFrame(playLoop); else stopAnimation();
+    }
+
+    function onManualFrameChange(newFrame) {
+      stopAnimation();
+      const clamped = Math.max(0, Math.min(state.totalFrames, Math.round(newFrame)));
+      seekFrame(clamped);
+      const idx = state.activeSlot; syncSlotFrame(idx, clamped);
+      if (idx === 0) spanStartInput.value = String(clamped);
+      if (idx === 5) spanEndInput.value = String(clamped);
+      reapplySlotP0P1FromFrame(idx, false); refreshLockUI(); updateGuide(); renderStage();
+    }
+
+    videoInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (state.videoObjectUrl) URL.revokeObjectURL(state.videoObjectUrl);
+      const url = URL.createObjectURL(file);
+      state.videoObjectUrl = url;
+      videoEl.src = url; videoEl.load();
+    });
+
+    videoEl.addEventListener("loadedmetadata", async () => {
+      state.videoLoaded = true; state.analyzed = false;
+      setStatus("영상 프레임레이트(FPS) 실측 중...");
+      const detected = await estimateVideoFps(videoEl);
+      state.detectedFps = detected;
+      state.fps = detected;
+      state.effectiveFps = detected;
+      fpsInput.value = String(detected);
+      updateFpsBadge();
+      state.duration = videoEl.duration || 0;
+      state.totalFrames = Math.max(1, Math.floor(state.duration * state.fps));
+      frameSlider.max = String(state.totalFrames); spanEndInput.max = String(state.totalFrames);
+      spanStartInput.max = String(Math.max(0, state.totalFrames - 1));
+      computeDrawRect(); reAnalyzeBtn.disabled = false;
+      await runPoseAndAutoDetect();
+    });
+
+    videoEl.addEventListener("seeked", () => { if (!state.isAnalyzing) renderStage(); });
+    reAnalyzeBtn.addEventListener("click", () => runPoseAndAutoDetect());
+
+    scoreModeSelect.addEventListener("change", () => {
+      state.scoreMode = scoreModeSelect.value === "pro" ? "pro" : "amateur";
+      renderImpactScore();
+      setStatus(state.scoreMode === "pro" ? "투어 프로 기준(엄격)으로 점수를 재산출했습니다." : "아마추어 기준(관대)으로 점수를 재산출했습니다.");
+    });
+
+    shaftModeSelect.addEventListener("change", () => {
+      state.shaftMode = shaftModeSelect.value;
+      state.slotData.forEach((rec, i) => {
+        if (state.shaftMode === "one_point_fixed") {
+          rec.p2a_x = rec.p2a_y = rec.p2b_x = rec.p2b_y = null;
+        }
+        rec.angle_deg = calcAngleDeg(rec, i);
+      });
+      refreshLockUI(); updateGuide(); renderStage();
+      setStatus(state.shaftMode === "one_point_fixed" ? "샤프트 1점 고정 모드로 전환되었습니다." : "샤프트 2점 교차 모드로 전환되었습니다.");
+    });
+
+    p1OffsetInput.addEventListener("change", () => {
+      const pct = clamp(Number(p1OffsetInput.value) || 0, 0, 25);
+      p1OffsetInput.value = String(pct);
+      state.p1OffsetRatio = pct / 100;
+      state.slotData.forEach((rec, i) => {
+        if (!state.manualOverride[i]?.p1 && Number.isFinite(rec.p0_x) && Number.isFinite(rec.p1_raw_x)) {
+          const anchor = computeGripAnchorP1({ x: rec.p0_x, y: rec.p0_y }, { x: rec.p1_raw_x, y: rec.p1_raw_y }, state.p1OffsetRatio, 0.035);
+          if (anchor) { rec.p1_x = anchor.x; rec.p1_y = anchor.y; }
+          rec.angle_deg = calcAngleDeg(rec, i);
+        }
+      });
+      refreshLockUI(); renderStage();
+      setStatus(`P1 그립 오프셋을 ${pct}%로 반영했습니다.`);
+    });
+
+    viewSelect.addEventListener("change", () => {
+      setStatus(viewSelect.value === "side"
+        ? "주의: 측면 스윙은 참고용입니다. 2D 투영 왜곡으로 래그 유지·방출 점수가 과대/과소평가될 수 있습니다. (정면 스윙 평가 원칙)"
+        : "정면 스윙 평가 모드(기본/권장)로 설정되었습니다.");
+    });
+
+    fpsInput.addEventListener("change", () => {
+      state.fps = Math.max(15, Number(fpsInput.value) || 30);
+      state.effectiveFps = state.fps;
+      if (state.videoLoaded) {
+        state.totalFrames = Math.max(1, Math.floor(state.duration * state.fps));
+        frameSlider.max = String(state.totalFrames);
+      }
+      renderImpactScore();
+    });
+
+    document.getElementById("prevFrameBtn").addEventListener("click", () => onManualFrameChange(state.currentFrame - 1));
+    document.getElementById("nextFrameBtn").addEventListener("click", () => onManualFrameChange(state.currentFrame + 1));
+    document.getElementById("playBtn").addEventListener("click", () => {
+      if (!state.videoLoaded) return;
+      if (state.playing) stopAnimation();
+      else { state.playing = true; document.getElementById("playBtn").textContent = "일시정지"; videoEl.play(); playLoop(); }
+    });
+    frameSlider.addEventListener("input", (e) => onManualFrameChange(Number(e.target.value)));
+
+    spanStartInput.addEventListener("change", () => {
+      const f = Math.max(0, Math.min(state.totalFrames || 99999, Number(spanStartInput.value) || 0));
+      spanStartInput.value = String(f); syncSlotFrame(0, f); reapplySlotP0P1FromFrame(0, false);
+      if (state.activeSlot === 0) seekFrame(f); refreshLockUI(); updateGuide(); renderStage();
+    });
+
+    spanEndInput.addEventListener("change", () => {
+      const f = Math.max(1, Math.min(state.totalFrames || 99999, Number(spanEndInput.value) || 1));
+      spanEndInput.value = String(f); syncSlotFrame(5, f); reapplySlotP0P1FromFrame(5, false);
+      if (state.activeSlot === 5) seekFrame(f); refreshLockUI(); updateGuide(); renderStage();
+    });
+
+    document.getElementById("setStartBtn").addEventListener("click", setStartFromCurrentFrame);
+    document.getElementById("setEndBtn").addEventListener("click", setEndFromCurrentFrame);
+    document.getElementById("ptP0Btn").addEventListener("click", () => { state.activePt = "p0"; updateGuide(); });
+    document.getElementById("ptP1Btn").addEventListener("click", () => { state.activePt = "p1"; updateGuide(); });
+    document.getElementById("ptP2Btn").addEventListener("click", () => { state.activePt = "p2"; updateGuide(); });
+    document.getElementById("lockSlotBtn").addEventListener("click", () => lockSlotAndAdvance(state.activeSlot));
+    document.getElementById("clearSlotBtn").addEventListener("click", () => {
+      clearSlotMarks(state.activeSlot, false); state.activePt = "p0";
+      refreshLockUI(); updateGuide(); renderStage();
+      setStatus(`${SLOTS[state.activeSlot].key} 슬롯의 점(P0·P1·P2·P2a/b)을 초기화했습니다.`);
+    });
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      recordPointAtStageCoords(e.clientX - rect.left, e.clientY - rect.top);
+    });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => { state.zoom = Math.min(4, +(state.zoom + 0.25).toFixed(2)); zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`; renderStage(); });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => { state.zoom = Math.max(0.5, +(state.zoom - 0.25).toFixed(2)); zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`; renderStage(); });
+    document.getElementById("resetZoomBtn").addEventListener("click", () => { state.zoom = 1; state.panX = 0; state.panY = 0; zoomLabel.textContent = "100%"; renderStage(); });
+
+    const importJsonBtn = document.getElementById("importJsonBtn");
+    const importJsonInput = document.getElementById("importJsonInput");
+    importJsonBtn.addEventListener("click", () => { importJsonInput.value = ""; importJsonInput.click(); });
+
+    importJsonInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || "{}"));
+          if (!Array.isArray(data.slots) || data.slots.length < 6) { setStatus("오류: 올바른 6슬롯 JSON 형식이 아닙니다."); return; }
+          if (data.scoreMode === "amateur" || data.scoreMode === "pro") { state.scoreMode = data.scoreMode; scoreModeSelect.value = data.scoreMode; }
+          if (Number.isFinite(Number(data.fps)) && Number(data.fps) > 0) {
+            state.fps = Number(data.fps);
+            state.detectedFps = Number(data.detectedFps) || state.fps;
+            state.effectiveFps = Number(data.effectiveFps) || state.fps;
+            fpsInput.value = String(state.fps);
+            updateFpsBadge();
+          }
+          if (data.shaftMode === "one_point_fixed" || data.shaftMode === "two_point") { state.shaftMode = data.shaftMode; shaftModeSelect.value = data.shaftMode; }
+          if (Number.isFinite(Number(data.totalFrames)) && Number(data.totalFrames) > 0 && !state.videoLoaded) { state.totalFrames = Number(data.totalFrames); frameSlider.max = String(state.totalFrames); }
+          if (data.span) {
+            if (Number.isFinite(Number(data.span.start))) spanStartInput.value = String(data.span.start);
+            if (Number.isFinite(Number(data.span.end))) spanEndInput.value = String(data.span.end);
+          }
+          state.impactMetrics = data.impactMetrics ? { ...data.impactMetrics } : null;
+          for (let i = 0; i < SLOTS.length; i++) {
+            const src = data.slots[i]; if (!src) continue;
+            const dst = state.slotData[i];
+            const f = Number.isFinite(Number(src.frame)) ? Math.round(Number(src.frame)) : getSlotFrame(i);
+            state.slotFrames[i] = f; dst.frame = f;
+            dst.time_sec = Number.isFinite(Number(src.time_sec)) ? Number(src.time_sec) : frameTime(f);
+            dst.p0_x = Number.isFinite(Number(src.p0_x)) ? Number(src.p0_x) : null;
+            dst.p0_y = Number.isFinite(Number(src.p0_y)) ? Number(src.p0_y) : null;
+            dst.p1_x = Number.isFinite(Number(src.p1_x)) ? Number(src.p1_x) : null;
+            dst.p1_y = Number.isFinite(Number(src.p1_y)) ? Number(src.p1_y) : null;
+            dst.p1_raw_x = Number.isFinite(Number(src.p1_raw_x)) ? Number(src.p1_raw_x) : dst.p1_x;
+            dst.p1_raw_y = Number.isFinite(Number(src.p1_raw_y)) ? Number(src.p1_raw_y) : dst.p1_y;
+            dst.p2_x = Number.isFinite(Number(src.p2_x)) ? Number(src.p2_x) : null;
+            dst.p2_y = Number.isFinite(Number(src.p2_y)) ? Number(src.p2_y) : null;
+            dst.p2a_x = Number.isFinite(Number(src.p2a_x)) ? Number(src.p2a_x) : null;
+            dst.p2a_y = Number.isFinite(Number(src.p2a_y)) ? Number(src.p2a_y) : null;
+            dst.p2b_x = Number.isFinite(Number(src.p2b_x)) ? Number(src.p2b_x) : null;
+            dst.p2b_y = Number.isFinite(Number(src.p2b_y)) ? Number(src.p2b_y) : null;
+            dst.angle_deg = calcAngleDeg(dst, i);
+            state.slotLocked[i] = isComplete(dst);
+            state.manualOverride[i] = { p0: Number.isFinite(dst.p0_x), p1: Number.isFinite(dst.p1_x) };
+          }
+          state.analyzed = true;
+          refreshLockUI(); updateGuide();
+          if (state.videoLoaded) seekFrame(getSlotFrame(state.activeSlot));
+          renderStage();
+          setStatus(`JSON 불러오기 완료: ${file.name} (${SY_WHIP_PATCH_VERSION} 반영)`);
+        } catch (err) {
+          console.error(err);
+          setStatus(`JSON 파싱 오류: ${err.message}`);
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      const impactMetrics = computeImpactEfficiency();
+      const payload = {
+        patchVersion: SY_WHIP_PATCH_VERSION,
+        scoreMode: state.scoreMode,
+        shaftMode: state.shaftMode,
+        p1OffsetRatio: state.p1OffsetRatio,
+        evaluationPrinciple: "front_default",
+        view: viewSelect.value,
+        viewWarning: viewSelect.value === "side" ? "참고용(투영 왜곡 가능)" : null,
+        fps: state.fps,
+        detectedFps: state.detectedFps,
+        effectiveFps: state.effectiveFps,
+        totalFrames: state.totalFrames,
+        span: { start: Number(spanStartInput.value), end: Number(spanEndInput.value) },
+        impactMetrics, slots: state.slotData
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "sy_double_pendulum_6pos_result_v8_2.json"; a.click();
+    });
+
+    window.addEventListener("resize", resizeCanvas);
+    buildSlotButtons(); resizeCanvas(); selectSlot(0, false);
+  </script>
+</body>
+</html>
